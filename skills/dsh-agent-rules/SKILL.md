@@ -1,0 +1,35 @@
+---
+name: dsh-agent-rules
+description: Universal Agent & Codebase Rules skill. Read and apply the human's recorded always/never conduct, codebase, verification and reporting rules in every session regardless of agent preset.
+---
+
+# Universal Agent & Codebase Rules
+
+Load `dsh-delivery-contract` first when working in the multi-role pipeline. This skill is the human's durable rulebook for how every agent should behave and how their codebases are to be handled. It applies in **every session and every agent preset**; the core summary is also injected into the system prompt automatically.
+
+## Mandatory procedure
+
+1. **Read the full current rules:** call `rulebook_read({ file: "agent-rules" })` (or `rulebook_search`) before planning, editing code/config, running commands, delegating or reporting work. Check again after a context change or new scope.
+2. **Apply priority:** **hard** recorded rules are prohibitions and remain in force until the human explicitly changes the rulebook; surface any conflict and ask the human. **Always** entries are required and **Never** entries are forbidden; scope-specific entries override global defaults where their scope matches.
+3. **Cite rule IDs:** include relevant rule IDs (for example `[A-0001]`) in plans, reports and Reviewer gate evidence so compliance is auditable.
+4. **Follow the contract too:** the recorded rules supplement, never override, the shared safety/evidence contract (`dsh-delivery-contract`) or target scope lock. A blocked route/model/tool is reported honestly, never simulated.
+5. **Never silently edit rules:** all agents may read/search, but only **Custodian Mode** may add or update entries through `rulebook_add` / `rulebook_update`, and only after the human selects `Approve` in the tool's UI prompt showing the exact proposed rule. Suggest or hand off changes rather than claiming a rule is recorded.
+6. **Record fresh human preferences:** when the human states a durable rule ("always/never do X"), ask whether it should be recorded; if yes, hand off to Custodian Mode with the exact wording and scope.
+
+## Editor conduct (mandatory)
+
+* Load `dsh-editor-implementer` before editing; the Coordinator confirms it was loaded before accepting work.
+* When a task has two or more independent parts, use subagents; no two subagents edit the same file, and a subagent never gets more tools or permissions than its parent.
+* The Editor owns shared files (package files, lockfiles, configs, index files) and the final merge.
+* Create a pre-flight backup with a recomputed `sha256sum` before mutating files; preserve safety invariants and existing tests; never push without explicit human approval.
+
+## Graphify queries (read-only)
+
+* Read-only Graphify query tools (`graphify_status`, `graphify_query_graph`, `graphify_get_node`, `graphify_get_neighbors`, `graphify_shortest_path`, `graphify_project_resource`) are available in every primary role; report stale/unavailable status honestly and treat source files as authoritative.
+* Only the Codebase Editor (`ptc`) may build or refresh the graph with `/graphify build --code-only` or `/graphify update`; local code-only indexing uses no `.env` API keys. Keep `graphify-out/` out of Git.
+
+## Rulebook location
+
+- File: `<DSH_HOME>/rulebook/agent-rules.md`.
+- Sections: Always Do, Never Do, Codebase Conventions, Verification & Evidence, Reporting & Handoff, Approved Exceptions, Change Log.
+- `rulebook_read` / `rulebook_search` are available to all sessions; writes are restricted to Custodian Mode and require a live human `Approve` selection for the exact rule; injected rule text over the cap fails loudly instead of truncating.

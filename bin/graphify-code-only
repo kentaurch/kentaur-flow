@@ -1,0 +1,39 @@
+#!/bin/sh
+# Kentaur Flow graphify wrapper: enforce code-only local indexing for builds.
+# Updates are Graphify's AST-only incremental refresh; version/help are forwarded
+# for runtime discovery. No API keys or env files are read or required.
+set -eu
+
+REAL="${KENTAUR_GRAPHIFY_BIN:-${HOME}/.local/share/kentaur-flow/graphify-venv/bin/graphify}"
+if [ ! -x "$REAL" ]; then
+  echo "graphify-code-only: Graphify runtime not found at $REAL" >&2
+  exit 127
+fi
+
+if [ "$#" -eq 0 ]; then
+  echo "graphify-code-only: expected <project> --code-only, update, --version, or --help" >&2
+  exit 2
+fi
+
+case "$1" in
+  update|--version|-v|version|--help|-h)
+    exec "$REAL" "$@"
+    ;;
+  -*)
+    echo "graphify-code-only: only code-only builds, update, and version/help are allowed" >&2
+    exit 2
+    ;;
+esac
+
+code_only=0
+for arg in "$@"; do
+  if [ "$arg" = "--code-only" ]; then
+    code_only=1
+  fi
+done
+if [ "$code_only" -ne 1 ]; then
+  echo "graphify-code-only: code-only local indexing is required; run /graphify build --code-only (or /graphify update for AST-only incremental refresh)." >&2
+  exit 2
+fi
+
+exec "$REAL" "$@"

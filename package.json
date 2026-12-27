@@ -1,0 +1,48 @@
+{
+  "name": "dsh-kentaur-flow",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kentaur Flow for DeepSeek Harness: evidence-first multi-role pipeline with Reviewer, Coordinator, Artist, Editor, QA/EGM, Custodian and restricted User Tester presets, Host operations ledger, Playwright target guard, session bridge and skills.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    "./evaluator-ops": "./plugin/index.js",
+    "./session-bridge": "./session-bridge/index.js",
+    "./playwright-guard": "./plugin/playwright-guard.js",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "dsh-kentaur-flow-install": "./bin/install.mjs",
+    "dsh-kentaur-flow-uninstall": "./bin/uninstall.mjs",
+    "dsh-kentaur-flow-graphify-code-only": "./bin/graphify-code-only"
+  },
+  "files": [
+    "bin",
+    "compat",
+    "cordis.patch.yml",
+    "plugin",
+    "rulebook",
+    "scripts",
+    "session-bridge",
+    "skills",
+    "test",
+    "LICENSE",
+    "README.md",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "scripts": {
+    "test": "node scripts/run-tests.mjs",
+    "verify": "node scripts/verify-package.mjs",
+    "install-plugin": "node bin/install.mjs",
+    "uninstall-plugin": "node bin/uninstall.mjs",
+    "compat:dsh-egm": "node compat/apply-dsh-egm-compat.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

@@ -1,0 +1,59 @@
+# QA user-testing procedure (delegated to `user_tester`)
+
+QA/EGM delegates UI exploration to the restricted `user_tester` subagent type. The tester receives only a plain user goal, has Playwright browser tools only (no file/code reading, shell, PTC or project writes), and reports through its final message plus `qa_evidence_write` reports/screenshots in the one QA evidence folder.
+
+## Plain goal brief
+
+Write a user goal, not an implementation brief:
+
+```text
+GOAL: As a visitor, find the pricing page, choose the monthly plan, and stop at the signup form.
+START: <url>
+ACCOUNT: test account only (or none)
+VIEWPORTS: default matrix unless narrowed: <list>
+DO NOT: read code, create accounts, enter real payment/email/password data, delete data, or bypass bot protection.
+REPORT: clicks, typing, expected vs actual, console errors, network failures, screenshot paths, severity, NOT VERIFIED items.
+```
+
+Do not include source paths, selectors, component names, API routes, or code snippets.
+
+## Required viewport matrix
+
+| Class | Width x Height list |
+|---|---|
+| Phone | `360x640`, `375x667`, `412x915`, `430x932`, `915x412` |
+| Tablet | `768x1024`, `1024x768` |
+| Desktop | `1366x768`, `1920x1080`, `2560x1440` |
+
+Resize before each check; record every size actually tested. Emulation is not a real handset/tablet: mark device-only conclusions `NOT VERIFIED`.
+
+## Tester actions and observations
+
+- Navigate with `browser_navigate`; inspect with `browser_snapshot`/`browser_find`.
+- Click, type, select, hover, press keys, fill forms, wait, handle dialogs and tabs using the safe Playwright tools only.
+- Capture visible layout problems: clipping, overlap, horizontal scroll, unreadable text, unreachable controls, missing/incorrect states, validation, focus/keyboard and accessibility semantics visible in the UI.
+- Inspect `browser_console_messages` and `browser_network_requests` (specific request details with `browser_network_request`). Record errors and failed/slow requests.
+- Take screenshots with `browser_take_screenshot` and descriptive relative filenames; the configured Playwright output directory is the QA evidence folder outside the project. Save text reports with `qa_evidence_write` (`filename` relative; no absolute paths or traversal).
+
+## Forbidden and risky actions
+
+- Never call `browser_run_code_unsafe`, `browser_file_upload`, `browser_drop`, or `browser_evaluate` (disabled by tool guard).
+- Use test accounts and synthetic data only. Never type/record real payment details, real email addresses, passwords, API keys, tokens or personal data in reports, screenshots, URLs or fields. Redact `[REDACTED]`.
+- Never create accounts, make real purchases, send real emails/messages, perform mass/destructive deletions, or make irreversible changes.
+- Stop and report `BLOCKED` on bot protection, CAPTCHA, MFA, real payment prompt, suspicious redirect, missing test account, or request for real personal data. Never attempt to bypass protections.
+- UI testing only for UI changes. API/backend/code verification remains with QA read-only tools, not the tester.
+
+## Report format
+
+```text
+GOAL: <plain goal>
+TESTED VIEWPORTS: <list>
+STEPS: <click/type/key sequence per flow>
+EXPECTED: <visible expectation>
+ACTUAL: <observed result>
+CONSOLE ERRORS: <verbatim or "none seen">
+NETWORK FAILURES: <status/url or "none seen">
+SCREENSHOTS/REPORTS: <paths under QA evidence folder>
+FINDINGS: <severity blocker|major|minor|nit + description + rule IDs>
+NOT VERIFIED: <untested or emulation-only items>
+```
