@@ -64,7 +64,10 @@ The bundle also registers:
   Graphify plugin (for example `dsh-graphify` in compact mode) separately.
   `bin/graphify-code-only` is a lightweight wrapper that forwards only
   `--code-only` builds, `update`, version/help and reads `KENTAUR_GRAPHIFY_BIN`
-  (default `$HOME/.local/share/kentaur-flow/graphify-venv/bin/graphify`).
+  (default `$HOME/.local/share/kentaur-flow/graphify-venv/bin/graphify`). When
+  invoked as root, it refuses targets not owned by root or located beneath a
+  non-root-writable path, so a root-owned `/usr/local/bin` copy never executes
+  a user-writable runtime as root.
 - **No credentials**: this package reads no API keys, tokens, `.env` files or
   browser credentials. Runtime model/provider credentials belong to DSH.
 

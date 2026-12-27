@@ -1982,5 +1982,18 @@ describe('Graphify build command guard and query tools', () => {
     assert.equal(update.status, 0)
     assert.deepEqual(update.stdout.trim().split('\n'), ['update', root, '--no-cluster'])
   })
+
+  it('refuses to execute a user-writable target as root', async () => {
+    if (typeof process.getuid !== 'function' || process.getuid() !== 0) return
+    const wrapper = fileURLToPath(new URL('../bin/graphify-code-only', import.meta.url))
+    const fake = path.join(root, 'writable-graphify.sh')
+    await fs.writeFile(fake, '#!/bin/sh\nprintf "%s\\n" "$@"\n', { mode: 0o777 })
+    await fs.chmod(fake, 0o777)
+    const env = { ...process.env, HOME: root, KENTAUR_GRAPHIFY_BIN: fake }
+    const result = spawnSync(wrapper, ['--version'], { env, encoding: 'utf8' })
+    assert.equal(result.status, 126)
+    assert.match(result.stderr, /refusing to execute/)
+    assert.equal(result.stdout, '')
+  })
 })
 

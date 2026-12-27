@@ -4,10 +4,48 @@
 # for runtime discovery. No API keys or env files are read or required.
 set -eu
 
+refuse_unsafe_root_target() {
+  target=$1
+  resolved=$(readlink -f -- "$target" 2>/dev/null || true)
+  if [ -z "$resolved" ]; then
+    echo "graphify-code-only: refusing unresolved root target: $target" >&2
+    return 1
+  fi
+  cur=$resolved
+  while :; do
+    info=$(stat -L -c '%u %a' -- "$cur" 2>/dev/null || true)
+    if [ -z "$info" ]; then
+      echo "graphify-code-only: refusing unchecked root target: $target" >&2
+      return 1
+    fi
+    uid=${info%% *}
+    mode=${info##* }
+    if [ "$uid" -ne 0 ]; then
+      echo "graphify-code-only: refusing to execute non-root-owned target as root: $target" >&2
+      return 1
+    fi
+    if [ $((0$mode & 022)) -ne 0 ] && [ $((0$mode & 01000)) -eq 0 ]; then
+      echo "graphify-code-only: refusing to execute target under writable path as root: $target" >&2
+      return 1
+    fi
+    parent=$(dirname -- "$cur")
+    if [ "$parent" = "$cur" ]; then
+      break
+    fi
+    cur=$parent
+  done
+  REAL=$resolved
+  return 0
+}
+
 REAL="${KENTAUR_GRAPHIFY_BIN:-${HOME}/.local/share/kentaur-flow/graphify-venv/bin/graphify}"
-if [ ! -x "$REAL" ]; then
+if [ ! -f "$REAL" ] || [ ! -x "$REAL" ]; then
   echo "graphify-code-only: Graphify runtime not found at $REAL" >&2
   exit 127
+fi
+
+if [ "$(id -u)" -eq 0 ]; then
+  refuse_unsafe_root_target "$REAL" || exit 126
 fi
 
 if [ "$#" -eq 0 ]; then
