@@ -38,7 +38,10 @@ async function main() {
   const dshHomeStat = await fs.stat(dshHome)
   const dshOwner = { uid: dshHomeStat.uid, gid: dshHomeStat.gid }
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+/, 'Z')
-  const backupDir = path.join(dshHome, 'backups', `kentaur-flow-uninstall-${stamp}`)
+  const backupsRoot = path.join(dshHome, 'backups')
+  await fs.mkdir(backupsRoot, { recursive: true, mode: 0o700 })
+  await chownTree(backupsRoot, dshOwner)
+  const backupDir = path.join(backupsRoot, `kentaur-flow-uninstall-${stamp}`)
   await fs.mkdir(backupDir, { recursive: true, mode: 0o700 })
   await chownTree(backupDir, dshOwner)
 

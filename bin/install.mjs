@@ -67,7 +67,10 @@ async function main() {
   }
 
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+/, 'Z')
-  const backupDir = path.join(dshHome, 'backups', `kentaur-flow-install-${stamp}`)
+  const backupsRoot = path.join(dshHome, 'backups')
+  await fs.mkdir(backupsRoot, { recursive: true, mode: 0o700 })
+  await chownTree(backupsRoot, profileOwner)
+  const backupDir = path.join(backupsRoot, `kentaur-flow-install-${stamp}`)
   await fs.mkdir(backupDir, { recursive: true, mode: 0o700 })
   await chownTree(backupDir, profileOwner)
 
