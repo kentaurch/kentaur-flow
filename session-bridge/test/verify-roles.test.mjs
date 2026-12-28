@@ -35,7 +35,7 @@ function rowFor({ sessionId, title, preset, permission, cwd, provider, model, re
   }
 }
 
-async function makeHarness({ rows, workspaceRegistry, harnesses, auditHome } = {}) {
+async function makeHarness({ rows, workspaceRegistry, workspaceRegistryFactory, harnesses, auditHome } = {}) {
   const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'kflow-verify-'))
   tempDirs.push(cwd)
   const home = auditHome ?? await fs.mkdtemp(path.join(os.tmpdir(), 'kflow-audit-'))
@@ -55,11 +55,13 @@ async function makeHarness({ rows, workspaceRegistry, harnesses, auditHome } = {
     resolveAgent: async () => ({ agent: undefined }),
     modelCatalog: async () => ({ groups: [] }),
   }
-  const registry = workspaceRegistry ?? {
-    archiveSession: async (sessionId, options) => {
-      calls.archive.push({ sessionId, options })
-    },
-  }
+  const registry = workspaceRegistryFactory
+    ? workspaceRegistryFactory({ cwd, calls })
+    : (workspaceRegistry ?? {
+        archiveSession: async (sessionId, options) => {
+          calls.archive.push({ sessionId, options })
+        },
+      })
   const tools = Object.fromEntries(createToolDefinitions({
     sessionController,
     agentPresets: { composedPreset: (ctx) => ctx?.__preset },
@@ -181,6 +183,108 @@ describe('session_bridge_verify_roles', () => {
       }, coordinatorExec),
       /requires Leader \(kflow\)/,
     )
+  })
+
+  it('attaches an ungrouped current-roster session to the matching DSH workspace and audits the repair', async () => {
+    const workspaceState = { sessionIds: [], attach: [] }
+    const h = await makeHarness({
+      rows: [],
+      workspaceRegistryFactory: ({ cwd }) => {
+        const workspace = {
+          id: 'ws-ke01',
+          path: cwd,
+          title: 'kentaursoft-01',
+          get sessionIds() { return workspaceState.sessionIds },
+          async attachSession(sessionId) {
+            workspaceState.attach.push(sessionId)
+            if (!workspaceState.sessionIds.includes(sessionId)) {
+              workspaceState.sessionIds = [sessionId, ...workspaceState.sessionIds]
+            }
+          },
+        }
+        return {
+          resolveByPath: async (candidate) => candidate === cwd ? workspace : undefined,
+          create: async () => { throw new Error('should reuse existing workspace') },
+          archiveSession: async () => {},
+        }
+      },
+    })
+    h.state.push(rowFor({ sessionId: 'sess-coord', title: 'DSH - KE01: Coordinator', preset: 'orchestrator', permission: 'read-only', cwd: h.cwd, provider: 'p', model: 'm' }))
+    const result = await h.tools.session_bridge_verify_roles.execute({
+      cwd: h.cwd,
+      projectCode: 'KE01',
+      roles: [{ agentPreset: 'orchestrator', sessionId: 'sess-coord', provider: 'p', model: 'm' }],
+    }, h.leaderExec)
+    assert.equal(result.allVerified, true)
+    assert.equal(result.results[0].status, 'verified')
+    assert.deepEqual(result.results[0].workspace, {
+      workspaceId: 'ws-ke01',
+      workspacePath: h.cwd,
+      workspaceTitle: 'kentaursoft-01',
+      registered: true,
+      attached: true,
+      repaired: true,
+      created: false,
+      error: null,
+    })
+    assert.deepEqual(workspaceState.attach, ['sess-coord'])
+    const ledger = await fs.readFile(h.auditPath, 'utf8')
+    const record = JSON.parse(ledger.trim())
+    assert.equal(record.results[0].workspace.workspaceId, 'ws-ke01')
+    assert.equal(record.results[0].workspace.repaired, true)
+  })
+
+  it('auto-creates a missing DSH workspace during verification repair and reports it in check-only mode as a mismatch', async () => {
+    let created = 0
+    const createdState = { sessionIds: [] }
+    const h = await makeHarness({
+      rows: [],
+      workspaceRegistryFactory: ({ cwd }) => {
+        const createdWorkspace = {
+          id: 'ws-new',
+          path: cwd,
+          title: 'project',
+          get sessionIds() { return createdState.sessionIds },
+          async attachSession(sessionId) {
+            if (!createdState.sessionIds.includes(sessionId)) createdState.sessionIds = [sessionId, ...createdState.sessionIds]
+          },
+        }
+        return {
+          resolveByPath: async () => undefined,
+          create: async () => { created += 1; return createdWorkspace },
+          archiveSession: async () => {},
+        }
+      },
+    })
+    h.state.push(rowFor({ sessionId: 'sess-coord', title: 'DSH - KE01: Coordinator', preset: 'orchestrator', permission: 'read-only', cwd: h.cwd, provider: 'p', model: 'm' }))
+    const checkOnly = await h.tools.session_bridge_verify_roles.execute({
+      cwd: h.cwd,
+      projectCode: 'KE01',
+      quarantineMismatches: false,
+      roles: [{ agentPreset: 'orchestrator', sessionId: 'sess-coord', provider: 'p', model: 'm' }],
+    }, h.leaderExec)
+    assert.equal(checkOnly.allVerified, false)
+    assert.equal(checkOnly.results[0].status, 'mismatch')
+    assert.ok(checkOnly.results[0].mismatches.some((item) => /workspace grouping mismatch/.test(item)))
+    assert.equal(created, 0)
+
+    const repaired = await h.tools.session_bridge_verify_roles.execute({
+      cwd: h.cwd,
+      projectCode: 'KE01',
+      roles: [{ agentPreset: 'orchestrator', sessionId: 'sess-coord', provider: 'p', model: 'm' }],
+    }, h.leaderExec)
+    assert.equal(repaired.allVerified, true)
+    assert.equal(created, 1)
+    assert.deepEqual(repaired.results[0].workspace, {
+      workspaceId: 'ws-new',
+      workspacePath: h.cwd,
+      workspaceTitle: 'project',
+      registered: true,
+      attached: true,
+      repaired: true,
+      created: true,
+      error: null,
+    })
   })
 
   it('reports audit ledger write failure honestly without hiding verification results', async () => {

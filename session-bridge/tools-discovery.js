@@ -320,9 +320,13 @@ export function createDiscoveryTools(context) {
             provider: { oneOf: [{ type: 'string' }, { type: 'null' }] },
             model: { oneOf: [{ type: 'string' }, { type: 'null' }] },
             reasoningEffort: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+            workspaceId: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+            workspacePath: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+            workspaceTitle: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+            workspaceCreated: { type: 'boolean' },
             nextStep: { type: 'string' },
           },
-          required: ['harness', 'harnessCode', 'sessionId', 'agentPreset', 'title', 'projectCode', 'cwd', 'provider', 'model', 'reasoningEffort', 'nextStep'],
+          required: ['harness', 'harnessCode', 'sessionId', 'agentPreset', 'title', 'projectCode', 'cwd', 'provider', 'model', 'reasoningEffort', 'workspaceId', 'workspacePath', 'workspaceTitle', 'workspaceCreated', 'nextStep'],
           additionalProperties: false,
         },
         render(_args, value) {
@@ -331,7 +335,8 @@ export function createDiscoveryTools(context) {
             text:
               `Created ${value.harnessCode} (${value.harness}) session ${value.sessionId} titled ${JSON.stringify(value.title)} ` +
               `preset=${value.agentPreset ?? 'default'} project=${value.projectCode} cwd=${value.cwd ?? 'unknown'} ` +
-              `model=${value.provider ?? '?'}/${value.model ?? '?'}${value.reasoningEffort ? `:${value.reasoningEffort}` : ''}. ` +
+              `model=${value.provider ?? '?'}/${value.model ?? '?'}${value.reasoningEffort ? `:${value.reasoningEffort}` : ''} ` +
+              `workspace=${value.workspaceId ?? 'n/a'}${value.workspaceCreated ? ' (created)' : ''}. ` +
               value.nextStep,
           }]
         },
@@ -424,6 +429,10 @@ export function createDiscoveryTools(context) {
           provider: selected?.selected?.provider ?? null,
           model: selected?.selected?.model ?? null,
           reasoningEffort: selected?.selected?.reasoningEffort ?? null,
+          workspaceId: typeof created?.workspaceId === 'string' ? created.workspaceId : null,
+          workspacePath: typeof created?.workspacePath === 'string' ? created.workspacePath : null,
+          workspaceTitle: typeof created?.workspaceTitle === 'string' ? created.workspaceTitle : null,
+          workspaceCreated: created?.workspaceCreated === true,
           nextStep: adapter.id === 'dsh'
             ? 'Open/inspect the new DSH session; for read-only roles run kflow_preflight there to lock read-only, then session_bridge_inspect with harness dsh to verify boundary/preset/model/title.'
             : adapter.id === 'opencode'

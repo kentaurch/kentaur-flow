@@ -50,16 +50,22 @@ permission; unrelated existing-session renames need fresh human Yes.
    (read-only scan: path, Git branch/tracked files/dirty, manifests, README, Flow Graph status and
    configured/inferred project code), presents the review summary, and asks one workspace
    confirmation question. It never asks for a repo/directory when cwd is valid.
-1. After workspace confirmation **Leader** (`kflow`) asks whether to create needed role sessions
-   automatically under the Leader's current workspace/project or to provide existing chat session
-   IDs manually. `session_bridge_bootstrap_roles` implements this choice. Only Leader may call it;
-   it never creates Tester root sessions. Calling `mode: "ask"` without roles returns pending
+1. After workspace confirmation **Leader** (`kflow`) calls `session_bridge_bootstrap_roles`.
+   It always first canonicalizes the Leader's own title to `(Harness Code) - (Project Code): Leader`
+   (for example `DSH - KE01: Leader`) with read-back verification, even overwriting a custom title,
+   then asks whether to create needed role sessions automatically under the Leader's current
+   workspace/project or to provide existing chat session IDs manually. Only Leader may call it; it
+   never creates Tester root sessions. Calling `mode: "ask"` without roles returns pending
    automatic-mode instructions after the human chooses automatic so Leader can collect model
    choices first.
-2. Automatic mode creates sessions under the Leader workspace (or a subfolder) after one batch
-   human approval card for the full role roster, sessions, models, tiers and pricing evidence.
-   Project code is resolved from workspace config or inferred from the folder and displayed with
-   its source in the card.
+2. Automatic mode creates sessions after one batch human approval card for the full role roster,
+   sessions, models, tiers and pricing evidence. Project code is resolved from workspace config or
+   inferred from the folder and displayed with its source in the card. In DSH, every role session is
+   created with `workspaceId` inside the resolved workspace record; if no workspace exists for the
+   exact Leader folder, `workspaceRegistry.create(cwd)` auto-creates it first. The adapter never
+   falls back to `cwd`-only creation because DSH would show that session under Ungrouped; creation
+   verifies membership and returns `workspaceId`, `workspacePath`, `workspaceTitle`,
+   `workspaceCreated`.
 3. **Model selection policy** (Leader only asks the human):
    - prefer currently free models, after reviewing quality/benchmarks;
    - otherwise models covered by an explicitly human-confirmed subscription/token plan;
@@ -77,16 +83,20 @@ permission; unrelated existing-session renames need fresh human Yes.
 6. **Verify and quarantine current roster:** Immediately after automatic bootstrap or manual IDs,
    Leader calls `session_bridge_verify_roles({ cwd, projectCode, roles: [{ agentPreset, sessionId,
    provider, model, reasoningEffort?, expectedPermission }] })`. It checks agent preset, matching
-   cwd, read-only boundary for read-only roles, approved provider/model/effort and exact naming
-   title; current-roster mismatches are auto-quarantined by renaming the title to `.` and archiving
+   cwd, read-only boundary for read-only roles, approved provider/model/effort, exact naming title
+   and DSH workspace membership. A valid current-roster session with matching cwd that is missing
+   from its workspace membership is auto-attached/repaired (`workspaceMembership` ->
+   `ensureSessionWorkspace`, creating the workspace if missing) and reported with `workspace.*`.
+   Other current-roster mismatches are auto-quarantined by renaming the title to `.` and archiving
    where the adapter supports it (DSH uses `workspaceRegistry.archiveSession({ stopActivity: true })`;
    adapters without archive report the limitation and still rename `.`). The tool never deletes
    sessions permanently and never touches the Leader itself or unrelated sessions outside the supplied
    current roster. Missing/quarantined sessions must be replaced by the human or re-provisioned until
-   `allVerified: true`. Every call appends one JSONL audit record (including failures and quarantine
-   outcomes) to `<DSH_HOME>/kflow-runs/role-verification-audit.jsonl` (or under `DSH_KFLOW_RUNS_DIR`);
-   the result includes `audit.recorded`, `audit.path` and `audit.error`. Leader must cite the audit
-   path/status and quarantined/missing roles in G0 evidence and the LOCKED SCOPE.
+   `allVerified: true`. Every call appends one JSONL audit record (including workspace repair,
+   failures and quarantine outcomes) to `<DSH_HOME>/kflow-runs/role-verification-audit.jsonl` (or
+   under `DSH_KFLOW_RUNS_DIR`); the result includes `audit.recorded`, `audit.path` and `audit.error`.
+   Leader must cite the audit path/status, workspace IDs and quarantined/missing roles in G0 evidence
+   and the LOCKED SCOPE.
 7. Only after role setup verifies does Leader ask the goal/task and run scan-informed brainstorming
    (options with recommendation, why and trade-offs); human approves the brainstorm plan before G0
    lock and Coordinator dispatch.

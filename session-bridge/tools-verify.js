@@ -177,6 +177,26 @@ export function createVerifyTools(context) {
                   provider: { oneOf: [{ type: 'string' }, { type: 'null' }] },
                   model: { oneOf: [{ type: 'string' }, { type: 'null' }] },
                   reasoningEffort: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                  workspace: {
+                    oneOf: [
+                      {
+                        type: 'object',
+                        properties: {
+                          workspaceId: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                          workspacePath: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                          workspaceTitle: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                          registered: { type: 'boolean' },
+                          attached: { type: 'boolean' },
+                          repaired: { type: 'boolean' },
+                          created: { type: 'boolean' },
+                          error: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                        },
+                        required: ['workspaceId', 'workspacePath', 'workspaceTitle', 'registered', 'attached', 'repaired', 'created', 'error'],
+                        additionalProperties: false,
+                      },
+                      { type: 'null' },
+                    ],
+                  },
                   renamedToDot: { type: 'boolean' },
                   archived: { type: 'boolean' },
                   archiveSupported: { type: 'boolean' },
@@ -184,7 +204,7 @@ export function createVerifyTools(context) {
                 },
                 required: [
                   'agentPreset', 'sessionId', 'status', 'ok', 'mismatches', 'actualPreset', 'title', 'cwd',
-                  'permissionPreset', 'provider', 'model', 'reasoningEffort', 'renamedToDot', 'archived',
+                  'permissionPreset', 'provider', 'model', 'reasoningEffort', 'workspace', 'renamedToDot', 'archived',
                   'archiveSupported', 'quarantineError',
                 ],
                 additionalProperties: false,
@@ -200,7 +220,10 @@ export function createVerifyTools(context) {
             `audit=${value.audit.recorded ? 'recorded' : 'NOT-RECORDED'} path=${value.audit.path}${value.audit.error ? ` error=${value.audit.error}` : ''}`,
           ]
           for (const row of value.results) {
-            lines.push(`- ${row.agentPreset} ${row.sessionId}: ${row.status}${row.mismatches.length ? ` [${row.mismatches.join('; ')}]` : ''}${row.renamedToDot ? ' renamed="."' : ''}${row.archived ? ' archived=true' : ''}${row.quarantineError ? ` note=${row.quarantineError}` : ''}`)
+            const workspaceNote = row.workspace
+              ? ` workspace=${row.workspace.workspaceId ?? 'unregistered'}${row.workspace.repaired ? ' repaired' : ''}${row.workspace.created ? ' created' : ''}${row.workspace.attached ? '' : ' not-attached'}${row.workspace.error ? ` workspaceError=${row.workspace.error}` : ''}`
+              : ''
+            lines.push(`- ${row.agentPreset} ${row.sessionId}: ${row.status}${row.mismatches.length ? ` [${row.mismatches.join('; ')}]` : ''}${workspaceNote}${row.renamedToDot ? ' renamed="."' : ''}${row.archived ? ' archived=true' : ''}${row.quarantineError ? ` note=${row.quarantineError}` : ''}`)
           }
           return [{ type: 'text', text: lines.join('\n') }]
         },
@@ -267,6 +290,7 @@ export function createVerifyTools(context) {
             provider: null,
             model: null,
             reasoningEffort: null,
+            workspace: null,
             renamedToDot: false,
             archived: false,
             archiveSupported: archiveSupport(adapter),
@@ -324,6 +348,63 @@ export function createVerifyTools(context) {
               mismatches.push(`title mismatch: expected ${JSON.stringify(expectedTitle)}, got ${JSON.stringify(row.title)}`)
             }
           }
+          let workspace = null
+          if (rowCwd === expectedCwd && typeof adapter.workspaceMembership === 'function') {
+            try {
+              const before = await adapter.workspaceMembership(role.sessionId, expectedCwd)
+              if (before !== null && before !== undefined) {
+                workspace = {
+                  workspaceId: before.workspaceId ?? null,
+                  workspacePath: before.workspacePath ?? null,
+                  workspaceTitle: before.workspaceTitle ?? null,
+                  registered: before.registered === true,
+                  attached: before.attached === true,
+                  repaired: false,
+                  created: false,
+                  error: null,
+                }
+                if (mismatches.length === 0 && !workspace.attached) {
+                  if (!quarantineMismatches) {
+                    mismatches.push(`workspace grouping mismatch: session is not attached to workspace ${workspace.workspaceId ?? '(unregistered)'} for ${expectedCwd}`)
+                  } else if (typeof adapter.ensureSessionWorkspace === 'function') {
+                    try {
+                      const after = await adapter.ensureSessionWorkspace(role.sessionId, expectedCwd)
+                      workspace = {
+                        workspaceId: after.workspaceId ?? workspace.workspaceId,
+                        workspacePath: after.workspacePath ?? workspace.workspacePath,
+                        workspaceTitle: after.workspaceTitle ?? workspace.workspaceTitle,
+                        registered: after.registered !== false,
+                        attached: after.attached === true,
+                        repaired: after.repaired === true,
+                        created: after.workspaceCreated === true,
+                        error: null,
+                      }
+                      if (!workspace.attached) {
+                        mismatches.push('workspace grouping mismatch: automatic workspace attach did not confirm membership')
+                      }
+                    } catch (error) {
+                      workspace.error = context.renderHarnessError(error, adapter.label)
+                      mismatches.push(`workspace grouping repair failed: ${workspace.error}`)
+                    }
+                  } else {
+                    mismatches.push('workspace grouping mismatch: adapter cannot attach sessions to workspaces')
+                  }
+                }
+              }
+            } catch (error) {
+              workspace = {
+                workspaceId: null,
+                workspacePath: null,
+                workspaceTitle: null,
+                registered: false,
+                attached: false,
+                repaired: false,
+                created: false,
+                error: context.renderHarnessError(error, adapter.label),
+              }
+              mismatches.push(`workspace grouping verification failed: ${workspace.error}`)
+            }
+          }
           base.actualPreset = row.agentPreset ?? null
           base.title = row.title ?? null
           base.cwd = row.cwd ?? null
@@ -331,6 +412,7 @@ export function createVerifyTools(context) {
           base.provider = row.provider ?? null
           base.model = row.model ?? null
           base.reasoningEffort = row.reasoningEffort ?? null
+          base.workspace = workspace
           base.mismatches = mismatches
           if (mismatches.length === 0) {
             results.push({ ...base, status: 'verified', ok: true })
@@ -383,6 +465,18 @@ export function createVerifyTools(context) {
             provider: clean(row.provider),
             model: clean(row.model),
             reasoningEffort: row.reasoningEffort,
+            workspace: row.workspace
+              ? {
+                  workspaceId: clean(row.workspace.workspaceId),
+                  workspacePath: clean(row.workspace.workspacePath),
+                  workspaceTitle: clean(row.workspace.workspaceTitle),
+                  registered: row.workspace.registered,
+                  attached: row.workspace.attached,
+                  repaired: row.workspace.repaired,
+                  created: row.workspace.created,
+                  error: clean(row.workspace.error),
+                }
+              : null,
             renamedToDot: row.renamedToDot,
             archived: row.archived,
             archiveSupported: row.archiveSupported,

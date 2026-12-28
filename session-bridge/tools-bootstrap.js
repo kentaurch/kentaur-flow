@@ -90,6 +90,11 @@ export function createBootstrapTools(context) {
             cwd: { type: 'string' },
             projectCode: { type: 'string' },
             projectCodeSource: { type: 'string' },
+            leaderTitle: { type: 'string' },
+            workspaceId: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+            workspacePath: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+            workspaceTitle: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+            workspaceCreated: { type: 'boolean' },
             sessions: {
               type: 'array',
               items: {
@@ -110,12 +115,12 @@ export function createBootstrapTools(context) {
             },
             instructions: { type: 'string' },
           },
-          required: ['mode', 'approved', 'harness', 'harnessCode', 'cwd', 'projectCode', 'projectCodeSource', 'sessions', 'instructions'],
+          required: ['mode', 'approved', 'harness', 'harnessCode', 'cwd', 'projectCode', 'projectCodeSource', 'leaderTitle', 'workspaceId', 'workspacePath', 'workspaceTitle', 'workspaceCreated', 'sessions', 'instructions'],
           additionalProperties: false,
         },
         render(_args, value) {
           const lines = [
-            `session_bridge_bootstrap_roles: mode=${value.mode} approved=${value.approved} harness=${value.harnessCode} cwd=${value.cwd} project=${value.projectCode} (${value.projectCodeSource})`,
+            `session_bridge_bootstrap_roles: mode=${value.mode} approved=${value.approved} harness=${value.harnessCode} cwd=${value.cwd} project=${value.projectCode} (${value.projectCodeSource}) leaderTitle=${JSON.stringify(value.leaderTitle)} workspace=${value.workspaceId ?? 'n/a'}${value.workspaceCreated ? ' (created)' : ''}`,
           ]
           for (const session of value.sessions) {
             lines.push(`- ${session.agentPreset}: ${session.sessionId} ${JSON.stringify(session.title)} model=${session.provider ?? '?'}/${session.model ?? '?'}${session.reasoningEffort ? `:${session.reasoningEffort}` : ''} tier=${session.tier} (${session.policyReason})`)
@@ -157,6 +162,21 @@ export function createBootstrapTools(context) {
         if (!project) {
           throw new ToolInputError('project code missing: pass projectCode or configure {"projectCode":"KT"} in .kentaur-flow.json')
         }
+        const leaderTitle = buildRoleSessionTitle({ harness: adapter.id, projectCode: project.code, agentPreset: 'kflow' })
+        if (leaderTitle === null) throw new ToolInputError(`cannot build Leader session title for harness ${adapter.id} and project ${project.code}`)
+        if (typeof adapter.rename !== 'function') {
+          throw new ToolInputError(`${adapter.label} adapter does not expose rename(); cannot canonicalize the Leader session title`)
+        }
+        let leaderRenamed
+        try {
+          leaderRenamed = await adapter.rename({ sessionId: caller.session.id, title: leaderTitle }, exec.signal)
+        } catch (error) {
+          throw new ToolInputError(`renaming Leader session to ${JSON.stringify(leaderTitle)} failed: ${context.renderHarnessError(error, adapter.label)}`)
+        }
+        const acceptedLeaderTitle = typeof leaderRenamed?.title === 'string' ? leaderRenamed.title : leaderTitle
+        if (acceptedLeaderTitle !== leaderTitle) {
+          throw new ToolInputError(`Leader session rename read-back mismatch: requested ${JSON.stringify(leaderTitle)} but accepted ${JSON.stringify(acceptedLeaderTitle)}`)
+        }
 
         let mode = typeof args?.mode === 'string' ? args.mode : 'ask'
         if (!['ask', 'automatic', 'manual'].includes(mode)) throw new ToolInputError('mode must be ask, automatic, or manual')
@@ -182,8 +202,13 @@ export function createBootstrapTools(context) {
             cwd,
             projectCode: project.code,
             projectCodeSource: project.source,
+            leaderTitle,
+            workspaceId: null,
+            workspacePath: null,
+            workspaceTitle: null,
+            workspaceCreated: false,
             sessions: [],
-            instructions: 'Ask the human for existing root chat session IDs and the approved provider/model per role, then verify/quarantine with session_bridge_verify_roles (preset, cwd, permission, model, title) before G0. No sessions were created.',
+            instructions: `Leader session title set to ${JSON.stringify(leaderTitle)}. Ask the human for existing root chat session IDs and the approved provider/model per role, then verify/quarantine with session_bridge_verify_roles (preset, cwd, permission, model, title, workspace grouping) before G0. No sessions were created.`,
           }
         }
         if (!Array.isArray(args?.roles) || args.roles.length === 0) {
@@ -195,8 +220,13 @@ export function createBootstrapTools(context) {
             cwd,
             projectCode: project.code,
             projectCodeSource: project.source,
+            leaderTitle,
+            workspaceId: null,
+            workspacePath: null,
+            workspaceTitle: null,
+            workspaceCreated: false,
             sessions: [],
-            instructions: 'Automatic provisioning selected. Ask the human which provider/model to use per role (recommend free models first with quality review, then owner-confirmed subscription/token plans, then cheapest paid within the $1/1M input-or-output cap with cited evidence), then call session_bridge_bootstrap_roles again with mode "automatic" and roles [{ agentPreset, modelCandidates: [...] }] for one batch approval card. No sessions were created.',
+            instructions: `Leader session title set to ${JSON.stringify(leaderTitle)}. Automatic provisioning selected. Ask the human which provider/model to use per role (recommend free models first with quality review, then owner-confirmed subscription/token plans, then cheapest paid within the $1/1M input-or-output cap with cited evidence), then call session_bridge_bootstrap_roles again with mode "automatic" and roles [{ agentPreset, modelCandidates: [...] }] for one batch approval card. No sessions were created.`,
           }
         }
         const normalizedRoles = args.roles.map(normalizeRoleCandidate)
@@ -236,6 +266,8 @@ export function createBootstrapTools(context) {
           `Harness: ${adapter.label} (${adapter.code})`,
           `Workspace: ${cwd}`,
           `Project code: ${project.code} (${project.source})`,
+          `Leader session title: ${leaderTitle}`,
+          'Role sessions will be attached to the resolved target workspace (created automatically if missing), never Ungrouped.',
           '',
           ...selections.map((item) => `- ${item.agentPreset} → ${item.title}: ${item.selected.provider}/${item.selected.model}${item.selected.reasoningEffort ? `:${item.selected.reasoningEffort}` : ''} [${item.tier}] — ${item.policyReason}${item.selected.sourceUrl ? ` (${item.selected.sourceUrl})` : ''}`),
           '',
@@ -255,6 +287,7 @@ export function createBootstrapTools(context) {
         }
 
         const sessions = []
+        let workspace = { workspaceId: null, workspacePath: null, workspaceTitle: null, workspaceCreated: false }
         for (const selection of selections) {
           let created
           try {
@@ -264,6 +297,23 @@ export function createBootstrapTools(context) {
           }
           const sessionId = typeof created?.sessionId === 'string' ? created.sessionId : ''
           if (!sessionId) throw new ToolInputError(`${adapter.label} create() returned no sessionId for ${selection.agentPreset}`)
+          if (adapter.id === 'dsh' && typeof created?.workspaceId !== 'string') {
+            throw new ToolInputError(`creating ${selection.agentPreset} session ${sessionId} did not confirm workspace attachment; refusing an Ungrouped session`)
+          }
+          if (typeof created?.workspaceId === 'string') {
+            if (workspace.workspaceId === null) {
+              workspace = {
+                workspaceId: created.workspaceId,
+                workspacePath: typeof created.workspacePath === 'string' ? created.workspacePath : null,
+                workspaceTitle: typeof created.workspaceTitle === 'string' ? created.workspaceTitle : null,
+                workspaceCreated: created.workspaceCreated === true,
+              }
+            } else if (workspace.workspaceId !== created.workspaceId) {
+              throw new ToolInputError(`creating ${selection.agentPreset} session ${sessionId} landed in a different workspace (${created.workspaceId}) than the approved workspace (${workspace.workspaceId})`)
+            } else if (created.workspaceCreated === true) {
+              workspace.workspaceCreated = true
+            }
+          }
           try {
             const renamed = await adapter.rename({ sessionId, title: selection.title }, exec.signal)
             const acceptedTitle = typeof renamed?.title === 'string' ? renamed.title : selection.title
@@ -303,8 +353,10 @@ export function createBootstrapTools(context) {
           cwd,
           projectCode: project.code,
           projectCodeSource: project.source,
+          leaderTitle,
+          ...workspace,
           sessions,
-          instructions: 'Immediately call session_bridge_verify_roles with this cwd, projectCode and the approved roster (sessionId, agentPreset, provider, model, reasoningEffort, expectedPermission). It verifies preset, cwd, permission, model and title and quarantines current-roster mismatches (rename to "." plus archive where supported). Ask the human for replacements for quarantined/missing roles, and record the approved roster/models/pricing evidence in the Leader ledger. For read-only roles, have each session call kflow_preflight. Models remain session-local and never change global defaults.',
+          instructions: `Leader session title is ${JSON.stringify(leaderTitle)} and all created role sessions are attached to workspace ${workspace.workspaceId ?? cwd}. Immediately call session_bridge_verify_roles with this cwd, projectCode and the approved roster (sessionId, agentPreset, provider, model, reasoningEffort, expectedPermission). It verifies preset, cwd, permission, model, title and workspace grouping and quarantines current-roster mismatches (rename to "." plus archive where supported). Ask the human for replacements for quarantined/missing roles, and record the approved roster/models/pricing evidence in the Leader ledger. For read-only roles, have each session call kflow_preflight. Models remain session-local and never change global defaults.`,
         }
       },
     },

@@ -5,6 +5,7 @@
  */
 
 import assert from 'node:assert/strict'
+import path from 'node:path'
 import { describe, it } from 'node:test'
 
 import {
@@ -56,6 +57,36 @@ function makeTools(overrides = {}) {
     selectModel: [], modelCatalog: [], resolveAgent: [], modelSelect: [],
   }
   const agents = new Map()
+  const workspacesByPath = new Map()
+  const workspacesById = new Map()
+  const workspaceCalls = { resolve: [], create: [], attach: [] }
+  const makeWorkspace = (workspacePath) => {
+    let sessionIds = []
+    const entity = {
+      id: `ws-${workspacesById.size + 1}`,
+      path: workspacePath,
+      title: path.basename(workspacePath),
+      get sessionIds() { return sessionIds },
+      async attachSession(sessionId) {
+        workspaceCalls.attach.push({ workspaceId: entity.id, sessionId })
+        if (!sessionIds.includes(sessionId)) sessionIds = [sessionId, ...sessionIds]
+      },
+    }
+    workspacesById.set(entity.id, entity)
+    return entity
+  }
+  const workspaceRegistry = {
+    async resolveByPath(workspacePath) {
+      workspaceCalls.resolve.push(workspacePath)
+      return workspacesByPath.get(workspacePath)
+    },
+    async create(workspacePath) {
+      workspaceCalls.create.push(workspacePath)
+      const entity = makeWorkspace(workspacePath)
+      workspacesByPath.set(workspacePath, entity)
+      return entity
+    },
+  }
   const defaultAgent = (id) => {
     let current = { provider: 'opencode-go', model: 'old-model', reasoningEffort: 'high' }
     return {
@@ -98,7 +129,13 @@ function makeTools(overrides = {}) {
     },
     create: async (request) => {
       calls.create.push(request)
-      return overrides.create ? overrides.create(request) : { sessionId: 'sess-new', agentPreset: request.agentPreset }
+      if (overrides.create) return overrides.create(request)
+      if ('cwd' in request) throw new Error('DSH session.create must use workspaceId, not cwd')
+      const workspace = workspacesById.get(request.workspaceId)
+      if (!workspace) throw new Error(`unknown workspaceId ${request.workspaceId}`)
+      const sessionId = 'sess-new'
+      await workspace.attachSession(sessionId)
+      return { sessionId, agentPreset: request.agentPreset }
     },
     rename: async (request) => {
       calls.rename.push(request)
@@ -126,6 +163,7 @@ function makeTools(overrides = {}) {
       if (direct !== undefined) return direct
     }
     if (name === 'userQuestions') return overrides.userQuestions
+    if (name === 'workspaceRegistry') return overrides.workspaceRegistry === null ? undefined : (overrides.workspaceRegistry ?? workspaceRegistry)
     return undefined
   }
   const tools = Object.fromEntries(
@@ -138,7 +176,7 @@ function makeTools(overrides = {}) {
       log: () => {},
     }).map((definition) => [definition.name, definition]),
   )
-  return { tools, calls, getAgent }
+  return { tools, calls, getAgent, workspacesByPath, workspacesById, workspaceCalls }
 }
 
 function execFor(sessionId = 'sess-self', preset) {
@@ -274,8 +312,8 @@ describe('session_bridge_inspect', () => {
 })
 
 describe('session_bridge_create', () => {
-  it('creates, titles and selects a session-local model without touching the global default', async () => {
-    const { tools, calls } = makeTools()
+  it('creates inside a resolved/auto-created DSH workspace, titles and selects a session-local model without touching the global default', async () => {
+    const { tools, calls, workspacesByPath, workspaceCalls } = makeTools()
     const result = await tools.session_bridge_create.execute({
       cwd: '/work/project',
       agentPreset: 'designer',
@@ -293,8 +331,14 @@ describe('session_bridge_create', () => {
     assert.equal(result.provider, 'opencode-go')
     assert.equal(result.model, 'deepseek-v4.1-flash')
     assert.equal(result.reasoningEffort, 'max')
+    assert.equal(result.workspaceId, 'ws-1')
+    assert.equal(result.workspacePath, '/work/project')
+    assert.equal(result.workspaceTitle, 'project')
+    assert.equal(result.workspaceCreated, true)
     assert.match(result.nextStep, /kflow_preflight/)
-    assert.deepEqual(calls.create, [{ cwd: '/work/project', agentPreset: 'designer' }])
+    assert.deepEqual(calls.create, [{ workspaceId: 'ws-1', agentPreset: 'designer' }])
+    assert.deepEqual(workspaceCalls.create, ['/work/project'])
+    assert.deepEqual(workspacesByPath.get('/work/project').sessionIds, ['sess-new'])
     assert.deepEqual(calls.rename, [{ sessionId: 'sess-new', title: 'DSH - KT: Designer' }])
     assert.equal(calls.selectModel.length, 0, 'global default model selection is never called')
     assert.equal(calls.resolveAgent.includes('sess-new'), true)
@@ -302,6 +346,46 @@ describe('session_bridge_create', () => {
       sessionId: 'sess-new',
       selection: { provider: 'opencode-go', model: 'deepseek-v4.1-flash', reasoningEffort: 'max' },
     }])
+  })
+
+  it('reuses the existing workspace and manually attaches a session if the controller returned it unattached', async () => {
+    const { tools, workspaceCalls, workspacesByPath } = makeTools({
+      create: async (request) => ({ sessionId: 'sess-detached', agentPreset: request.agentPreset }),
+    })
+    const exec = execFor('sess-self', 'orchestrator')
+    const first = await tools.session_bridge_create.execute({ cwd: '/work/project', agentPreset: 'designer', projectCode: 'KT' }, exec)
+    assert.equal(first.workspaceId, 'ws-1')
+    assert.equal(first.workspaceCreated, true)
+    assert.deepEqual(workspaceCalls.attach, [{ workspaceId: 'ws-1', sessionId: 'sess-detached' }])
+    assert.deepEqual(workspacesByPath.get('/work/project').sessionIds, ['sess-detached'])
+
+    const second = await tools.session_bridge_create.execute({ cwd: '/work/project', agentPreset: 'egm', projectCode: 'KT' }, exec)
+    assert.equal(second.workspaceId, 'ws-1')
+    assert.equal(second.workspaceCreated, false)
+    assert.deepEqual(workspaceCalls.create, ['/work/project'])
+    assert.equal(workspacesByPath.get('/work/project').sessionIds.length, 1, 'same session id remains attached once')
+  })
+
+  it('refuses DSH role creation when workspace grouping cannot be confirmed instead of leaving Ungrouped sessions', async () => {
+    const noRegistry = makeTools({ workspaceRegistry: null })
+    await assert.rejects(
+      noRegistry.tools.session_bridge_create.execute({ cwd: '/work/project', agentPreset: 'designer', projectCode: 'KT' }, execFor('sess-self', 'orchestrator')),
+      /workspaceRegistry is unavailable/,
+    )
+    assert.equal(noRegistry.calls.create.length, 0)
+
+    const registry = {
+      resolveByPath: async () => undefined,
+      create: async () => ({ id: 'ws-broken', path: '/work/project', title: 'project', sessionIds: [], attachSession: async () => {} }),
+    }
+    const broken = makeTools({
+      workspaceRegistry: registry,
+      create: async (request) => ({ sessionId: 'sess-unattached', agentPreset: request.agentPreset }),
+    })
+    await assert.rejects(
+      broken.tools.session_bridge_create.execute({ cwd: '/work/project', agentPreset: 'designer', projectCode: 'KT' }, execFor('sess-self', 'orchestrator')),
+      /was not attached to workspace/,
+    )
   })
 
   it('rejects a relative cwd and half-specified or unsupported model routes before creating', async () => {

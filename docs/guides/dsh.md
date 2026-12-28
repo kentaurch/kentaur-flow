@@ -63,9 +63,13 @@ DSH_HOME="$HOME/.dsh" node ./kentaur-flow/bin/uninstall.mjs --profile web
 ## Startup workflow
 
 New KFlow conversations call `kflow_preflight` and `kflow_workspace_context` automatically, review
-and confirm the detected workspace, provision role sessions with human approval, verify/quarantine
-current-roster mismatches (rename `.` + DSH workspace archive where available), write a durable audit
-record under `kflow-runs/role-verification-audit.jsonl`, then ask the goal and run the approved
+and confirm the detected workspace, canonicalize the Leader session title to
+`(Harness Code) - (Project Code): Leader` (for example `DSH - KE01: Leader`), provision role sessions
+with human approval, and verify/quarantine current-roster mismatches. DSH role sessions are created
+via `workspaceId` inside the resolved workspace (auto-created when missing), and verification repairs
+valid ungrouped current-roster sessions by attaching them to the matching workspace; nothing falls
+back to Ungrouped. Each verification writes a durable audit record under
+`kflow-runs/role-verification-audit.jsonl`, then KFlow asks the goal and runs the approved
 scan-informed brainstorm before G0 and Coordinator dispatch.
 
 ## DSH-specific capabilities

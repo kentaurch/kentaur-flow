@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-28T20:21:06.931Z",
+  "generatedAt": "2026-12-28T21:13:27.256Z",
   "command": "node scripts/verify-harness-matrix.mjs",
   "node": "v24.22.3",
   "environment": {
@@ -19,8 +19,8 @@
     "harnesses": 8,
     "verified": 8,
     "failed": 0,
-    "totalChecksPassed": 544,
-    "totalChecksRun": 544,
+    "totalChecksPassed": 550,
+    "totalChecksRun": 550,
     "cliDetected": [
       "DSH"
     ]
@@ -37,13 +37,13 @@
       "logo": "docs/assets/logos/deepseek-harness.svg",
       "guide": "docs/guides/dsh.md",
       "tests": {
-        "passed": 148,
-        "total": 148,
+        "passed": 152,
+        "total": 152,
         "failed": 0
       },
       "packageVerify": {
-        "total": 301,
-        "passed": 301,
+        "total": 303,
+        "passed": 303,
         "failed": 0,
         "exitCode": 0
       },
@@ -56,8 +56,8 @@
       },
       "skillsShipped": 15,
       "checks": {
-        "passed": 451,
-        "total": 451,
+        "passed": 457,
+        "total": 457,
         "failed": 0
       },
       "status": "VERIFIED",
@@ -559,16 +559,16 @@
     "flowGraph": {
       "benchmark": "kentaur-flow-native-flow-graph",
       "kind": "local micro-benchmark (not cross-host/model)",
-      "recordedAt": "2026-12-28T20:21:50.540Z",
+      "recordedAt": "2026-12-28T21:14:01.223Z",
       "node": "v24.22.3",
       "platform": "linux-x64",
       "workspace": "deterministic-temp-fixture (120 js files)",
       "sourceFiles": 120,
       "sourceBytes": 72200,
-      "indexMs": 1316.52,
-      "statusMs": 164.93,
-      "queryMs": 2.14,
-      "memoryBriefMs": 307.95,
+      "indexMs": 1084.19,
+      "statusMs": 187.58,
+      "queryMs": 5.08,
+      "memoryBriefMs": 320.6,
       "memoryBriefChars": 2334,
       "briefToSourceRatio": 0.0323,
       "graphStats": {

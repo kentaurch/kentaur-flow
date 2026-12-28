@@ -20,7 +20,11 @@ has a valid workspace cwd.
    - `Choose a different workspace`
    - `Cancel`
    Include inferred project code and allow override. Do not ask for goal/task or role IDs yet.
-3. **Provisioning mode:** call `session_bridge_bootstrap_roles({ mode: "ask" })` to ask human:
+3. **Leader title and provisioning mode:** call `session_bridge_bootstrap_roles({ mode: "ask" })`.
+   It always first canonicalizes the Leader session title to
+   `(Harness Code) - (Project Code): Leader` (for example `DSH - KE01: Leader`), verifies the accepted
+   title by read-back, and returns `leaderTitle`; this applies in both automatic and manual modes and
+   overwrites a custom Leader title on every setup start. It then asks human:
    - automatic role-session creation/renaming under this workspace, or
    - manual existing root chat session IDs.
 4. **Models and roles:**
@@ -36,14 +40,20 @@ has a valid workspace cwd.
      Deep Scan Editor `deep-scan-editor`, Wide Scan Editor `wide-scan-editor`, Researcher `research`,
      Pentester `cybersecurity`, QA/EGM `egm`, Keeper Agent `custodian`, Trainer `teaching`; Tester
      `tester` is a QA subagent, never root. Project code comes from workspace config or is inferred
-     from the folder name and shown in the approval card.
+     from the folder name and shown in the approval card. In DSH, role sessions are created with
+     `workspaceId` inside the resolved workspace record (auto-created with `workspaceRegistry.create`
+     when missing), never with bare `cwd`; creation verifies membership and fails rather than leaving
+     an Ungrouped session. Report the returned `workspaceId`, `workspacePath` and `workspaceCreated`.
    - Manual: collect existing root session ID and approved provider/model per active role; never
-     assume IDs. No sessions are created.
+     assume IDs. No sessions are created; Leader title is still canonicalized.
 5. **Verify and quarantine:** immediately call `session_bridge_verify_roles({ cwd, projectCode,
    roles: [{ agentPreset, sessionId, provider, model, reasoningEffort?, expectedPermission }] })`.
-   It verifies preset, cwd, permission, approved model/provider/reasoningEffort and title. Current
+   It verifies preset, cwd, permission, approved model/provider/reasoningEffort, title and DSH
+   workspace membership. A valid ungrouped current-roster session whose cwd matches a workspace is
+   auto-attached/repaired to that workspace (the workspace is created if missing); other current
    roster mismatches are quarantined automatically (rename `.` + archive where supported) and
-   reported. Every call appends a durable JSONL audit record under the KFlow ledger root at
+   reported with the repaired flag/workspace ID. Every call appends a durable JSONL audit record
+   under the KFlow ledger root at
    `<DSH_HOME>/kflow-runs/role-verification-audit.jsonl` (respecting `DSH_KFLOW_RUNS_DIR`), including
    verified, quarantined, missing/failed sessions and any rename/archive error; check `audit.recorded`
    and `audit.path`, and record them with the quarantined/missing roles in G0 evidence and LOCKED
@@ -70,6 +80,8 @@ account:    <os user / tenant / account boundary>
 services:   <units | containers | ports | jobs | none>
 mode:       backend/infra | multi-stage/full-stack
 project:    <ProjectCode> (<configured|explicit|inferred>)   ui: <active | N/A>
+leader:     <canonical Leader title, e.g. DSH - KE01: Leader>
+workspace:  workspaceId=<id> path=<path> created=<yes|no>
 permissions: leader=kflow:read-only
              coordinator=orchestrator:<permission>
              editors=deep-scan-editor|wide-scan-editor:<permission>
@@ -83,7 +95,7 @@ sessions:   leader=<harness:id|title>  coordinator=<harness:id|title>
              keeper=<harness:id|title>  researcher=<harness:id|title>
              designer=<harness:id|title|N/A>  pentester=<harness:id|title|N/A>
              trainer=<harness:id|title|N/A>  provisioning=automatic|manual
-             verification=<all roles verified; quarantined=<n>>
+             verification=<all roles verified; workspace_repaired=<n>; quarantined=<n>>
 models:     per-session provider/model/effort approved by human via Leader; session-local
             Coordinator applies with session_bridge_select_model(approvalRef + verbatim error)
 brainstorm: <approved goal + chosen approach + disposition summary>

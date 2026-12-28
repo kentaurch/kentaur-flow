@@ -484,12 +484,44 @@ export function createBridgeContext(deps) {
     }),
     ...(deps.harnesses && typeof deps.harnesses === 'object' ? deps.harnesses : {}),
   }
+  const workspaceMembers = (workspace) => Array.isArray(workspace?.sessionIds) ? [...workspace.sessionIds] : []
+  const resolveOrCreateWorkspace = async (cwd, { create = true } = {}) => {
+    const registry = service('workspaceRegistry')
+    if (!registry || typeof registry.resolveByPath !== 'function') {
+      throw new Error('Host workspaceRegistry is unavailable; cannot resolve or create the workspace for role sessions')
+    }
+    let workspace = await registry.resolveByPath(cwd)
+    let workspaceCreated = false
+    if (!workspace && create) {
+      if (typeof registry.create !== 'function') {
+        throw new Error('Host workspaceRegistry.create() is unavailable; cannot register the workspace for role sessions')
+      }
+      workspace = await registry.create(cwd)
+      workspaceCreated = true
+    }
+    if (!workspace) return { workspace: null, workspaceCreated: false }
+    if (typeof workspace.id !== 'string' || workspace.id === '') {
+      throw new Error('Host workspaceRegistry returned a workspace without an id')
+    }
+    return { workspace, workspaceCreated }
+  }
+  const attachToWorkspace = async (workspace, sessionId) => {
+    if (workspaceMembers(workspace).includes(sessionId)) return false
+    if (typeof workspace.attachSession !== 'function') {
+      throw new Error(`Host workspace "${workspace.id}" does not expose attachSession()`)
+    }
+    await workspace.attachSession(sessionId)
+    if (!workspaceMembers(workspace).includes(sessionId)) {
+      throw new Error(`session "${sessionId}" was not attached to workspace "${workspace.id}" after attachSession()`)
+    }
+    return true
+  }
   const dshAdapter = {
     id: 'dsh',
     code: 'DSH',
     label: 'DeepSeek Harness',
     capabilities: Object.freeze({
-      list: true, state: true, create: true, rename: true, archive: true, prompt: true, wait: true, read: true,
+      list: true, state: true, create: true, rename: true, archive: true, workspaceGrouping: true, prompt: true, wait: true, read: true,
       modelList: true, selectModel: true, liveGui: true, standardTools: true, ptcMode: true,
     }),
     availability: () => ({ available: true, reason: null }),
@@ -498,9 +530,51 @@ export function createBridgeContext(deps) {
     prompt: (request, signal) => sessionController.prompt(request, signal),
     events: (request, signal) => sessionController.events(request, signal),
     wait: (request, signal) => sessionController.wait(request, signal),
+    async workspaceMembership(sessionId, cwd) {
+      const registry = service('workspaceRegistry')
+      if (!registry || typeof registry.resolveByPath !== 'function') return null
+      const workspace = await registry.resolveByPath(cwd)
+      if (!workspace) {
+        return { workspaceId: null, workspacePath: null, workspaceTitle: null, registered: false, attached: false }
+      }
+      return {
+        workspaceId: workspace.id,
+        workspacePath: workspace.path ?? cwd,
+        workspaceTitle: workspace.title ?? null,
+        registered: true,
+        attached: workspaceMembers(workspace).includes(sessionId),
+      }
+    },
+    async ensureSessionWorkspace(sessionId, cwd) {
+      const { workspace, workspaceCreated } = await resolveOrCreateWorkspace(cwd, { create: true })
+      if (!workspace) throw new Error(`No DSH workspace could be resolved or created for ${cwd}`)
+      const repaired = await attachToWorkspace(workspace, sessionId)
+      return {
+        workspaceId: workspace.id,
+        workspacePath: workspace.path ?? cwd,
+        workspaceTitle: workspace.title ?? null,
+        registered: true,
+        attached: true,
+        repaired,
+        workspaceCreated,
+      }
+    },
     async create(request, signal) {
       if (typeof sessionController.create !== 'function') throw new ToolInputError('Host sessionController does not expose create() on this deployment')
-      return sessionController.create({ cwd: request.cwd, agentPreset: request.agentPreset }, signal)
+      if (!isAbsolute(request?.cwd)) throw new ToolInputError('DSH session creation requires an absolute workspace cwd')
+      const { workspace, workspaceCreated } = await resolveOrCreateWorkspace(request.cwd, { create: true })
+      if (!workspace) throw new Error(`No DSH workspace could be resolved or created for ${request.cwd}`)
+      const created = await sessionController.create({ workspaceId: workspace.id, agentPreset: request.agentPreset }, signal)
+      const sessionId = typeof created?.sessionId === 'string' ? created.sessionId : ''
+      if (!sessionId) throw new Error('Host sessionController.create() returned no sessionId')
+      await attachToWorkspace(workspace, sessionId)
+      return {
+        ...created,
+        workspaceId: workspace.id,
+        workspacePath: workspace.path ?? request.cwd,
+        workspaceTitle: workspace.title ?? null,
+        workspaceCreated,
+      }
     },
     async rename(request, signal) {
       if (typeof sessionController.rename !== 'function') throw new ToolInputError('Host sessionController does not expose rename() on this deployment')

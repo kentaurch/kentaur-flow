@@ -158,7 +158,7 @@ The raw machine-readable data is in
 
 | Harness | Local tests | Package checks | Local checks | Skills shipped | MCP bridge | Live session bridge | Host CLI probe |
 |---|---|---|---|---|---|---|---|
-| DeepSeek Harness (`DSH`) | 148 / 148 | 301 / 301 | 451 / 451 `VERIFIED` | 15 | N/A (native plugin) | Implemented (local tests `VERIFIED`) | `dsh 0.2.2-rc.5` detected |
+| DeepSeek Harness (`DSH`) | 152 / 152 | 303 / 303 | 457 / 457 `VERIFIED` | 15 | N/A (native plugin) | Implemented (local tests `VERIFIED`) | `dsh 0.2.2-rc.5` detected |
 | OpenCode (`OPD`) | 12 / 12 | 49 / 49 | 63 / 63 `VERIFIED` | 15 | N/A (native plugin) | Implemented (local tests `VERIFIED`) | not installed on this host |
 | OpenHands (`OHD`) | 1 / 1 | package test `VERIFIED` | 5 / 5 `VERIFIED` | 15 + entry | 13 tools, smoke `VERIFIED` | package/MCP only | not installed on this host |
 | OpenHarness (`OHR`) | 1 / 1 | package test `VERIFIED` | 5 / 5 `VERIFIED` | 15 + entry | 13 tools, smoke `VERIFIED` | package/MCP only | not installed on this host |
@@ -178,7 +178,7 @@ run independently. Full methodology and caveats are in [docs/benchmarks.md](docs
 
 Reproduce locally with `node scripts/benchmark-flow-graph.mjs` (or `--json`). Measured on the
 deterministic 120-file / 1,200-symbol fixture in this environment (Node `v24.22.3`, `linux-x64`):
-index `1316.52 ms`, freshness `164.93 ms`, symbol query `2.14 ms`, memory brief `307.95 ms` (`2,334`
+index `1084.19 ms`, freshness `187.58 ms`, symbol query `5.08 ms`, memory brief `320.6 ms` (`2,334`
 chars, `3.23%` of 72,200 source bytes). Latest run values are stored in
 `docs/data/harness-comparison.json` and documented in [docs/benchmarks.md](docs/benchmarks.md).
 
@@ -222,16 +222,23 @@ chars, `3.23%` of 72,200 source bytes). Latest run values are stored in
 - **Automatic startup:** KFlow Leader calls `kflow_preflight` then `kflow_workspace_context` at the
   start of a new conversation, scans the active session workspace read-only, presents a summary and
   asks one workspace confirmation. It never asks for a repository/directory when the session cwd is
-  valid. After confirmation it asks auto vs manual role-session provisioning. Auto mode creates
-  sessions under the Leader workspace after one batch approval card (with project code inferred from
-  the workspace folder and shown for override); manual mode verifies human-provided session IDs.
+  valid. Bootstrap then always canonicalizes the Leader session title to
+  `(Harness Code) - (Project Code): Leader` (for example `DSH - KE01: Leader`) with read-back
+  verification before asking auto vs manual role-session provisioning. Auto mode resolves the DSH
+  workspace for the Leader folder (creating/registering it automatically when absent), creates role
+  sessions with `workspaceId` inside that workspace after one batch approval card, and refuses
+  Ungrouped fallback; manual mode verifies human-provided session IDs. Project code is configured or
+  inferred from the workspace folder and shown for override.
 - **Verification and quarantine:** `session_bridge_verify_roles` checks every current-roster session
-  for preset, workspace cwd, read-only boundary, approved model/provider/reasoning effort and title.
-  Mismatches are quarantined automatically by renaming to `.` and archiving where supported (DSH
-  archive via `workspaceRegistry`; rename-only fallback elsewhere); the Leader itself and unrelated
-  sessions are never touched and nothing is permanently deleted. Every verification call appends an
-  audit record to `<DSH_HOME>/kflow-runs/role-verification-audit.jsonl`, which Leader cites in G0
-  evidence. Role setup must verify before goal brainstorming and G0 dispatch.
+  for preset, workspace cwd, DSH workspace membership, read-only boundary, approved
+  model/provider/reasoning effort and title. A valid ungrouped current-roster session whose cwd
+  matches a workspace is automatically attached/repaired (creating the workspace if missing);
+  other mismatches are quarantined by renaming to `.` and archiving where supported (DSH archive via
+  `workspaceRegistry`; rename-only fallback elsewhere). The Leader itself and unrelated sessions are
+  never touched and nothing is permanently deleted. Every verification call appends an audit record
+  (including workspace repair and quarantine outcomes) to
+  `<DSH_HOME>/kflow-runs/role-verification-audit.jsonl`, which Leader cites in G0 evidence. Role
+  setup must verify before goal brainstorming and G0 dispatch.
 - **Brainstorm gate:** only after role setup verifies does Leader ask for the goal/task and run
   scan-informed structured brainstorming with recommendations; human approval precedes G0 and
   Coordinator dispatch.
@@ -270,7 +277,11 @@ The DSH Host bridge registers 13 bounded tools: `session_bridge_harnesses`,
 - OpenHands, OpenHarness, Goose, Hermes Agent, OpenClaw and Cline are portable packages sharing the
   dependency-free MCP stdio bridge; they do not claim live session control.
 - Role sessions use `(Harness Code) - (Project Code): (Role)` naming. Coordinator-created sessions
-  and Leader-approved bootstrap rosters follow the same convention.
+  and Leader-approved bootstrap rosters follow the same convention; the Leader canonicalizes its
+  own session title too. In DSH, role sessions are created via `workspaceId` inside the resolved
+  workspace (auto-created when missing) so they appear under that workspace instead of Ungrouped.
+- Adapters without live workspace/session APIs report those limits honestly; portable packages do
+  not claim to create or regroup chat sessions.
 - Send guards require `expectedCwd`, `expectedAgentPreset` and `expectedPermission`; mismatches
   pause with `Fix first` / `Proceed once` / `Stop` semantics unless refused without UI.
 

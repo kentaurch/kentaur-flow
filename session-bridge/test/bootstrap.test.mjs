@@ -25,9 +25,40 @@ function mockQuestions(handler) {
 
 function makeBootstrapHarness({ answer, leaderCwd, preset = 'kflow' } = {}) {
   const created = []
+  const createdCwds = []
   const renamed = []
   const selectedModels = []
   const agents = new Map()
+  const workspacesByPath = new Map()
+  const workspacesById = new Map()
+  const workspaceCalls = { resolve: [], create: [], attach: [] }
+  const makeWorkspace = (workspacePath) => {
+    let sessionIds = []
+    const entity = {
+      id: `ws-${workspacesById.size + 1}`,
+      path: workspacePath,
+      title: path.basename(workspacePath),
+      get sessionIds() { return sessionIds },
+      async attachSession(sessionId) {
+        workspaceCalls.attach.push({ workspaceId: entity.id, sessionId })
+        if (!sessionIds.includes(sessionId)) sessionIds = [sessionId, ...sessionIds]
+      },
+    }
+    workspacesById.set(entity.id, entity)
+    return entity
+  }
+  const workspaceRegistry = {
+    async resolveByPath(workspacePath) {
+      workspaceCalls.resolve.push(workspacePath)
+      return workspacesByPath.get(workspacePath)
+    },
+    async create(workspacePath) {
+      workspaceCalls.create.push(workspacePath)
+      const entity = makeWorkspace(workspacePath)
+      workspacesByPath.set(workspacePath, entity)
+      return entity
+    },
+  }
   const userQuestions = mockQuestions(answer ?? ((request) => {
     const item = request.questions[0]
     return { answers: [{ id: item.id, selected: [item.options[0].label] }] }
@@ -44,18 +75,23 @@ function makeBootstrapHarness({ answer, leaderCwd, preset = 'kflow' } = {}) {
   const sessionController = {
     list: async () => ({ items: [] }),
     create: async (request) => {
+      if ('cwd' in request) throw new Error('DSH session.create must use workspaceId, not cwd, for workspace grouping')
+      const workspace = workspacesById.get(request.workspaceId)
+      if (!workspace) throw new Error(`unknown workspaceId ${request.workspaceId}`)
       const sessionId = `sess-${created.length + 1}`
       created.push(request)
+      createdCwds.push(workspace.path)
       let current = { provider: 'free', model: 'free-model' }
       agents.set(sessionId, {
         id: sessionId,
-        session: { id: sessionId, header: { cwd: leaderCwd, agentPreset: request.agentPreset } },
+        session: { id: sessionId, header: { cwd: workspace.path, agentPreset: request.agentPreset } },
         ctx: {},
         model: {
           current: () => ({ ...current }),
           select: (selection) => { current = { ...selection }; selectedModels.push({ sessionId, selection }) },
         },
       })
+      await workspace.attachSession(sessionId)
       return { sessionId, agentPreset: request.agentPreset }
     },
     rename: async (request) => {
@@ -79,7 +115,11 @@ function makeBootstrapHarness({ answer, leaderCwd, preset = 'kflow' } = {}) {
   const deps = {
     sessionController,
     agentPresets: { composedPreset: (ctx) => ctx?.__preset },
-    getService: (name) => name === 'userQuestions' ? userQuestions : undefined,
+    getService: (name) => {
+      if (name === 'userQuestions') return userQuestions
+      if (name === 'workspaceRegistry') return workspaceRegistry
+      return undefined
+    },
   }
   const tools = Object.fromEntries(createToolDefinitions(deps).map((tool) => [tool.name, tool]))
   return {
@@ -89,7 +129,8 @@ function makeBootstrapHarness({ answer, leaderCwd, preset = 'kflow' } = {}) {
       const agent = sessionId === 'sess-leader' ? makeAgent(callerPreset) : agents.get(sessionId)
       return { signal: new AbortController().signal, agent }
     },
-    created, renamed, selectedModels, userQuestions, defaults,
+    created, createdCwds, renamed, selectedModels, userQuestions, defaults,
+    workspacesByPath, workspacesById, workspaceCalls,
   }
 }
 
@@ -110,41 +151,33 @@ describe('session_bridge_bootstrap_roles', () => {
     )
   })
 
-  it('asks auto vs manual and returns no sessions in manual mode', async () => {
+  it('asks auto vs manual, canonicalizes the Leader title and returns no sessions in manual mode', async () => {
     const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'kflow-bootstrap-'))
     tempDirs.push(cwd)
     await fs.writeFile(path.join(cwd, '.kentaur-flow.json'), JSON.stringify({ projectCode: 'KT' }))
-    const manualQuestions = mockQuestions((request) => ({
-      answers: [{ id: request.questions[0].id, selected: [request.questions[0].options[1].label] }],
-    }))
-    const h = makeBootstrapHarness({ leaderCwd: cwd })
-    // Swap the question service to pick manual mode.
-    const tools = Object.fromEntries(createToolDefinitions({
-      sessionController: {
-        list: async () => ({ items: [] }),
-        create: async () => { throw new Error('must not create') },
-        rename: async () => { throw new Error('must not rename') },
-        resolveAgent: async () => ({ agent: undefined }),
-        modelCatalog: async () => ({ groups: [] }),
+    const h = makeBootstrapHarness({
+      leaderCwd: cwd,
+      answer: (request) => {
+        const q = request.questions[0]
+        return { answers: [{ id: q.id, selected: [q.options[1].label] }] }
       },
-      agentPresets: { composedPreset: (ctx) => ctx?.__preset },
-      getService: (name) => name === 'userQuestions' ? manualQuestions : undefined,
-    }).map((tool) => [tool.name, tool]))
-    const exec = {
-      signal: new AbortController().signal,
-      agent: { id: 'sess-leader', session: { id: 'sess-leader', header: { cwd, agentPreset: 'kflow', origin: 'human' } }, ctx: { __preset: 'kflow' } },
-    }
-    const result = await tools.session_bridge_bootstrap_roles.execute({
+    })
+    const result = await h.create({
       mode: 'ask',
       roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'free', model: 'free-model', isFree: true }] }],
-    }, exec)
+    }, h.execFor())
     assert.equal(result.mode, 'manual')
     assert.equal(result.approved, false)
     assert.deepEqual(result.sessions, [])
-    assert.equal(manualQuestions.calls.length, 1)
-    assert.equal(manualQuestions.calls[0].questions[0].options.length, 2)
+    assert.equal(result.leaderTitle, 'DSH - KT: Leader')
+    assert.equal(result.workspaceId, null)
+    assert.equal(result.workspacePath, null)
+    assert.deepEqual(h.renamed, [{ sessionId: 'sess-leader', title: 'DSH - KT: Leader' }])
+    assert.equal(h.created.length, 0)
+    assert.equal(h.userQuestions.calls.length, 1)
+    assert.equal(h.userQuestions.calls[0].questions[0].options.length, 2)
+    assert.match(result.instructions, /Leader session title set to "DSH - KT: Leader"/)
     assert.match(result.instructions, /No sessions were created/)
-    void h
   })
 
   it('creates the roster under the Leader workspace after one batch approval card', async () => {
@@ -178,6 +211,11 @@ describe('session_bridge_bootstrap_roles', () => {
     assert.equal(result.mode, 'automatic')
     assert.equal(result.approved, true)
     assert.equal(result.projectCode, 'KT')
+    assert.equal(result.leaderTitle, 'DSH - KT: Leader')
+    assert.equal(result.workspaceId, 'ws-1')
+    assert.equal(result.workspacePath, cwd)
+    assert.equal(result.workspaceTitle, path.basename(cwd))
+    assert.equal(result.workspaceCreated, true)
     assert.equal(result.sessions.length, 2)
     assert.equal(result.sessions[0].title, 'DSH - KT: Coordinator')
     assert.equal(result.sessions[0].model, 'free-model')
@@ -185,11 +223,18 @@ describe('session_bridge_bootstrap_roles', () => {
     assert.equal(result.sessions[1].title, 'DSH - KT: Pentester')
     assert.equal(result.sessions[1].tier, 'subscription')
     assert.deepEqual(h.created.map((item) => item.agentPreset), ['orchestrator', 'cybersecurity'])
-    assert.equal(h.created.every((item) => item.cwd === cwd), true)
-    assert.equal(h.renamed.length, 2)
+    assert.equal(h.created.every((item) => item.workspaceId === 'ws-1' && !('cwd' in item)), true)
+    assert.deepEqual(h.createdCwds, [cwd, cwd])
+    assert.deepEqual(h.workspacesByPath.get(cwd).sessionIds, ['sess-2', 'sess-1'])
+    assert.deepEqual(h.renamed, [
+      { sessionId: 'sess-leader', title: 'DSH - KT: Leader' },
+      { sessionId: 'sess-1', title: 'DSH - KT: Coordinator' },
+      { sessionId: 'sess-2', title: 'DSH - KT: Pentester' },
+    ])
     assert.equal(h.selectedModels.length, 2)
     assert.equal(h.userQuestions.calls.length, 2, 'one mode card + one batch roster approval card')
     assert.match(h.userQuestions.calls[1].questions[0].question, /DSH - KT: Coordinator/)
+    assert.match(h.userQuestions.calls[1].questions[0].question, /Leader session title: DSH - KT: Leader/)
     assert.match(h.userQuestions.calls[1].questions[0].question, /\$1 per million input AND output/)
   })
 
@@ -205,6 +250,8 @@ describe('session_bridge_bootstrap_roles', () => {
     }, h.execFor())
     assert.equal(result.projectCode, 'KE01')
     assert.equal(result.projectCodeSource, 'inferred')
+    assert.equal(result.leaderTitle, 'DSH - KE01: Leader')
+    assert.deepEqual(h.renamed[0], { sessionId: 'sess-leader', title: 'DSH - KE01: Leader' })
     assert.equal(result.sessions[0].title, 'DSH - KE01: Coordinator')
     assert.equal(h.userQuestions.calls.length, 1)
     assert.match(h.userQuestions.calls[0].questions[0].question, /Project code: KE01 \(inferred\)/)
@@ -220,6 +267,9 @@ describe('session_bridge_bootstrap_roles', () => {
     assert.equal(result.approved, false)
     assert.deepEqual(result.sessions, [])
     assert.equal(result.projectCodeSource, '.kentaur-flow.json')
+    assert.equal(result.leaderTitle, 'DSH - KT: Leader')
+    assert.deepEqual(h.renamed, [{ sessionId: 'sess-leader', title: 'DSH - KT: Leader' }])
+    assert.match(result.instructions, /Leader session title set to "DSH - KT: Leader"/)
     assert.match(result.instructions, /Automatic provisioning selected/)
     assert.match(result.instructions, /free models first/)
     assert.equal(h.userQuestions.calls.length, 1)
@@ -256,5 +306,6 @@ describe('session_bridge_bootstrap_roles', () => {
       /did not select exact "Approve"/,
     )
     assert.equal(rejecting.created.length, 0)
+    assert.deepEqual(rejecting.renamed, [{ sessionId: 'sess-leader', title: 'DSH - KT: Leader' }])
   })
 })

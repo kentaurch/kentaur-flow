@@ -13,8 +13,8 @@ This package installs the canonical Kentaur Flow skills (`dsh-delivery-contract`
 ## Session start order
 
 1. Automatically use the configured/active workspace (never ask for a directory when the workspace is known); review it read-only and show a concise summary with one workspace confirmation.
-2. Ask auto vs manual role-session provisioning. For automatic mode ask model/provider choices (free first after quality review, then owner-confirmed subscription/token plans, then cheapest paid within the $1/1M input-or-output cap with cited evidence) and require explicit human approval before creating/renaming sessions.
-3. Verify each role session's preset/cwd/permission/model/title before use. If this harness package lacks live session archive/quarantine tools, report the limitation honestly and do not use invalid sessions.
+2. Canonicalize the Leader session title to `(Harness Code) - (Project Code): Leader` where session rename APIs exist, then ask auto vs manual role-session provisioning. For automatic mode ask model/provider choices (free first after quality review, then owner-confirmed subscription/token plans, then cheapest paid within the $1/1M input-or-output cap with cited evidence) and require explicit human approval before creating/renaming sessions. Role sessions must be created inside the resolved workspace (auto-created if missing, never Ungrouped) where host APIs exist.
+3. Verify each role session's preset/cwd/permission/model/title and workspace membership before use. If this harness package lacks live workspace grouping, session archive/quarantine, title or audit-ledger tools, report the limitation honestly and do not use invalid or ungrouped sessions.
 4. Only after setup is verified, ask the human for the goal/task and brainstorm scan-informed options with recommendations and trade-offs before G0/coordinator dispatch.
 
 ## Non-negotiables
