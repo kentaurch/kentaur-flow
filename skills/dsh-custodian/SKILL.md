@@ -42,7 +42,7 @@ Load `dsh-delivery-contract`, `dsh-taste` and `dsh-agent-rules`.
 
 ## Native Flow Graph & Keeper Agent memory
 
-Read-only Flow Graph tools (`flow_graph_status`, `flow_graph_query`, `flow_graph_node`, `flow_graph_neighbors`, `flow_graph_path`, `flow_graph_summary`, `flow_memory_brief`) and Keeper readers (`flow_keeper_search`, `flow_keeper_get`) are available for rulebook curation context; report stale/missing indexes honestly. Never run `flow_graph_index`: only the Codebase Editor (`ptc`) may build or refresh the graph. As the recorder, you may save compact redacted rule references/decisions with `flow_keeper_add`; secrets are rejected by the Host store, and source/rulebook files remain authoritative.
+Read-only Flow Graph tools (`flow_graph_status`, `flow_graph_query`, `flow_graph_node`, `flow_graph_neighbors`, `flow_graph_path`, `flow_graph_summary`, `flow_memory_brief`) and Keeper readers (`flow_keeper_search`, `flow_keeper_get`) are available for rulebook curation context; report stale/missing indexes honestly. Never run `flow_graph_index`: only the Codebase Editor presets (`deep-scan-editor`/`wide-scan-editor`) may build or refresh the graph. As the recorder, you may save compact redacted rule references/decisions with `flow_keeper_add`; secrets are rejected by the Host store, and source/rulebook files remain authoritative.
 
 ## Scope and effect
 

@@ -28,8 +28,8 @@ const FORBIDDEN_PATTERNS = [
 ]
 const REQUIRED_SKILLS = [
   'dsh-agent-rules', 'dsh-coordinator', 'dsh-custodian', 'dsh-delivery-contract',
-  'dsh-designer', 'dsh-editor-implementer', 'dsh-internet-mode', 'dsh-qa-egm',
-  'dsh-reviewer', 'dsh-taste', 'dsh-ui-audit',
+  'dsh-deep-scan-editor', 'dsh-designer', 'dsh-internet-mode', 'dsh-qa-egm',
+  'dsh-reviewer', 'dsh-taste', 'dsh-ui-audit', 'dsh-wide-scan-editor',
 ]
 
 async function walk(dir, skip = new Set()) {
@@ -81,10 +81,15 @@ export async function verifyPackage() {
   check('README install config', readme.includes('opencode.jsonc') && readme.includes('"plugins"'), 'README missing plugin config')
   check('README scope limits', readme.includes('not ported') && readme.includes('Internet Mode') && readme.includes('Researcher'), 'README must state ported scope/limits and Internet Mode/Researcher')
   check('README Keeper Agent', readme.includes('Keeper Agent') && readme.includes('kentaur_flow_keeper_add'), 'README must document Keeper Agent and keeper tools')
+  check('README editor modes', readme.includes('Deep Scan Editor') && readme.includes('Wide Scan Editor') && readme.includes('Standard Mode') && readme.includes('PTC Mode'), 'README must document Deep Scan (Standard Mode) and Wide Scan (PTC Mode) editors')
+  check('README no legacy editor', !readme.includes('kentaur-editor') && !readme.includes('dsh-editor-implementer'), 'README still references legacy editor')
 
   const source = await fs.readFile(path.join(ROOT, 'src', 'index.js'), 'utf8')
   check('native tools registered', ['preflight', 'graph_index', 'graph_query', 'memory_brief', 'keeper_add', 'keeper_search', 'keeper_get', 'rulebook_add', 'qa_evidence_write', 'session_send'].every((name) => source.includes(`'${name}'`)), 'missing tool definition')
-  check('role agents defined', ['kentaur-reviewer', 'kentaur-coordinator', 'kentaur-designer', 'kentaur-editor', 'internet-mode', 'kentaur-egm', 'kentaur-custodian'].every((id) => source.includes(`'${id}'`)), 'missing role agent')
+  check('role agents defined', ['kentaur-reviewer', 'kentaur-coordinator', 'kentaur-designer', 'kentaur-deep-scan-editor', 'kentaur-wide-scan-editor', 'internet-mode', 'kentaur-egm', 'kentaur-custodian'].every((id) => source.includes(`'${id}'`)), 'missing role agent')
+  check('no legacy single editor agent', !source.includes("'kentaur-editor'") && !source.includes("'kentaur-ptc'"), 'legacy single editor agent still registered')
+  check('editor roles include modes', source.includes('kentaur-deep-scan-editor') && source.includes('kentaur-wide-scan-editor') && source.includes('Standard Mode') && source.includes('PTC Mode'), 'missing Standard/PTC editor modes')
+  check('editor graph/keeper permissions', source.includes("const EDITOR_AGENTS = ['kentaur-deep-scan-editor', 'kentaur-wide-scan-editor']") && source.includes("const KEEPER_WRITE_AGENTS = ['internet-mode', 'kentaur-custodian', 'kentaur-deep-scan-editor', 'kentaur-wide-scan-editor']"), 'editor permissions must cover both editors only')
   check('internet permission boundary', source.includes("INTERNET_ONLY_ACTIONS = Object.freeze(['websearch', 'webfetch', 'browser'])") && source.includes('internetActionRefusal') && source.includes("ctx.permission.hook('evaluate'"), 'missing strict Internet Mode permission hook')
   check('optional Playwright MCP', source.includes('options.playwrightMcp') && source.includes("editor.set('playwright', config)"), 'missing optional Playwright MCP registration')
 

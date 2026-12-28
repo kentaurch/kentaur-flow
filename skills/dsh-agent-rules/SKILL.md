@@ -16,18 +16,18 @@ Load `dsh-delivery-contract` first when working in the multi-role pipeline. This
 5. **Never silently edit rules:** all agents may read/search, but only **Custodian Mode** may add or update entries through `rulebook_add` / `rulebook_update`, and only after the human selects `Approve` in the tool's UI prompt showing the exact proposed rule. Suggest or hand off changes rather than claiming a rule is recorded.
 6. **Record fresh human preferences:** when the human states a durable rule ("always/never do X"), ask whether it should be recorded; if yes, hand off to Custodian Mode with the exact wording and scope.
 
-## Editor conduct (mandatory)
+## Editor conduct (mandatory for Deep Scan and Wide Scan Editors)
 
-* Load `dsh-editor-implementer` before editing; the Coordinator confirms it was loaded before accepting work.
-* When a task has two or more independent parts, use subagents; no two subagents edit the same file, and a subagent never gets more tools or permissions than its parent.
-* The Editor owns shared files (package files, lockfiles, configs, index files) and the final merge.
+* Load `dsh-deep-scan-editor` (Deep Scan Editor, Standard Mode) or `dsh-wide-scan-editor` (Wide Scan Editor, PTC Mode) before editing; the Coordinator confirms it was loaded before accepting work.
+* One active writer per file scope. Coordinator selects by breadth: Deep Scan for focused/deep work; Wide Scan for broad repo-wide/multi-file work. If both run, Wide Scan first (broad mapping/bulk non-overlapping scope), then Deep Scan (detailed work, owns shared files and default final merge unless Coordinator names another merge owner). A sole assigned editor owns shared files/final merge for its scope.
+* When a task has two or more independent parts, use same-role subagents; no two subagents edit the same file, and a subagent never gets more tools or permissions than its parent.
 * Create a pre-flight backup with a recomputed `sha256sum` before mutating files; preserve safety invariants and existing tests; never push without explicit human approval.
 
 ## Native Flow Graph & Keeper Agent memory (token saving)
 
 * Use the native token-saving tools before reading large files: `flow_graph_status`, `flow_graph_query`, `flow_graph_node`, `flow_graph_neighbors`, `flow_graph_path`, `flow_graph_summary`, `flow_memory_brief`, and `flow_keeper_search`/`flow_keeper_get`. Report stale/missing indexes honestly and treat source files as authoritative.
-* Only the Codebase Editor (`ptc`) may run `flow_graph_index` to build or incrementally refresh the local graph. It is deterministic, dependency-free, network-free, writes only under the Host DSH state directory, and never writes project files or reads `.env`/secret files.
-* Custodian (`custodian`) and Editor (`ptc`) can save compact redacted decisions/summaries/handoffs with `flow_keeper_add`; the Keeper Agent stores graph-index records automatically. Never save secrets; use `[REDACTED]`.
+* Only the Codebase Editor presets (`deep-scan-editor` or `wide-scan-editor`) may run `flow_graph_index` to build or incrementally refresh the local graph. It is deterministic, dependency-free, network-free, writes only under the Host DSH state directory, and never writes project files or reads `.env`/secret files.
+* Internet Mode/Researcher (`internet-mode`), Custodian (`custodian`) and either Editor (`deep-scan-editor`/`wide-scan-editor`) can save compact redacted decisions/summaries/handoffs/research with `flow_keeper_add`; the Keeper Agent stores graph-index records automatically. Never save secrets; use `[REDACTED]`.
 
 ## Rulebook location
 

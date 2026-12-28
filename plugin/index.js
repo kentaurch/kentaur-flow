@@ -86,8 +86,8 @@ export const EXTERNAL_SUBAGENT_DENIED_PRESETS = Object.freeze([
 const QA_EVIDENCE_PRESETS = Object.freeze(['egm', 'user-tester'])
 /** Graphify command name registered by the profile's pinned dsh-graphify plugin. */
 export const GRAPHIFY_COMMAND_NAME = 'graphify'
-/** The only role preset allowed to build or refresh the Graphify graph. */
-export const GRAPHIFY_EDITOR_PRESET = 'ptc'
+/** Codebase Editor presets: Deep Scan (Standard Mode) and Wide Scan (PTC Mode). */
+export const EDITOR_PRESETS = Object.freeze(['deep-scan-editor', 'wide-scan-editor'])
 /** Compact-mode Graphify query tools mounted globally by dsh-graphify (graphify_ prefix). */
 export const GRAPHIFY_QUERY_TOOLS = Object.freeze([
   'graphify_query_graph',
@@ -666,7 +666,7 @@ export function qaToolRefusal(ctx, toolName, agent, args) {
   if (typeof toolName === 'string' && EXTERNAL_SUBAGENT_TOOLS.includes(toolName)) {
     const preset = agent ? activePreset(ctx, agent) : null
     if (preset !== null && EXTERNAL_SUBAGENT_DENIED_PRESETS.includes(preset)) {
-      return `the "${toolName}" tool is not available in preset "${preset}"; external subagent delegation is restricted to the Codebase Editor (ptc)`
+      return `the "${toolName}" tool is not available in preset "${preset}"; external subagent delegation is restricted to the Codebase Editor presets (${EDITOR_PRESETS.join(', ')})`
     }
   }
   if (typeof toolName === 'string' && toolName.startsWith(PLAYWRIGHT_TOOL_PREFIX)) {
@@ -676,10 +676,10 @@ export function qaToolRefusal(ctx, toolName, agent, args) {
   return undefined
 }
 
-/** Return the refusal for a Graphify build/refresh command, or undefined for Codebase Editor (ptc). */
+/** Return the refusal for a Graphify build/refresh command, or undefined for an Editor preset. */
 export function graphifyCommandRefusal(preset) {
-  if (preset === GRAPHIFY_EDITOR_PRESET) return undefined
-  return `Graphify build/refresh is restricted to the Codebase Editor (${GRAPHIFY_EDITOR_PRESET}); `
+  if (EDITOR_PRESETS.includes(preset)) return undefined
+  return `Graphify build/refresh is restricted to the Codebase Editor presets (${EDITOR_PRESETS.join(', ')}); `
     + `this session preset (${preset ?? 'unknown'}) may use the Graphify query tools only`
 }
 
@@ -688,14 +688,15 @@ const graphifyCommandGuardFibers = new WeakMap()
 
 /**
  * Shadow /graphify for every non-Editor agent with a refusal command. The
- * upstream dsh-graphify global command stays untouched for `ptc` sessions;
- * blank-session preset changes mount/dispose this agent-scoped shadow.
+ * upstream dsh-graphify global command stays untouched for `deep-scan-editor`
+ * and `wide-scan-editor` sessions; blank-session preset changes mount/dispose
+ * this agent-scoped shadow.
  */
 function syncGraphifyCommandGuard(ctx, agent) {
   if (!agent || typeof agent !== 'object') return
   const preset = activePreset(ctx, agent)
   const existing = graphifyCommandGuardFibers.get(agent)
-  if (preset === GRAPHIFY_EDITOR_PRESET) {
+  if (EDITOR_PRESETS.includes(preset)) {
     if (existing !== undefined) {
       graphifyCommandGuardFibers.delete(agent)
       try {
@@ -720,7 +721,7 @@ function syncGraphifyCommandGuard(ctx, agent) {
       apply(child) {
         child.effect(() => child.commands.register({
           name: GRAPHIFY_COMMAND_NAME,
-          description: 'Editor-only Graphify build/refresh (Codebase Editor ptc); read-only query tools are available in this session.',
+          description: 'Editor-only Graphify build/refresh (Codebase Editor presets deep-scan-editor/wide-scan-editor); read-only query tools are available in this session.',
           input: { hint: '[blocked: Editor-only]' },
           handler: () => ({ kind: 'error', text: refusal }),
         }), 'graphify command guard')
@@ -1342,7 +1343,7 @@ export function createToolDefinitions(ctx) {
         'For read-only roles (Reviewer/Evaluator, Coordinator/Orchestrator, Designer Mode, QA/EGM, Custodian, Internet Mode/Researcher) this switches the current session ' +
         'to the DSH `read-only` permission preset (when enforceReadOnly is true, the default), then reports ' +
         'sessionId, active agentPreset, permissionPreset, sandbox, approval, enforcedReadOnly, readOnly, cwd, ' +
-        'provider, model and reasoningEffort. It refuses to lock a PTC Editor session. Call this at G0 and record ' +
+        'provider, model and reasoningEffort. It refuses to lock Deep Scan/Wide Scan Editor sessions. Call this at G0 and record ' +
         'the reported boundary in the LOCKED SCOPE.',
       parameters: {
         type: 'object',
@@ -1404,8 +1405,8 @@ export function createToolDefinitions(ctx) {
         const enforce = optionalBoolean(args?.enforceReadOnly, 'enforceReadOnly', true)
         const preset = activePreset(ctx, agent)
         const service = permissionService(ctx)
-        if (enforce && preset === 'ptc') {
-          throw new ToolInputError('PTC is the Codebase Editor role; refusing to force it read-only from this tool')
+        if (enforce && EDITOR_PRESETS.includes(preset)) {
+          throw new ToolInputError(`Codebase Editor preset "${preset}" is a writer role; refusing to force it read-only from this tool`)
         }
         let enforced = false
         let permission = inspectPermission(ctx, session)

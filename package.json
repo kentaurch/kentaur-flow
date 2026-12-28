@@ -1,8 +1,8 @@
 {
   "name": "dsh-kentaur-flow",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
-  "description": "Kentaur Flow: cross-harness evidence-first multi-role pipeline with native token-saving code-graph engine, Reviewer, Coordinator, Artist, Editor, Internet Mode/Researcher (sole internet role), QA/EGM, Custodian, Keeper Agent memory and session bridge; full native plugin for DeepSeek Harness.",
+  "description": "Kentaur Flow: cross-harness evidence-first multi-role pipeline with native token-saving code-graph engine, Reviewer, Coordinator, Artist, Deep Scan Editor (Standard Mode), Wide Scan Editor (PTC Mode), Internet Mode/Researcher (sole internet role), QA/EGM, Custodian, Keeper Agent memory and session bridge; full native plugin for DeepSeek Harness.",
   "license": "MIT",
   "type": "module",
   "engines": {

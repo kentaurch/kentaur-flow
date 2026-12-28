@@ -1,7 +1,10 @@
-# Briefs the Coordinator sends to the Editor
+# Briefs the Coordinator sends to the assigned Editor(s)
 
-Every brief is self-contained: the Editor may be a different session with its own
-context and nothing but these words. Keep them short, imperative, and auditable.
+Every brief is self-contained: Deep Scan (`deep-scan-editor`) and Wide Scan
+(`wide-scan-editor`) Editors may be different sessions with their own context and
+nothing but these words. Keep briefs short, imperative, and auditable. State the
+assigned editor preset, mode, file scope, sequencing and whether it owns the final
+merge (default Deep Scan when both run; sole editor owns its scope's merge).
 
 ## 1. Intake brief (first message of a run)
 
@@ -17,17 +20,21 @@ SCOPE (locked, do not widen)
   forbidden: <protected account/bot, prod, push, migration, other repos>
 
 BEFORE YOU EDIT
-  1. Confirm `dsh-editor-implementer` was loaded.
+  1. Confirm `dsh-deep-scan-editor` (Standard Mode) or `dsh-wide-scan-editor` (PTC Mode)
+     was loaded; state your assigned file scope and merge ownership.
   2. Post a spec note: intent, blast radius, rollback.
   3. Disposition each lens ACCEPT|MODIFY|REJECT with one line:
      YAGNI, Cost, UX, Migration, Observability, Tech Debt.
   4. Create a pre-flight backup and post its path + sha256sum.
 
 RULES
-  - You are the only writer, and only inside SCOPE. Use subagents when a task has
-    two or more independent parts; no two subagents edit the same file; a child
-    never has more tools or permissions than you. You own shared files (package
-    files, lockfiles, configs, index files) and the final merge.
+  - One active writer per file scope, only inside SCOPE. Use same-role subagents when a
+    task has two or more independent parts; no two subagents edit the same file; a
+    child never has more tools or permissions than you. Only the named merge owner
+    edits shared files (package files, lockfiles, configs, index files) and merges
+    (default Deep Scan Editor when both editors run; sole editor owns its scope).
+  - When both editors run: Wide Scan first for broad mapping/bulk non-overlapping
+    scope, then Deep Scan for detailed work. Do not write outside your file scope.
   - Never weaken, skip, or delete a test assertion; never bypass a safety gate,
     execution interlock, or protected account/bot.
   - Never `git push` or `git push --force`. Local commits inside the approved

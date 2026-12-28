@@ -10,17 +10,20 @@ flowchart TD
     H["Human owner"] --> R["Reviewer<br/>Evaluator Mode (evaluator)<br/>read-only, ledger, final PASS/FAIL"]
     R <-->|"verified session bridge"| C["Coordinator<br/>Orchestrator Mode (orchestrator)<br/>read-only, no subagents"]
     C --> A["Artist / Designer<br/>Designer Mode (designer)<br/>read-only, Kentaur AI Studio evidence"]
-    C --> E["Codebase Editor<br/>PTC (ptc)<br/>sole writer in locked scope"]
+    C --> E1["Deep Scan Editor Agent<br/>Standard Mode (deep-scan-editor)<br/>focused deep writer"]
+    C --> E2["Wide Scan Editor Agent<br/>PTC Mode (wide-scan-editor)<br/>broad/multi-file writer"]
     C --> Q["QA / EGM<br/>EGM Mode (egm)<br/>read-only, direct six-lens critique"]
     C <-->|"research request / sourced findings"| I["Internet Mode / Researcher<br/>internet-mode<br/>SOLE internet role, read-only"]
     C --> U["Custodian Mode (custodian)<br/>read-only rulebook curator"]
     A --> S["Kentaur AI Studio<br/>targets + screenshots"]
-    E --> G["Native Flow Graph<br/>symbols, imports, calls, references"]
+    E1 --> G["Native Flow Graph<br/>symbols, imports, calls, references"]
+    E2 --> G
     Q --> T["User Tester subagent<br/>Playwright local-app only"]
     T --> P["Playwright target guard<br/>fail-closed approved origin"]
     I --> K["Keeper Agent<br/>internal memory + research records"]
     U --> K
-    E --> K
+    E1 --> K
+    E2 --> K
     G --> K
     K --> BM["Compact memory brief<br/>low-token context for every role"]
     G --> BM
@@ -29,7 +32,25 @@ flowchart TD
     R --> H
 ```
 
-## What is new in 2.1.0
+## What is new in 2.2.0
+
+- **Two Codebase Editor agents with repo-owned modes.**
+  - **Deep Scan Editor Agent** (`deep-scan-editor`, **Standard Mode**) handles focused,
+    deep file/module work with the standard inspect → plan → edit → verify loop.
+  - **Wide Scan Editor Agent** (`wide-scan-editor`, **PTC Mode**) handles broad repo-wide/multi-file
+    work with programmatic tool calling through `run_code` and the generated tool SDK.
+  - Both presets are defined in this repository (`cordis.patch.yml`) with the corresponding
+    Standard/PTC toolsets, so installing Kentaur Flow supplies both modes even when the host does
+    not provide standard/ptc presets. Portable skills `dsh-deep-scan-editor` and
+    `dsh-wide-scan-editor` include the mode mechanism and fallback steps for other harnesses;
+    OpenCode ships matching agents (`kentaur-deep-scan-editor`, `kentaur-wide-scan-editor`).
+  - Coordinator selects by task breadth. One active writer per file scope. If both run: Wide Scan
+    first for broad mapping/bulk non-overlapping scope, then Deep Scan for detailed work; Deep
+    owns shared files and default final merge unless Coordinator names another merge owner. A sole
+    assigned editor owns shared files/final merge for its scope. The old single Codebase Editor
+    role was removed from pipeline expectations, Host guards, skills, OpenCode agents and tests.
+
+### Kentaur Flow 2.1.0 highlights
 
 - **No hidden reviewer anywhere.** The external reviewer delegation tool, its installer
   compatibility patch, its retirement tool and every reviewer-child reference were removed.
@@ -55,13 +76,13 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    W["Workspace source"] -->|"index by Editor (ptc)"| E["Native Flow Graph engine<br/>dependency-free local parser"]
+    W["Workspace source"] -->|"index by Deep/Wide Scan Editor"| E["Native Flow Graph engine<br/>dependency-free local parser"]
     E -->|"symbols + edges"| S["Per-workspace graph store<br/>DSH_FLOW_GRAPH_DIR"]
     E -->|"compact graph-index record"| K["Keeper Agent<br/>flow-keeper store"]
     S -->|"bounded query / summary"| Tools["flow_graph_* + flow_memory_brief"]
     K -->|"decisions, handoffs, research"| Tools
     Tools -->|"small context instead of whole-file reads"| Agents["Primary role sessions"]
-    Agents -->|"Internet Mode, Custodian, Editor"| K
+    Agents -->|"Internet Mode, Custodian, Editors"| K
 ```
 
 The native engine (`flow-graph/`) parses JavaScript/TypeScript, Python, Shell, Markdown,
@@ -77,7 +98,8 @@ binaries and secret-shaped files. Source files remain authoritative.
 | Reviewer | `evaluator` | read-only locked | Never | Scope lock, durable ledger, gate grading, final verdict |
 | Coordinator | `orchestrator` | read-only locked | Never | Assigns and audits work over the session bridge |
 | Artist | `designer` | read-only locked | Required for 2+ parts, `designer` preset only | UI/layout review using Kentaur AI Studio evidence |
-| Codebase Editor | `ptc` | DSH policy (workspace-write per approval) | Required for 2+ parts | Sole writer inside approved scope; Graph build |
+| Deep Scan Editor Agent | `deep-scan-editor` | DSH policy (workspace-write per approval) | Required for 2+ parts, same `deep-scan-editor` preset | Standard Mode focused deep file/module writer; Graph build; default shared-file/final-merge owner when both editors run |
+| Wide Scan Editor Agent | `wide-scan-editor` | DSH policy (workspace-write per approval) | Required for 2+ parts, same `wide-scan-editor` preset | PTC Mode (`run_code`) broad repo-wide/multi-file writer; Graph build; owns shared files/final merge if sole editor |
 | QA / EGM | `egm` | read-only locked | Required for 2+ parts | Direct EGM critique, local-app Playwright/user-tester checks, QA evidence only |
 | Internet Mode / Researcher | `internet-mode` | read-only locked | Parallel research only, same `internet-mode` preset | Sole internet role; `web_search`/`web_fetch`, Keeper research records |
 | Custodian | `custodian` | read-only locked | Not required | Rulebook curator; answers rule questions over the bridge; cannot coordinate target work |
@@ -85,15 +107,17 @@ binaries and secret-shaped files. Source files remain authoritative.
 | Keeper Agent | internal memory/research service | n/a | n/a | Peer to Custodian; compact decisions, handoffs, summaries, sourced research |
 
 All read-only role sessions are locked to the read-only permission preset at session start.
-Only `ptc` may edit project code; Internet Mode/Researcher may only add Keeper records.
+Only the two editor presets (`deep-scan-editor`, `wide-scan-editor`) may edit project code;
+Internet Mode/Researcher may only add Keeper records. Editor mode mechanisms, sequencing and
+portable fallbacks are documented in `skills/dsh-delivery-contract/references/editor-modes.md`.
 
 ## The hard internet boundary
 
 1. **Only Internet Mode / Researcher (`internet-mode`) may use internet access tools:**
    `web_search`, `web_fetch`, `webfetch`, `websearch`, or a built-in browser. The Host guard in
    `plugin/index.js` both hides these tools from every other preset and refuses calls.
-2. **Every other role** (Reviewer, Coordinator, Artist, Editor, QA/EGM, Custodian, User Tester)
-   is denied internet tools and must send research requests through `session_bridge_send`.
+2. **Every other role** (Reviewer, Coordinator, Artist, both Editors, QA/EGM, Custodian, User
+   Tester) is denied internet tools and must send research requests through `session_bridge_send`.
 3. **QA/EGM exception for local testing only:** Playwright MCP is mounted only in `egm` and its
    restricted `user-tester` subagent, restricted to human-approved local app target origins by the
    fail-closed Playwright target guard. It is not a public-internet browser.
@@ -108,14 +132,14 @@ Only `ptc` may edit project code; Internet Mode/Researcher may only add Keeper r
 | Tool | Access | Purpose |
 |---|---|---|
 | `flow_graph_status` | All primary roles | Indexed/fresh state, counts, pending changes |
-| `flow_graph_index` | Codebase Editor (`ptc`) only | Build or incrementally refresh the workspace graph |
+| `flow_graph_index` | Deep Scan Editor (`deep-scan-editor`) or Wide Scan Editor (`wide-scan-editor`) only | Build or incrementally refresh the workspace graph |
 | `flow_graph_query` | All primary roles | Search symbols/files/config/doc sections |
 | `flow_graph_node` | All primary roles | One node with bounded neighbor previews |
 | `flow_graph_neighbors` | All primary roles | Bounded imports/calls/references/contains/inheritance edges |
 | `flow_graph_path` | All primary roles | Shortest directed relationship path, bounded depth |
 | `flow_graph_summary` | All primary roles | Character-budgeted architecture summary |
 | `flow_memory_brief` | All primary roles | One compact brief: graph summary + recent Keeper records |
-| `flow_keeper_add` | Internet Mode/Researcher, Custodian, Editor (`ptc`) | Save a redacted decision, summary, handoff, note, rule ref, or sourced research |
+| `flow_keeper_add` | Internet Mode/Researcher, Custodian, Deep Scan or Wide Scan Editor | Save a redacted decision, summary, handoff, note, rule ref, or sourced research |
 | `flow_keeper_search` / `flow_keeper_get` | All primary roles | Read compact Keeper memory |
 
 Keeper records reject secret-shaped text; writes are bounded and old records are trimmed (500 max).
@@ -163,7 +187,7 @@ DSH_HOME="$HOME/.dsh" node ./kentaur-flow/bin/install.mjs \
 
 # 4. Verify composed config, then restart the DSH service/process
 DSH_HOME="$HOME/.dsh" dsh --profile web --dump-config | \
-  grep -E 'preset-internet-mode|preset-egm|preset-evaluator|dsh-flow-graph|kentaur-ai-studio'
+  grep -E 'preset-deep-scan-editor|preset-wide-scan-editor|preset-internet-mode|preset-egm|preset-evaluator|dsh-flow-graph|kentaur-ai-studio'
 ```
 
 If you are updating a live host, make a backup first and restart only the dedicated DSH service
@@ -211,8 +235,8 @@ QA-only Playwright MCP local-app server:
 }
 ```
 
-The plugin registers 21 `kentaur_flow_*` tools, seven role agents (including `internet-mode`),
-eleven Skills and four commands. Its host permission hook denies internet actions to every agent
+The plugin registers 21 `kentaur_flow_*` tools, eight role agents (including both editor modes
+and `internet-mode`), twelve Skills and four commands. Its host permission hook denies internet actions to every agent
 except `internet-mode` and restricts `mcp__playwright__*` to `kentaur-egm` local-app previews.
 
 ### Kentaur AI Studio companion
@@ -227,7 +251,9 @@ package/plugin name and `dsh_ai_studio_*` tools were renamed in v0.5.0.
 Kentaur Flow is **native** on DeepSeek Harness (this package) and **native** on OpenCode
 (`opencode-kentaur-flow/` in this repository). For every other harness, the role contract and skills are **portable**:
 the harness enforces its own permissions; Kentaur Flow's Host guards, session bridge and
-Playwright target guard do not run there. Kentaur AI Studio's MCP stdio server can provide
+Playwright target guard do not run there. The portable pack includes both editor skills with
+Standard Mode and PTC Mode mechanisms/fallbacks so users can follow the two-editor workflow without
+host-provided presets. Kentaur AI Studio's MCP stdio server can provide
 workspace-scoped preview/screenshot evidence to GUI-capable MCP harnesses; see
 https://github.com/kentaurch/kentaur-ai-studio/blob/main/docs/harnesses.md.
 
@@ -306,7 +332,7 @@ Detailed official install commands, config locations and MCP snippets for every 
 | Capability | DSH native plugin | OpenCode native plugin | Other harnesses |
 |---|---|---|---|
 | Role presets + Host read-only locks | Yes | Agent permission rules + host hook | Instruction-only (no Host enforcement) |
-| Shared skills + role contract | Yes (11) | Yes (11) | Yes (portable copy) |
+| Shared skills + role contract | Yes (12) | Yes (12) | Yes (portable copy) |
 | Native Flow Graph + Keeper memory | Yes | Yes (`kentaur_flow_*`) | No (optional external MCP not shipped) |
 | Kentaur AI Studio evidence | Native plugin | Via MCP/UI companion | GUI-capable harnesses via AI Studio MCP/UI |
 | Playwright target guard + QA evidence | Yes | Optional Playwright MCP limited to QA | Manual workflow only |
@@ -338,6 +364,12 @@ Use a throwaway `DSH_HOME` and spare guard port for tests; never point tests at 
   your own backups.
 - Added: `preset-internet-mode` / `internet-mode` (Researcher), Host guard for web tools,
   `dsh-internet-mode` skill, and internet-only Playwright-MCP denial for non-QA roles.
+- Added: `preset-deep-scan-editor` / `deep-scan-editor` (Deep Scan Editor Agent, Standard Mode)
+  and `preset-wide-scan-editor` / `wide-scan-editor` (Wide Scan Editor Agent, PTC Mode), skills
+  `dsh-deep-scan-editor` / `dsh-wide-scan-editor`, and `editor-modes.md`. The old single Codebase
+  Editor preset/skill/agent expectations were removed; Host graph-index and Keeper permissions
+  now accept both editor presets. OpenCode ships `kentaur-deep-scan-editor` and
+  `kentaur-wide-scan-editor`.
 - Renamed: record agent -> **Keeper Agent**; `flow_record_*` -> `flow_keeper_*`; default store
   `$DSH_HOME/flow-keeper`; graph-index tags/source `keeper-agent`; `research` record kind added.
 - Renamed companion: `dsh-ai-studio` -> `kentaur-ai-studio`; tools `dsh_ai_studio_*` ->
@@ -361,14 +393,14 @@ touched. There is no external `dsh-egm` reviewer test anymore.
 
 | Path | Contents |
 |---|---|
-| `cordis.patch.yml` | DSH bundle patch: presets (evaluator, orchestrator, designer, custodian, user-tester, internet-mode, egm), evaluator-ops, flow-graph, session-bridge |
+| `cordis.patch.yml` | DSH bundle patch: presets (evaluator, orchestrator, designer, deep-scan-editor, wide-scan-editor, custodian, user-tester, internet-mode, egm), evaluator-ops, flow-graph, session-bridge |
 | `plugin/index.js` | Host operations, preflight, ledger, rulebook, QA evidence, internet/QA guards, Playwright approval |
 | `plugin/playwright-guard.js` | Fail-closed Playwright target guard + proxy |
 | `flow-graph/engine.js` | Native dependency-free code-graph/Keeper engine |
 | `flow-graph/index.js` | Flow Graph + Keeper tools and system prompt section |
 | `session-bridge/` | Verified cross-session coordination Host plugin |
 | `bin/install.mjs`, `bin/uninstall.mjs` | Offline profile installer/uninstaller with manifest rollback |
-| `skills/` | Shared contract, 10 role/reference skills + `dsh-internet-mode` |
+| `skills/` | 12 role/reference skills including `dsh-deep-scan-editor`, `dsh-wide-scan-editor`, `dsh-internet-mode` and `editor-modes.md` |
 | `rulebook/` | Blank taste/agent-rules templates (seeded only if absent) |
 | `test/` | Unit, installer, Flow Graph/Keeper tests |
 | `docs/harnesses.md` | Verified install commands and capability notes for all 37 harnesses |

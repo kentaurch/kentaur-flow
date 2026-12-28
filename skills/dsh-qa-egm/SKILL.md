@@ -37,7 +37,7 @@ Report concrete findings with severity (`blocker`/`major`/`minor`/`nit`), requir
 
 ## Native Flow Graph & Keeper Agent memory (read-only)
 
-Use read-only Flow Graph tools (`flow_graph_status`, `flow_graph_query`, `flow_graph_node`, `flow_graph_neighbors`, `flow_graph_path`, `flow_graph_summary`, `flow_memory_brief`) and Keeper readers (`flow_keeper_search`, `flow_keeper_get`) for code/backend checks; report stale/missing indexes honestly and keep source files authoritative. Never run `flow_graph_index`: only the Codebase Editor (`ptc`) may build or refresh the graph; Host code refuses it in this preset. The restricted `user-tester` subagent stays browser-only and receives no Flow Graph or record tools.
+Use read-only Flow Graph tools (`flow_graph_status`, `flow_graph_query`, `flow_graph_node`, `flow_graph_neighbors`, `flow_graph_path`, `flow_graph_summary`, `flow_memory_brief`) and Keeper readers (`flow_keeper_search`, `flow_keeper_get`) for code/backend checks; report stale/missing indexes honestly and keep source files authoritative. Never run `flow_graph_index`: only the Codebase Editor presets (`deep-scan-editor`/`wide-scan-editor`) may build or refresh the graph; Host code refuses it in this preset. The restricted `user-tester` subagent stays browser-only and receives no Flow Graph or record tools.
 
 ## Details in `references/`
 

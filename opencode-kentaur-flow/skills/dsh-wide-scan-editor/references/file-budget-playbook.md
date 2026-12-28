@@ -1,0 +1,81 @@
+# Tracked-file budget playbook (<= 950)
+
+Applies to every Git repository in scope. Count with `git ls-files | wc -l`.
+`> 900` is a soft warning that must be reported with a plan. `> 950` is a
+blocker: the run cannot be signed `PASS` until the count complies.
+
+Stop as soon as the count is compliant. Never reach for a later tier because it
+is easier than the earlier one.
+
+## Tier 1 — untrack generated artifacts (preferred, reversible)
+
+```text
+$ git -C "$R" ls-files | grep -E '(^|/)(dist|build|out|\.next|target|coverage|__pycache__|node_modules|\.cache|\.venv)/' | head -20
+$ git -C "$R" rm -r --cached <paths>          # keeps files on disk
+$ printf '%s\n' '<patterns>' >> "$R/.gitignore" && git -C "$R" add .gitignore
+$ git -C "$R" ls-files | wc -l
+```
+
+Verify: files still exist on disk, the build/test command still passes from a
+clean checkout, and `git check-ignore -v <path>` explains each ignore.
+
+## Tier 2 — archive, then remove zero-reference clutter
+
+```text
+$ git -C "$R" tag "pre-budget-$(date -u +%Y%m%dT%H%M%SZ)" HEAD
+$ mkdir -p "$R/.backups/budget-<STAMP>" && tar -czf "$R/.backups/budget-<STAMP>/removed.tar.gz" -C "$R" <paths>
+$ sha256sum "$R/.backups/budget-<STAMP>/removed.tar.gz" | tee "$R/.backups/budget-<STAMP>/SHA256SUMS"
+```
+
+Before deleting, prove **zero references** (all five):
+
+```text
+$ grep -rn '<symbol-or-path>' "$R" --include='*.ts' --include='*.js' --include='*.py' --include='*.go' --include='*.md' | grep -v '.backups' | head
+$ grep -rn '<module>' "$R"/{index.*,__init__.py,mod.*,lib.rs} 2>/dev/null | head   # barrel exports
+$ grep -rn '<name>' "$R" --include='*.json' --include='*.yml' --include='*.yaml' --include='*.toml' --include='*.cfg' --include='*.ini' | head
+$ grep -rn '<name>' "$R" --include='*test*' --include='*spec*' | head
+$ <runtime callers: grep crontab, systemd units, package scripts, CI workflows, entrypoints>
+```
+
+Only when every probe is empty: delete, then re-run the test suite and the count.
+A single hit means the file is referenced; do not delete it, fix the reference or
+leave it in place with a dispositioned Tech Debt note.
+
+## Tier 3 — merge cohesive same-domain, same-lifecycle files
+
+Merge only when the files share a domain **and** a lifecycle (created, changed,
+tested, and retired together). Parity proof required:
+
+```text
+$ grep -rn 'from .*<old-path>\|require(.*<old-path>\|import .*<old-path>' "$R" | head -20
+$ grep -rn '<old-export>' "$R" | wc -l                     # before and after must match intent
+$ <test command> && echo "exit: $?"
+$ ls "$R"/migrations | tail -5                             # applied migrations untouched
+```
+
+Never: drop a test file, weaken an assertion, renumber or edit an applied
+migration, change a public export's semantics, or merge across lifecycle
+boundaries just to save a file. If a merge cannot keep all of that, do not merge.
+
+## Tier 4 — split or use an approved temporary branch
+
+Only if source files plus applied migrations still exceed 950 after tiers 1-3, and
+only with explicit human approval:
+
+- Split along an existing ownership/deploy boundary; each resulting repository
+  documents how the other is resolved (package, submodule, or published artifact).
+- Or work on a clearly named temporary branch, keep it short-lived, and merge back
+  before sign-off. Record the branch in the scope tuple so the run stays inside it.
+
+## Reporting the budget gate
+
+```text
+$ git -C "$R" ls-files | wc -l
+before: <n>   after: <n>   tier used: <1|2|3|4|none>
+tier evidence: <the command block that proves the work>
+tests: <command> exit 0     migrations: untouched (<proof>)
+```
+
+Rules: the before/after counts must come from your own shell, not from memory; a
+count that drops without a visible mechanism is a red flag; and a repo that is
+still `> 950` is a `BLOCKED` sign-off, not a "known issue".

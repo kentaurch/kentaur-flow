@@ -361,7 +361,7 @@ describe('session_bridge_rename authorization', () => {
   })
 
   it('refuses Custodian and other non-managers even when a UI service exists', async () => {
-    for (const preset of ['ptc', 'designer', 'custodian']) {
+    for (const preset of ['deep-scan-editor', 'wide-scan-editor', 'designer', 'custodian']) {
       const questions = mockUserQuestions()
       const { tools, calls } = makeTools({
         list: () => ({ items: [row({ sessionId: 'sess-target' })] }),
@@ -599,7 +599,7 @@ describe('session_bridge_models and session_bridge_select_model', () => {
   })
 
   it('refuses Custodian, non-managers, missing error context and secret-shaped error text before approval', async () => {
-    for (const preset of ['ptc', 'designer', 'custodian']) {
+    for (const preset of ['deep-scan-editor', 'wide-scan-editor', 'designer', 'custodian']) {
       const questions = mockUserQuestions()
       const { tools, calls } = makeTools({
         list: () => ({ items: [row({ sessionId: 'sess-target' })] }),
@@ -846,7 +846,7 @@ describe('session_bridge_send expected guards', () => {
       sessionId: 'sess-target',
       text: 'review',
       expectedCwd: '/wrong/folder',
-      expectedAgentPreset: 'ptc',
+      expectedAgentPreset: 'deep-scan-editor',
       expectedPermission: 'danger-full-access',
     }, SELF_EXEC)
     assert.equal(result.accepted, true)
@@ -861,7 +861,7 @@ describe('session_bridge_send expected guards', () => {
       'Target session ID: sess-target',
       'Target role: Coordinator (orchestrator)',
       'cwd: expected "/wrong/folder" but target has "/work/project"',
-      'agentPreset: expected "ptc" but target has "orchestrator"',
+      'agentPreset: expected "deep-scan-editor" but target has "orchestrator"',
       'permission: expected "danger-full-access" but target has "read-only"',
     ]) {
       assert.equal(question.question.includes(text), true, `question should include ${text}`)

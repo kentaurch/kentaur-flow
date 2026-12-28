@@ -21,13 +21,14 @@ import { fileURLToPath } from 'node:url'
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const BIN = process.env.OPENCODE_BIN || 'opencode'
 const REQUIRED_AGENTS = [
-  'kentaur-reviewer', 'kentaur-coordinator', 'kentaur-designer', 'kentaur-editor',
+  'kentaur-reviewer', 'kentaur-coordinator', 'kentaur-designer',
+  'kentaur-deep-scan-editor', 'kentaur-wide-scan-editor',
   'internet-mode', 'kentaur-egm', 'kentaur-custodian',
 ]
 const REQUIRED_SKILLS = [
   'dsh-agent-rules', 'dsh-coordinator', 'dsh-custodian', 'dsh-delivery-contract',
-  'dsh-designer', 'dsh-editor-implementer', 'dsh-internet-mode', 'dsh-qa-egm',
-  'dsh-reviewer', 'dsh-taste', 'dsh-ui-audit',
+  'dsh-deep-scan-editor', 'dsh-designer', 'dsh-internet-mode', 'dsh-qa-egm',
+  'dsh-reviewer', 'dsh-taste', 'dsh-ui-audit', 'dsh-wide-scan-editor',
 ]
 const REQUIRED_COMMANDS = ['kentaur-flow-status', 'kentaur-flow-index', 'kentaur-flow-brief', 'kentaur-flow-roles']
 const REQUIRED_TOOLS = [

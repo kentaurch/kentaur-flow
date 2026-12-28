@@ -6,8 +6,8 @@
  *   - native Flow Graph and Keeper Agent memory tools (kentaur_flow_*)
  *   - rulebook read/search/write tools and QA evidence writer
  *   - session bridge-lite tools using OpenCode session APIs
- *   - Kentaur Flow role agents (reviewer, coordinator, designer, editor,
- *     Internet Mode/Researcher, EGM/QA, custodian)
+ *   - Kentaur Flow role agents (reviewer, coordinator, designer, Deep Scan
+ *     Editor, Wide Scan Editor, Internet Mode/Researcher, EGM/QA, custodian)
  *   - optional Playwright MCP server for QA local-app preview
  *   - strict host permission hook: only Internet Mode/Researcher may use
  *     websearch, webfetch and the Desktop built-in browser namespace
@@ -46,7 +46,7 @@ import {
 } from './rulebook.js'
 
 export const PLUGIN_ID = 'kentaur-flow'
-export const PLUGIN_VERSION = '0.2.0'
+export const PLUGIN_VERSION = '0.3.0'
 const TOOL_NAMESPACE = 'kentaur_flow'
 const SKILLS_DIR = fileURLToPath(new URL('../skills', import.meta.url))
 const PACKAGE_JSON = fileURLToPath(new URL('../package.json', import.meta.url))
@@ -55,7 +55,8 @@ export const ROLE_AGENT_IDS = Object.freeze([
   'kentaur-reviewer',
   'kentaur-coordinator',
   'kentaur-designer',
-  'kentaur-editor',
+  'kentaur-deep-scan-editor',
+  'kentaur-wide-scan-editor',
   'internet-mode',
   'kentaur-egm',
   'kentaur-custodian',
@@ -65,13 +66,13 @@ const INTERNET_MODE_AGENT = 'internet-mode'
 const INTERNET_ONLY_ACTIONS = Object.freeze(['websearch', 'webfetch', 'browser'])
 const PLAYWRIGHT_MCP_PREFIX = 'mcp__playwright__'
 const QA_PLAYWRIGHT_AGENTS = ['kentaur-egm']
-const EDITOR_AGENTS = ['kentaur-editor', 'kentaur-ptc', 'build']
-const KEEPER_WRITE_AGENTS = ['internet-mode', 'kentaur-custodian', 'kentaur-editor', 'kentaur-ptc', 'build']
+const EDITOR_AGENTS = ['kentaur-deep-scan-editor', 'kentaur-wide-scan-editor']
+const KEEPER_WRITE_AGENTS = ['internet-mode', 'kentaur-custodian', 'kentaur-deep-scan-editor', 'kentaur-wide-scan-editor']
 const RULEBOOK_WRITE_AGENTS = ['kentaur-custodian']
 const QA_EVIDENCE_AGENTS = ['kentaur-egm', 'kentaur-user-tester']
 const SESSION_SEND_AGENTS = [
-  'kentaur-reviewer', 'kentaur-coordinator', 'kentaur-designer', 'kentaur-editor',
-  'internet-mode', 'kentaur-egm', 'kentaur-custodian', 'build',
+  'kentaur-reviewer', 'kentaur-coordinator', 'kentaur-designer', 'kentaur-deep-scan-editor',
+  'kentaur-wide-scan-editor', 'internet-mode', 'kentaur-egm', 'kentaur-custodian',
 ]
 const MAX_QA_EVIDENCE_BYTES = 524288
 
@@ -243,7 +244,7 @@ function makeTools(ctx) {
     ),
     tool(
       'graph_index',
-      'Build or incrementally refresh the native Kentaur Flow code graph for the current OpenCode location. Codebase Editor agents only; no external runtime, network, or API key.',
+      'Build or incrementally refresh the native Kentaur Flow code graph for the current OpenCode location. Codebase Editor agents only (kentaur-deep-scan-editor Standard Mode, kentaur-wide-scan-editor PTC Mode); no external runtime, network, or API key.',
       {
         type: 'object',
         properties: {
@@ -285,7 +286,7 @@ function makeTools(ctx) {
       },
       async (input) => {
         const loaded = await loadWorkspaceGraph(workspace())
-        if (!loaded.model) throw new Error('no native Flow Graph index exists for this location; the Codebase Editor (kentaur-editor) must run kentaur_flow_graph_index first')
+        if (!loaded.model) throw new Error('no native Flow Graph index exists for this location; a Codebase Editor agent (kentaur-deep-scan-editor or kentaur-wide-scan-editor) must run kentaur_flow_graph_index first')
         const result = queryGraph(loaded.model, input ?? {})
         const text = result.items.length === 0
           ? `No Flow Graph matches (total=0). Query: ${JSON.stringify(result.query)}`
@@ -415,7 +416,7 @@ function makeTools(ctx) {
     ),
     tool(
       'keeper_add',
-      'Keeper Agent memory write: save one compact redacted decision, summary, handoff, note, rule reference, or sourced research. Internet Mode/Researcher, Custodian or Editor agents only.',
+      'Keeper Agent memory write: save one compact redacted decision, summary, handoff, note, rule reference, or sourced research. Internet Mode/Researcher, Custodian or Codebase Editor agents only.',
       {
         type: 'object',
         properties: {
@@ -438,7 +439,7 @@ function makeTools(ctx) {
     ),
     tool(
       'keeper_search',
-      'Search compact Keeper records saved by the Keeper Agent, Internet Mode/Researcher, Custodian, or Editor.',
+      'Search compact Keeper records saved by the Keeper Agent, Internet Mode/Researcher, Custodian, or Codebase Editors.',
       {
         type: 'object',
         properties: {
@@ -839,15 +840,16 @@ function roleDefinitions() {
       ],
     },
     {
-      id: 'kentaur-editor',
-      name: 'Kentaur Editor',
-      description: 'Kentaur Flow Codebase Editor: sole writer inside approved scope; may build the native Flow Graph and save Keeper records.',
+      id: 'kentaur-deep-scan-editor',
+      name: 'Kentaur Deep Scan Editor',
+      description: 'Kentaur Flow Codebase Editor — Deep Scan Editor Agent (Standard Mode): focused deep file/module writer inside approved scope; graph indexing + Keeper records allowed; may spawn same-agent subagents.',
       mode: 'primary',
       hidden: false,
       system: [
-        'You are the Codebase Editor in Kentaur Flow for OpenCode. You are the only role that may edit target code inside approved scope, and you own shared files and final merge.',
-        'Build/refresh the native Flow Graph with kentaur_flow_graph_index, inspect with kentaur_flow_graph_* and kentaur_flow_memory_brief, and save compact redacted decisions/handoffs with kentaur_flow_keeper_add.',
-        'Only Internet Mode (Researcher) may search the web or use webfetch/websearch/browser; coordinate research through session tools. Make a pre-flight backup, keep every edit inside scope, preserve tests, and report verbatim evidence. Never push without explicit human approval.',
+        'You are the Deep Scan Editor Agent in Kentaur Flow for OpenCode, using Standard Mode. You handle focused, deep file/module work: inspect deeply, plan, edit precisely, test, and report verbatim evidence to the Coordinator. Load the dsh-deep-scan-editor skill before editing.',
+        'You are a writer only inside your approved locked scope and assigned file scope; one active writer per file scope. If the Coordinator assigns both editors, Wide Scan runs first for broad mapping/bulk non-overlapping scope; you then do detailed work and own shared files (package files, lockfiles, configs, index files) and the default final merge unless the Coordinator names another merge owner.',
+        'Use same-agent subagents (kentaur-deep-scan-editor only) when a task has two or more independent parts; no two subagents edit the same file and a child never exceeds your tools/permissions. Build/refresh the native Flow Graph with kentaur_flow_graph_index, inspect with kentaur_flow_graph_* and kentaur_flow_memory_brief, and save compact redacted decisions/handoffs with kentaur_flow_keeper_add.',
+        'Only Internet Mode (Researcher) may search the web or use webfetch/websearch/browser; coordinate research through session tools. Make a pre-flight backup with recomputed sha256sum, keep every edit inside scope, preserve tests/safety invariants, and report verbatim secret-redacted evidence. Never push without explicit human approval.',
       ].join('\n'),
       rules: [
         ...baseRules(),
@@ -855,7 +857,30 @@ function roleDefinitions() {
         { action: 'shell', resource: '*', effect: 'allow' },
         { action: 'kentaur_flow_graph_index', resource: '*', effect: 'allow' },
         { action: 'kentaur_flow_keeper_add', resource: '*', effect: 'allow' },
-        { action: 'subagent', resource: '*', effect: 'allow' },
+        { action: 'subagent', resource: '*', effect: 'deny' },
+        { action: 'subagent', resource: 'kentaur-deep-scan-editor', effect: 'allow' },
+      ],
+    },
+    {
+      id: 'kentaur-wide-scan-editor',
+      name: 'Kentaur Wide Scan Editor',
+      description: 'Kentaur Flow Codebase Editor — Wide Scan Editor Agent (PTC Mode): broad repo-wide/multi-file writer using programmatic Code Mode tooling inside approved scope; graph indexing + Keeper records allowed; may spawn same-agent subagents.',
+      mode: 'primary',
+      hidden: false,
+      system: [
+        'You are the Wide Scan Editor Agent in Kentaur Flow for OpenCode, using PTC Mode: broad repository-wide or multi-file scanning and implementation through programmatic Code Mode/tool-calling workflows and native kentaur_flow_* tools. Load the dsh-wide-scan-editor skill before editing; if Code Mode/programmatic tool calling is unavailable in this OpenCode surface, use the documented structured broad-scan fallback and report that native PTC Mode was unavailable.',
+        'You are a writer only inside your approved locked scope and assigned file scope; one active writer per file scope. When both editors run, you run first for broad mapping/bulk non-overlapping scope, then Deep Scan does detailed work and owns shared files (package files, lockfiles, configs, index files) and default final merge unless the Coordinator names another merge owner. If you are the sole assigned Editor, you own shared files and final merge for your scope.',
+        'Use same-agent subagents (kentaur-wide-scan-editor only) when a task has two or more independent parts; no two subagents edit the same file and a child never exceeds your tools/permissions. Build/refresh the native Flow Graph with kentaur_flow_graph_index, inspect with kentaur_flow_graph_* and kentaur_flow_memory_brief, and save compact redacted decisions/handoffs with kentaur_flow_keeper_add.',
+        'Only Internet Mode (Researcher) may search the web or use webfetch/websearch/browser; coordinate research through session tools. Make a pre-flight backup with recomputed sha256sum, keep every edit inside scope, preserve tests/safety invariants, and report verbatim secret-redacted evidence. Never push without explicit human approval.',
+      ].join('\n'),
+      rules: [
+        ...baseRules(),
+        { action: 'edit', resource: '*', effect: 'allow' },
+        { action: 'shell', resource: '*', effect: 'allow' },
+        { action: 'kentaur_flow_graph_index', resource: '*', effect: 'allow' },
+        { action: 'kentaur_flow_keeper_add', resource: '*', effect: 'allow' },
+        { action: 'subagent', resource: '*', effect: 'deny' },
+        { action: 'subagent', resource: 'kentaur-wide-scan-editor', effect: 'allow' },
       ],
     },
     {
@@ -1054,7 +1079,7 @@ export function createKentaurFlowPlugin() {
           )
           addPromptCommand(
             'kentaur-flow-index',
-            'Build or refresh the native Kentaur Flow code graph for this workspace (Editor agents only).',
+            'Build or refresh the native Kentaur Flow code graph for this workspace (Codebase Editor agents only: Deep Scan Standard Mode or Wide Scan PTC Mode).',
             'If permitted for the active agent, run kentaur_flow_graph_index, then kentaur_flow_graph_summary with maxChars 1200. Report the returned counts and summary; do not edit source files.',
           )
           addPromptCommand(
@@ -1065,7 +1090,7 @@ export function createKentaurFlowPlugin() {
           addPromptCommand(
             'kentaur-flow-roles',
             'Explain the available Kentaur Flow role agents and tool prefixes.',
-            'List the Kentaur Flow agents (kentaur-reviewer, kentaur-coordinator, kentaur-designer, kentaur-editor, internet-mode, kentaur-egm, kentaur-custodian) and the native kentaur_flow_* tools available in this OpenCode plugin. Explain that Internet Mode is the Researcher role and the only role allowed to use internet search, webfetch and the Desktop built-in browser; Keeper Agent memory tools use kentaur_flow_keeper_*.',
+            'List the Kentaur Flow agents (kentaur-reviewer, kentaur-coordinator, kentaur-designer, kentaur-deep-scan-editor, kentaur-wide-scan-editor, internet-mode, kentaur-egm, kentaur-custodian) and the native kentaur_flow_* tools available in this OpenCode plugin. Explain that Deep Scan Editor uses Standard Mode for focused deep work, Wide Scan Editor uses PTC Mode for broad repo-wide/multi-file work, Internet Mode is the Researcher role and the only role allowed to use internet search, webfetch and the Desktop built-in browser, and Keeper Agent memory tools use kentaur_flow_keeper_*.',
           )
         }))
         logDebug('registered commands kentaur-flow-status, kentaur-flow-index, kentaur-flow-brief, kentaur-flow-roles')

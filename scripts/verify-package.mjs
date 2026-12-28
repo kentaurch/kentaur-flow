@@ -34,6 +34,8 @@ const REQUIRED_PRESET_IDS = [
   'preset-evaluator',
   'preset-orchestrator',
   'preset-designer',
+  'preset-deep-scan-editor',
+  'preset-wide-scan-editor',
   'preset-custodian',
   'preset-user-tester',
   'preset-egm',
@@ -45,12 +47,13 @@ const REQUIRED_SKILLS = [
   'dsh-custodian',
   'dsh-delivery-contract',
   'dsh-designer',
-  'dsh-editor-implementer',
+  'dsh-deep-scan-editor',
   'dsh-internet-mode',
   'dsh-qa-egm',
   'dsh-reviewer',
   'dsh-taste',
   'dsh-ui-audit',
+  'dsh-wide-scan-editor',
 ]
 
 async function walk(dir, skip = new Set()) {
@@ -98,6 +101,21 @@ export async function verifyPackage() {
   check('internet-mode preset id', /id: preset-internet-mode[\s\S]*?\n\s+id: internet-mode\n/.test(patch), 'preset-internet-mode must declare id internet-mode')
   check('internet-mode web tool only', (patch.match(/name: '@deepseek-ai\/dsh-tool-web'/g) ?? []).length === 1, 'only Internet Mode may mount the web tool')
   check('internet-mode same-preset subagents', /id: preset-internet-mode[\s\S]*?agentPreset: internet-mode[\s\S]*?- internet-mode/.test(patch), 'Internet Mode subagents must be restricted to internet-mode')
+  const presetRows = [...patch.matchAll(/^    - id: (preset-[a-z0-9-]+)\s*$/gm)].map((match) => match.index)
+  const presetBlock = (name) => {
+    const token = `    - id: preset-${name}`
+    const start = patch.indexOf(token)
+    if (start < 0) return ''
+    const end = presetRows.find((index) => index > start) ?? patch.length
+    return patch.slice(start, end)
+  }
+  const deepEditor = presetBlock('deep-scan-editor')
+  const wideEditor = presetBlock('wide-scan-editor')
+  check('deep-scan-editor preset id/name', /^        id: deep-scan-editor\s*$/m.test(deepEditor) && /^        name: Deep Scan Editor Agent\s*$/m.test(deepEditor), 'deep-scan-editor preset must declare id and name')
+  check('wide-scan-editor preset id/name', /^        id: wide-scan-editor\s*$/m.test(wideEditor) && /^        name: Wide Scan Editor Agent\s*$/m.test(wideEditor), 'wide-scan-editor preset must declare id and name')
+  check('deep scan standard mode toolset', deepEditor.includes("@deepseek-ai/dsh-tool-bash") && deepEditor.includes("@deepseek-ai/dsh-tool-fs") && deepEditor.includes('agentPreset: deep-scan-editor') && deepEditor.includes('- deep-scan-editor') && !deepEditor.includes('dsh-tool-executor-ptc') && !deepEditor.includes('dsh-tool-web'), 'Deep Scan Editor must use Standard Mode tools, same-role subagents, and no web/PTC executor')
+  check('wide scan ptc mode toolset', wideEditor.includes("@deepseek-ai/dsh-tool-bash") && wideEditor.includes("@deepseek-ai/dsh-tool-fs") && wideEditor.includes("@deepseek-ai/dsh-tool-executor-ptc") && wideEditor.includes('agentPreset: wide-scan-editor') && wideEditor.includes('- wide-scan-editor') && !wideEditor.includes('dsh-tool-web'), 'Wide Scan Editor must use PTC Mode tools, same-role subagents, and no web tool')
+  check('editor modes skill', await fs.stat(path.join(ROOT, 'skills', 'dsh-delivery-contract', 'references', 'editor-modes.md')).then(() => true, () => false), 'missing Standard/PTC editor-modes reference')
   check('flow graph env docs', patch.includes('DSH_FLOW_GRAPH_DIR') && patch.includes('DSH_FLOW_KEEPER_DIR'), 'native engine env variables must be documented')
   check('no hidden reviewer references', !/egm[_-]reviewer|egr[_-]reviewer/iu.test(patch), 'reviewer tooling references must be absent from the patch')
   check('configurable guard port', patch.includes('KENTAUR_FLOW_GUARD_PORT'), 'guard port must be configurable by environment')
@@ -110,13 +128,14 @@ export async function verifyPackage() {
   const flowIndex = await fs.readFile(path.join(ROOT, 'flow-graph', 'index.js'), 'utf8')
   const flowEngine = await fs.readFile(path.join(ROOT, 'flow-graph', 'engine.js'), 'utf8')
   check('native flow graph tools', ['flow_graph_index', 'flow_graph_query', 'flow_graph_node', 'flow_graph_neighbors', 'flow_graph_path', 'flow_graph_summary', 'flow_memory_brief', 'flow_keeper_add', 'flow_keeper_search', 'flow_keeper_get'].every((name) => flowIndex.includes(`name: '${name}'`)), 'missing native Flow Graph/Keeper tool definition')
-  check('keeper role access', flowIndex.includes("'internet-mode'") && flowIndex.includes("'custodian'") && flowIndex.includes("'ptc'"), 'flow_keeper_add must allow Internet Mode, Custodian and Editor')
+  check('keeper role access', flowIndex.includes("'internet-mode'") && flowIndex.includes("'custodian'") && flowIndex.includes("'deep-scan-editor'") && flowIndex.includes("'wide-scan-editor'"), 'flow_keeper_add must allow Internet Mode, Custodian and both Editors')
+  check('flow graph editor presets', flowIndex.includes("EDITOR_PRESETS = Object.freeze(['deep-scan-editor', 'wide-scan-editor'])"), 'flow_graph_index must be limited to both Editor presets')
   check('research record kind', flowIndex.includes("'research'") && flowEngine.includes("'research'"), 'Keeper research kind missing')
   check('native flow graph engine', flowEngine.includes('parseSourceFile') && flowEngine.includes('indexWorkspace') && flowEngine.includes('addKeeperRecord'), 'native Flow Graph/Keeper engine exports missing')
   check('native flow graph no external runtime', !/GRAPHIFY|graphify/i.test(flowEngine), 'native engine must not depend on Graphify')
 
   const skillDirs = (await fs.readdir(path.join(ROOT, 'skills'), { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort()
-  check('eleven skills', JSON.stringify(skillDirs) === JSON.stringify([...REQUIRED_SKILLS].sort()), `found ${skillDirs.join(', ')}`)
+  check('twelve skills', JSON.stringify(skillDirs) === JSON.stringify([...REQUIRED_SKILLS].sort()), `found ${skillDirs.join(', ')}`)
   for (const name of REQUIRED_SKILLS) {
     const skillFile = path.join(ROOT, 'skills', name, 'SKILL.md')
     try {
@@ -143,7 +162,8 @@ export async function verifyPackage() {
   check('README AI Studio repo', readme.includes('https://github.com/kentaurch/kentaur-ai-studio'), 'README must link kentaur-ai-studio repository')
   check('README OpenCode plugin location', readme.includes('https://github.com/kentaurch/kentaur-flow/tree/main/opencode-kentaur-flow'), 'README must link opencode-kentaur-flow inside kentaur-flow repository')
   check('README no separate OpenCode repo link', !readme.includes('github.com/kentaurch/opencode-kentaur-flow'), 'README must not link a separate opencode-kentaur-flow repository')
-  check('README roles', readme.includes('Internet Mode') && readme.includes('Researcher') && readme.includes('Keeper Agent'), 'README must document Internet Mode/Researcher and Keeper Agent')
+  check('README roles', readme.includes('Internet Mode') && readme.includes('Researcher') && readme.includes('Keeper Agent') && readme.includes('Deep Scan Editor') && readme.includes('Wide Scan Editor') && readme.includes('Standard Mode') && readme.includes('PTC Mode'), 'README must document Internet Mode/Researcher, Keeper Agent, and both Editor modes')
+  check('README no legacy single Editor preset', !readme.includes('`ptc`') && !readme.includes('kentaur-editor'), 'README still expects the old single ptc/kentaur-editor role')
   check('README cross-harness', readme.includes('GUI') && readme.includes('CLI') && readme.includes('Claude Code') && readme.includes('Codex'), 'README must document cross-harness support and badges')
   for (const client of ['DeepSeek Harness', 'Claude Code', 'ChatGPT', 'OpenCode', 'Goose', 'Cline']) {
     check(`README install ${client}`, readme.toLowerCase().includes(client.toLowerCase()), `README missing install guidance for ${client}`)

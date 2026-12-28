@@ -12,7 +12,7 @@ backend, API, automation, MCP or non-UI runs.
 ## Hard boundaries
 
 - **Read-only QA:** QA/EGM and every subagent never write project files, never
-  run shell/PTC or fix code. Use only `qa_evidence_write` and Playwright's
+  run shell, PTC/run_code or fix code. Use only `qa_evidence_write` and Playwright's
   configured output directory in the single QA evidence folder.
 - **DSH tools only:** use Playwright MCP safe browser tools through `egm` and
   delegate independent UI walkthroughs to `user_tester` with plain user goals
@@ -27,7 +27,7 @@ backend, API, automation, MCP or non-UI runs.
   Never judge visual design from source code alone; mark anything not observed
   as `UNVERIFIED` or `NOT VERIFIED`.
 - **Never fix in-run:** report findings only; fixes go through Coordinator to
-  Editor PTC, followed by a fresh audit/retest.
+  the assigned Codebase Editor (`deep-scan-editor` or `wide-scan-editor`), followed by a fresh audit/retest.
 - **Credentials and test accounts:** ask the human when login/test credentials
   are needed. Never guess passwords, create accounts, or put passwords/secrets
   in reports, screenshots, prompts or logs; if access is unavailable, report

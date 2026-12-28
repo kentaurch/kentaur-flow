@@ -330,7 +330,10 @@ describe('Flow Graph Host plugin tools', () => {
     apply(ctx)
     const execFor = (preset) => ({ agent: { ...agent, ctx: { preset }, session: { id: `s-${preset}`, header: { cwd: ws, agentPreset: preset } } } })
     const readOnlyExec = execFor('evaluator')
-    const ptcExec = execFor('ptc')
+    const deepExec = execFor('deep-scan-editor')
+    const wideExec = execFor('wide-scan-editor')
+    const legacyPtcExec = execFor('ptc')
+    const standardExec = execFor('standard')
     const custodianExec = execFor('custodian')
     const internetExec = execFor('internet-mode')
 
@@ -338,10 +341,15 @@ describe('Flow Graph Host plugin tools', () => {
     assert.equal(missing.indexed, false)
     await assert.rejects(registered.get('flow_graph_index').execute({}, readOnlyExec), /Codebase Editor/)
     await assert.rejects(registered.get('flow_graph_index').execute({}, custodianExec), /Codebase Editor/)
+    await assert.rejects(registered.get('flow_graph_index').execute({}, legacyPtcExec), /Codebase Editor/)
+    await assert.rejects(registered.get('flow_graph_index').execute({}, standardExec), /Codebase Editor/)
 
-    const indexed = await registered.get('flow_graph_index').execute({}, ptcExec)
+    const indexed = await registered.get('flow_graph_index').execute({}, deepExec)
     assert.match(indexed.text, /flow_graph_index/)
     assert.equal(JSON.parse(indexed.statsJson).files >= 8, true)
+    const indexedWide = await registered.get('flow_graph_index').execute({}, wideExec)
+    assert.match(indexedWide.text, /flow_graph_index/)
+    assert.equal(JSON.parse(indexedWide.statsJson).files >= 8, true)
     const query = await registered.get('flow_graph_query').execute({ query: 'main', kind: 'function' }, readOnlyExec)
     assert.equal(query.returned, 1)
     assert.match(query.text, /main/)
@@ -374,6 +382,14 @@ describe('Flow Graph Host plugin tools', () => {
       kind: 'research', title: 'Researcher note', summary: 'Sourced finding', tags: ['research'], refs: ['https://example.com'],
     }, internetExec)
     assert.equal(research.kind, 'research')
+    const deepNote = await registered.get('flow_keeper_add').execute({
+      kind: 'decision', title: 'Deep scan note', summary: 'Focused edit',
+    }, deepExec)
+    assert.match(deepNote.id, /^keep-/)
+    const wideNote = await registered.get('flow_keeper_add').execute({
+      kind: 'summary', title: 'Wide scan note', summary: 'Broad sweep',
+    }, wideExec)
+    assert.match(wideNote.id, /^keep-/)
     const keeperSearch = await registered.get('flow_keeper_search').execute({ query: 'Custodian note' }, readOnlyExec)
     assert.equal(keeperSearch.returned, 1)
     assert.equal((await registered.get('flow_keeper_search').execute({ kind: 'research' }, readOnlyExec)).returned, 1)

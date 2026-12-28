@@ -85,7 +85,8 @@ export const ROLE_LABELS = Object.freeze({
   evaluator: 'Reviewer',
   orchestrator: 'Coordinator',
   designer: 'Artist',
-  ptc: 'Editor',
+  'deep-scan-editor': 'Deep Scan Editor',
+  'wide-scan-editor': 'Wide Scan Editor',
   egm: 'QA/EGM',
   custodian: 'Custodian',
   'internet-mode': 'Internet Mode / Researcher',
@@ -958,7 +959,7 @@ export function createToolDefinitions(deps) {
         type: 'object',
         properties: {
           cwd: { type: 'string', minLength: 1, description: 'Absolute workspace path for the new session.' },
-          agentPreset: { type: 'string', minLength: 1, description: 'Dedicated preset id such as evaluator, orchestrator, designer, ptc, egm, custodian, or internet-mode.' },
+          agentPreset: { type: 'string', minLength: 1, description: 'Dedicated preset id such as evaluator, orchestrator, designer, deep-scan-editor, wide-scan-editor, egm, custodian, or internet-mode.' },
           title: { type: 'string', minLength: 1, description: 'Stable role title, e.g. [COORDINATOR] <project>.' },
           provider: { type: 'string', description: 'Optional model provider id.' },
           model: { type: 'string', description: 'Optional model id (requires provider).' },
@@ -1450,7 +1451,7 @@ export function createToolDefinitions(deps) {
           expectedAgentPreset: {
             type: 'string',
             minLength: 1,
-            description: 'Required target agentPreset id (evaluator, orchestrator, designer, ptc, egm, custodian, internet-mode).',
+            description: 'Required target agentPreset id (evaluator, orchestrator, designer, deep-scan-editor, wide-scan-editor, egm, custodian, internet-mode).',
           },
           expectedPermission: {
             type: 'string',

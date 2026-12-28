@@ -44,7 +44,7 @@ Load `dsh-delivery-contract`, `dsh-taste` and `dsh-agent-rules`.
 
 ## Native Flow Graph & Keeper Agent memory
 
-Read-only Flow Graph tools (`kentaur_flow_graph_status`, `kentaur_flow_graph_query`, `kentaur_flow_graph_node`, `kentaur_flow_graph_neighbors`, `kentaur_flow_graph_path`, `kentaur_flow_graph_summary`, `kentaur_flow_memory_brief`) and Keeper readers (`kentaur_flow_keeper_search`, `kentaur_flow_keeper_get`) are available for rulebook curation context; report stale/missing indexes honestly. Never run `kentaur_flow_graph_index`: only the Codebase Editor (`ptc`) may build or refresh the graph. As the recorder, you may save compact redacted rule references/decisions with `kentaur_flow_keeper_add`; secrets are rejected by the Host store, and source/rulebook files remain authoritative.
+Read-only Flow Graph tools (`kentaur_flow_graph_status`, `kentaur_flow_graph_query`, `kentaur_flow_graph_node`, `kentaur_flow_graph_neighbors`, `kentaur_flow_graph_path`, `kentaur_flow_graph_summary`, `kentaur_flow_memory_brief`) and Keeper readers (`kentaur_flow_keeper_search`, `kentaur_flow_keeper_get`) are available for rulebook curation context; report stale/missing indexes honestly. Never run `kentaur_flow_graph_index`: only the Codebase Editor presets (`deep-scan-editor`/`wide-scan-editor`) may build or refresh the graph. As the recorder, you may save compact redacted rule references/decisions with `kentaur_flow_keeper_add`; secrets are rejected by the Host store, and source/rulebook files remain authoritative.
 
 ## Scope and effect
 

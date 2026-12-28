@@ -17,8 +17,8 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 
 import {
+  EDITOR_PRESETS,
   GRAPHIFY_COMMAND_NAME,
-  GRAPHIFY_EDITOR_PRESET,
   GRAPHIFY_QUERY_TOOLS,
   INTERNET_MODE_PRESET,
   INTERNET_ONLY_TOOLS,
@@ -387,7 +387,7 @@ describe('session-start permission lock', () => {
       listeners.get('agent/created')({ agent: makeAgent(`sess-${preset}`, preset) })
     }
     assert.deepEqual(locked.map((item) => item.preset), Array(7).fill('read-only'))
-    for (const preset of ['ptc', 'standard', 'minimal']) {
+    for (const preset of ['deep-scan-editor', 'wide-scan-editor', 'standard', 'ptc', 'minimal']) {
       listeners.get('agent/created')({ agent: makeAgent(`sess-${preset}`, preset) })
     }
     assert.equal(locked.length, 7)
@@ -395,7 +395,7 @@ describe('session-start permission lock', () => {
     listeners.get('agent-preset/selected')(selected.id, 'evaluator')
     assert.equal(locked.length, 8)
     assert.deepEqual(locked[7], { sessionId: 'sess-selected', preset: 'read-only' })
-    listeners.get('agent-preset/selected')(selected.id, 'ptc')
+    listeners.get('agent-preset/selected')(selected.id, 'deep-scan-editor')
     assert.equal(locked.length, 8)
   })
 })
@@ -424,23 +424,26 @@ describe('evaluator_preflight', () => {
     }
   })
 
-  it('refuses to force a PTC Editor or generic standard session read-only', async () => {
-    const h = makeHarness({ preset: 'ptc', permission: 'workspace-write' })
-    await assert.rejects(
-      h.tools.evaluator_preflight.execute({}, h.exec),
-      (error) => error.message.includes('PTC') && error.message.includes('Editor'),
-    )
-    assert.deepEqual(h.calls.set, [])
-    const observed = await h.tools.evaluator_preflight.execute({ enforceReadOnly: false }, h.exec)
-    assert.equal(observed.readOnly, false)
-    assert.equal(observed.agentPreset, 'ptc')
-
-    const standard = makeHarness({ preset: 'standard', permission: 'danger-full-access' })
-    await assert.rejects(
-      standard.tools.evaluator_preflight.execute({}, standard.exec),
-      (error) => error.message.includes('not a read-only role preset'),
-    )
-    assert.deepEqual(standard.calls.set, [])
+  it('refuses to force Codebase Editor presets or generic standard/ptc sessions read-only', async () => {
+    for (const preset of EDITOR_PRESETS) {
+      const h = makeHarness({ preset, permission: 'workspace-write' })
+      await assert.rejects(
+        h.tools.evaluator_preflight.execute({}, h.exec),
+        (error) => error.message.includes('Codebase Editor') && error.message.includes('writer'),
+      )
+      assert.deepEqual(h.calls.set, [])
+      const observed = await h.tools.evaluator_preflight.execute({ enforceReadOnly: false }, h.exec)
+      assert.equal(observed.readOnly, false)
+      assert.equal(observed.agentPreset, preset)
+    }
+    for (const preset of ['standard', 'ptc']) {
+      const generic = makeHarness({ preset, permission: 'danger-full-access' })
+      await assert.rejects(
+        generic.tools.evaluator_preflight.execute({}, generic.exec),
+        (error) => error.message.includes('not a read-only role preset'),
+      )
+      assert.deepEqual(generic.calls.set, [])
+    }
   })
 })
 
@@ -1339,7 +1342,7 @@ describe('QA evidence writer and browser tool guard', () => {
       }
       assert.match(qaToolRefusal(ctx, tool, null), /restricted to Internet Mode\/Researcher/)
       assert.equal(shouldHideGlobalTool('internet-mode', tool), false)
-      for (const preset of ['evaluator', 'orchestrator', 'designer', 'ptc', 'egm', 'custodian', 'user-tester', null]) {
+      for (const preset of ['evaluator', 'orchestrator', 'designer', 'deep-scan-editor', 'wide-scan-editor', 'egm', 'custodian', 'user-tester', 'standard', 'ptc', null]) {
         assert.equal(shouldHideGlobalTool(preset, tool), true, `${tool} must be hidden for ${preset}`)
       }
     }
@@ -1446,7 +1449,7 @@ describe('QA evidence writer and browser tool guard', () => {
     assert.match(guard({ name: 'mcp__playwright__browser_navigate', agent: tester, arguments: { url: 'http://127.0.0.1:3080/' } }), /blocked/i)
   })
 
-  it('hides and refuses external CLI subagent tools outside ptc and hides browser tools registered after agent creation', async () => {
+  it('keeps external CLI subagent tools only outside no-delegation roles and hides browser tools registered after agent creation', async () => {
     const external = ['subagent_claude_code', 'subagent_codex', 'subagent_commandcode_review']
     let guard
     const restricted = []
@@ -1503,7 +1506,9 @@ describe('QA evidence writer and browser tool guard', () => {
       assert.match(guard({ name, agent: evaluator.agent }), /external subagent delegation/i)
     }
     assert.equal(guard({ name: 'read', agent: evaluator.agent }), undefined)
-    assert.equal(qaToolRefusal(ctx, 'subagent_commandcode_review', { ctx: { preset: 'ptc' }, session: { id: 'sess-ptc' } }), undefined)
+    for (const preset of EDITOR_PRESETS) {
+      assert.equal(qaToolRefusal(ctx, 'subagent_commandcode_review', { ctx: { preset }, session: { id: `sess-${preset}` } }), undefined)
+    }
 
     const egm = makeAgent('sess-egm', 'egm', ['mcp__playwright__browser_click'])
     listeners.get('agent/created')({ agent: egm.agent })
@@ -1516,9 +1521,13 @@ describe('QA evidence writer and browser tool guard', () => {
     assert.match(guard({ name: 'mcp__playwright__browser_evaluate', agent: egm.agent }), /disabled for QA\/user-tester safety/)
     assert.match(guard({ name: 'subagent_codex', agent: egm.agent }), /external subagent delegation/i)
 
-    const ptc = makeAgent('sess-ptc', 'ptc', external)
-    listeners.get('agent/created')({ agent: ptc.agent })
-    assert.equal(restricted.length, 2, 'ptc keeps external delegation tools visible')
+    let expectedRestricted = 2
+    for (const preset of EDITOR_PRESETS) {
+      const editor = makeAgent(`sess-${preset}`, preset, external)
+      listeners.get('agent/created')({ agent: editor.agent })
+      assert.equal(restricted.length, expectedRestricted, `${preset} keeps external delegation tools visible`)
+      expectedRestricted = restricted.length
+    }
   })
 })
 
@@ -1833,13 +1842,13 @@ describe('Playwright target approval and fail-closed proxy', () => {
 })
 
 describe('Graphify build command guard and query tools', () => {
-  it('allows Graphify build/refresh only for the Codebase Editor (ptc)', () => {
-    assert.equal(GRAPHIFY_EDITOR_PRESET, 'ptc')
+  it('allows Graphify build/refresh only for the Codebase Editor presets', () => {
+    assert.deepEqual([...EDITOR_PRESETS], ['deep-scan-editor', 'wide-scan-editor'])
     assert.equal(GRAPHIFY_COMMAND_NAME, 'graphify')
-    assert.equal(graphifyCommandRefusal('ptc'), undefined)
-    for (const preset of ['evaluator', 'orchestrator', 'designer', 'custodian', 'egm', 'user-tester', 'standard', 'minimal', null]) {
+    for (const preset of EDITOR_PRESETS) assert.equal(graphifyCommandRefusal(preset), undefined)
+    for (const preset of ['evaluator', 'orchestrator', 'designer', 'custodian', 'egm', 'user-tester', 'internet-mode', 'standard', 'ptc', 'minimal', null]) {
       const refusal = graphifyCommandRefusal(preset)
-      assert.match(refusal, /restricted to the Codebase Editor \(ptc\)/)
+      assert.match(refusal, /restricted to the Codebase Editor presets \(deep-scan-editor, wide-scan-editor\)/)
       assert.match(refusal, /query tools only/)
     }
   })
@@ -1856,7 +1865,7 @@ describe('Graphify build command guard and query tools', () => {
       'graphify_status',
       'graphify_project_resource',
     ])
-    for (const preset of ['evaluator', 'orchestrator', 'designer', 'ptc', 'egm', 'custodian']) {
+    for (const preset of ['evaluator', 'orchestrator', 'designer', 'deep-scan-editor', 'wide-scan-editor', 'egm', 'custodian']) {
       const agent = { ctx: { preset }, session: { id: `s-${preset}` } }
       for (const tool of GRAPHIFY_QUERY_TOOLS) {
         assert.equal(qaToolRefusal(ctx, tool, agent), undefined, `${tool} should be available in ${preset}`)
@@ -1869,7 +1878,7 @@ describe('Graphify build command guard and query tools', () => {
     }
   })
 
-  it('mounts an agent-scoped /graphify refusal for non-ptc agents and disposes it for ptc', () => {
+  it('mounts an agent-scoped /graphify refusal for non-editor agents and disposes it for editors', () => {
     const listeners = new Map()
     const agents = new Map()
     const registeredCommands = []
@@ -1927,29 +1936,36 @@ describe('Graphify build command guard and query tools', () => {
     assert.match(registeredCommands[0].description, /Editor-only/)
     const refusal = registeredCommands[0].handler({ rawInput: 'build --code-only', signal: new AbortController().signal })
     assert.equal(refusal.kind, 'error')
-    assert.match(refusal.text, /restricted to the Codebase Editor \(ptc\)/)
+    assert.match(refusal.text, /restricted to the Codebase Editor presets \(deep-scan-editor, wide-scan-editor\)/)
     // Duplicate creation event for the same live agent reuses its guard.
     listeners.get('agent/created')({ agent: reviewer })
     assert.equal(reviewer.guardDefinitions.length, 1)
-    // Switching to Editor disposes the scoped shadow so upstream /graphify runs.
-    reviewer.ctx.preset = 'ptc'
-    listeners.get('agent-preset/selected')(reviewer.id, 'ptc')
+    // Switching to an Editor preset disposes the scoped shadow so upstream /graphify runs.
+    reviewer.ctx.preset = 'deep-scan-editor'
+    listeners.get('agent-preset/selected')(reviewer.id, 'deep-scan-editor')
     assert.equal(reviewer.guardDefinitions[0].disposed, true)
     assert.equal(disposals.length, 1)
-    listeners.get('agent-preset/selected')(reviewer.id, 'ptc')
+    listeners.get('agent-preset/selected')(reviewer.id, 'deep-scan-editor')
+    assert.equal(disposals.length, 1)
+    reviewer.ctx.preset = 'wide-scan-editor'
+    listeners.get('agent-preset/selected')(reviewer.id, 'wide-scan-editor')
     assert.equal(disposals.length, 1)
     // Switching back to a read-only role mounts a fresh refusal guard.
     reviewer.ctx.preset = 'evaluator'
     listeners.get('agent-preset/selected')(reviewer.id, 'evaluator')
     assert.equal(reviewer.guardDefinitions.length, 2)
     assert.equal(reviewer.guardDefinitions[1].disposed, false)
-    // Edge: a ptc agent gets no shadow; a generic non-ptc agent does.
-    const editor = makeAgent('sess-editor', 'ptc')
-    listeners.get('agent/created')({ agent: editor })
-    assert.equal(editor.guardDefinitions.length, 0)
-    const generic = makeAgent('sess-generic', 'standard')
-    listeners.get('agent/created')({ agent: generic })
-    assert.equal(generic.guardDefinitions.length, 1)
+    // Edge: both editor presets get no shadow; generic standard/ptc presets do.
+    for (const preset of EDITOR_PRESETS) {
+      const editor = makeAgent(`sess-${preset}`, preset)
+      listeners.get('agent/created')({ agent: editor })
+      assert.equal(editor.guardDefinitions.length, 0)
+    }
+    for (const preset of ['standard', 'ptc']) {
+      const generic = makeAgent(`sess-generic-${preset}`, preset)
+      listeners.get('agent/created')({ agent: generic })
+      assert.equal(generic.guardDefinitions.length, 1)
+    }
   })
 
   it('enforces code-only builds through the preset wrapper and forwards update/version', async () => {

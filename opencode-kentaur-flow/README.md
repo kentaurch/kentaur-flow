@@ -15,13 +15,16 @@ flowchart TD
     U["Human owner"] --> R["Kentaur Reviewer<br/>read-only, final verdict"]
     R <-->|"session tools"| C["Kentaur Coordinator<br/>read-only, no subagents"]
     C --> D["Kentaur Designer<br/>read-only, no shell/web"]
-    C --> E["Kentaur Editor<br/>sole writer in approved scope"]
+    C --> E1["Kentaur Deep Scan Editor<br/>Standard Mode · focused deep writer<br/>kentaur-deep-scan-editor"]
+    C --> E2["Kentaur Wide Scan Editor<br/>PTC Mode · broad/multi-file writer<br/>kentaur-wide-scan-editor"]
     C --> Q["Kentaur EGM / QA<br/>direct six-lens critique"]
     C <-->|"research request / sourced notes"| I["Internet Mode — Researcher<br/>internet-mode: SOLE internet role"]
     C --> CU["Kentaur Custodian<br/>rulebook writes ask permission"]
-    E --> G["Native Flow Graph<br/>kentaur_flow_graph_*"]
+    E1 --> G["Native Flow Graph<br/>kentaur_flow_graph_*"]
+    E2 --> G
     I --> K["Keeper Agent<br/>kentaur_flow_keeper_*"]
-    E --> K
+    E1 --> K
+    E2 --> K
     CU --> K
     G --> B["kentaur_flow_memory_brief"]
     K --> B
@@ -91,14 +94,14 @@ ln -s /absolute/path/to/kentaur-flow/opencode-kentaur-flow "$HOME/.config/openco
 |---|---|---|
 | `kentaur_flow_preflight` | All roles | Session, agent, location, graph and rulebook boundary report |
 | `kentaur_flow_graph_status` | All roles | Indexed/fresh state, counts, pending changes |
-| `kentaur_flow_graph_index` | Editor (`kentaur-editor`, `build`) | Build/incrementally refresh the local workspace graph |
+| `kentaur_flow_graph_index` | Deep Scan / Wide Scan Editor (`kentaur-deep-scan-editor`, `kentaur-wide-scan-editor`) | Build/incrementally refresh the local workspace graph |
 | `kentaur_flow_graph_query` | All roles | Search symbols, files, config keys, docs sections, modules |
 | `kentaur_flow_graph_node` | All roles | One node with bounded neighbor previews |
 | `kentaur_flow_graph_neighbors` | All roles | Bounded imports/calls/references/contains/inheritance edges |
 | `kentaur_flow_graph_path` | All roles | Shortest directed relationship path, bounded depth |
 | `kentaur_flow_graph_summary` | All roles | Compact token-budgeted architecture summary |
 | `kentaur_flow_memory_brief` | All roles | One compact brief combining graph summary and recent Keeper records |
-| `kentaur_flow_keeper_add` | Internet Mode, Custodian, Editor, `build` | Save one compact redacted decision, handoff, summary, note, rule ref, or sourced research (`kind: "research"`) |
+| `kentaur_flow_keeper_add` | Internet Mode, Custodian, Deep Scan / Wide Scan Editor | Save one compact redacted decision, handoff, summary, note, rule ref, or sourced research (`kind: "research"`) |
 | `kentaur_flow_keeper_search` / `kentaur_flow_keeper_get` | All roles | Read Keeper Agent memory/research records |
 | `kentaur_flow_rulebook_read` / `kentaur_flow_rulebook_search` | All roles | Read/search universal Taste and Agent Rules |
 | `kentaur_flow_rulebook_add` / `kentaur_flow_rulebook_update` | Custodian only | Record/update rules (OpenCode permission `kentaur_flow_rulebook_write`; agent default is `ask`) |
@@ -115,10 +118,13 @@ The native Flow Graph engine scans JavaScript/TypeScript, Python, Shell, Markdow
 | `kentaur-reviewer` | primary | Read-only Reviewer; edit/subagent denied; shell asks; no internet tools |
 | `kentaur-coordinator` | primary | Read-only Coordinator; edit/subagent denied; shell asks; no internet tools |
 | `kentaur-designer` | primary | Read-only Designer; edit/shell/web denied; subagents limited to itself |
-| `kentaur-editor` | primary | Sole writer; graph indexing + Keeper writes allowed; internet denied |
+| `kentaur-deep-scan-editor` | primary | **Deep Scan Editor Agent — Standard Mode**: focused deep file/module writer; graph indexing + Keeper writes allowed; same-agent subagents only; internet denied |
+| `kentaur-wide-scan-editor` | primary | **Wide Scan Editor Agent — PTC Mode**: broad repo-wide/multi-file writer using Code Mode/programmatic tooling; graph indexing + Keeper writes allowed; same-agent subagents only; internet denied |
 | `internet-mode` | all | **Internet Mode — Researcher**: the only agent allowed `websearch`, `webfetch`, and the built-in `browser` Code Mode namespace; read-only, may spawn same-agent `internet-mode` subagents for parallel research, and saves sourced findings via `kentaur_flow_keeper_add` `kind: "research"` |
 | `kentaur-egm` | primary | Read-only direct QA/EGM critique; QA evidence allowed; internet denied; optional `mcp__playwright__*` allowed for local app previews only |
 | `kentaur-custodian` | primary | Read-only Custodian; Keeper writes allowed; rulebook writes ask permission; no internet tools |
+
+**Editor selection and ownership:** the Coordinator chooses Deep Scan Editor (`kentaur-deep-scan-editor`, Standard Mode) for focused deep file/module work or Wide Scan Editor (`kentaur-wide-scan-editor`, PTC Mode) for broad repo-wide/multi-file work. Only one editor writes a file scope at a time. If both run, Wide Scan runs first for broad mapping/bulk non-overlapping scope, then Deep Scan handles detailed work and owns shared files (package files, lockfiles, configs, index files) and the default final merge unless the Coordinator records another merge owner. A sole assigned editor owns shared files and final merge for its scope. Each editor loads its role skill (`dsh-deep-scan-editor` / `dsh-wide-scan-editor`), makes a pre-flight backup, uses required same-role subagents for multi-part work, and reports verbatim evidence. If this OpenCode surface lacks Code Mode/programmatic tooling, Wide Scan follows the documented structured broad-scan fallback and states that native PTC Mode was unavailable.
 
 Role rules are appended after OpenCode's base permissions, so explicit denies win. In addition,
 the plugin registers an `evaluate` permission hook (`internetActionRefusal`): `websearch`,
@@ -140,7 +146,7 @@ arguments. Report UI checks as unavailable/BLOCKED when no Playwright MCP is con
 
 ### Skills and commands
 
-- Registers eleven Kentaur Flow skills (`dsh-delivery-contract`, `dsh-reviewer`, `dsh-coordinator`, `dsh-designer`, `dsh-editor-implementer`, `dsh-internet-mode`, `dsh-qa-egm`, `dsh-custodian`, `dsh-taste`, `dsh-agent-rules`, `dsh-ui-audit`) with OpenCode adapter notes and `kentaur_flow_*` tool names.
+- Registers twelve Kentaur Flow skills (`dsh-delivery-contract`, `dsh-reviewer`, `dsh-coordinator`, `dsh-designer`, `dsh-deep-scan-editor`, `dsh-wide-scan-editor`, `dsh-internet-mode`, `dsh-qa-egm`, `dsh-custodian`, `dsh-taste`, `dsh-agent-rules`, `dsh-ui-audit`) with OpenCode adapter notes and `kentaur_flow_*` tool names. The two editor skills include the Standard Mode and PTC Mode mechanisms plus portable fallback steps inside this repository.
 - Slash commands: `/kentaur-flow-status`, `/kentaur-flow-index`, `/kentaur-flow-brief`, `/kentaur-flow-roles`.
 
 ## Storage and configuration

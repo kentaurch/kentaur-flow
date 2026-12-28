@@ -2,10 +2,11 @@
  * dsh-kentaur-flow-flow-graph — native code-graph and Keeper Agent memory Host plugin.
  *
  * Registers read-only graph query tools for every primary role, permits only
- * the Codebase Editor (`ptc`) to build/refresh a workspace graph, and exposes
+ * the Codebase Editor presets (`deep-scan-editor` Standard Mode and
+ * `wide-scan-editor` PTC Mode) to build/refresh a workspace graph, and exposes
  * the internal Keeper Agent store plus Internet Mode/Researcher, Custodian and
- * PTC record writes outside the target workspace. No external runtime, binary,
- * network, or API key is used.
+ * Editor record writes outside the target workspace. No external runtime,
+ * binary, network, or API key is used.
  */
 
 import path from 'node:path'
@@ -43,6 +44,7 @@ export const FLOW_GRAPH_TOOL_NAMES = Object.freeze([
 ])
 
 const FLOW_TOOL_NAMES = new Set(FLOW_GRAPH_TOOL_NAMES)
+export const EDITOR_PRESETS = Object.freeze(['deep-scan-editor', 'wide-scan-editor'])
 
 export class FlowToolInputError extends Error {
   constructor(message) {
@@ -196,7 +198,7 @@ export function createToolDefinitions(ctx) {
     {
       name: 'flow_graph_index',
       description:
-        'Build or incrementally refresh the native Kentaur Flow code graph for this workspace. Codebase Editor (ptc) only. ' +
+        'Build or incrementally refresh the native Kentaur Flow code graph for this workspace. Codebase Editor presets (deep-scan-editor, wide-scan-editor) only. ' +
         'Parses source symbols/imports/references locally with no external binary, network, Docker, or API key; writes only to the Host Flow Graph state directory outside the project. ' +
         'The Keeper Agent stores a compact graph-index record automatically.',
       parameters: {
@@ -225,7 +227,7 @@ export function createToolDefinitions(ctx) {
         },
       },
       async execute(args, exec) {
-        const agent = requireRole(ctx, exec, ['ptc'], 'flow_graph_index requires the Codebase Editor preset (ptc)')
+        const agent = requireRole(ctx, exec, EDITOR_PRESETS, 'flow_graph_index requires a Codebase Editor preset (deep-scan-editor or wide-scan-editor)')
         const workspace = agentWorkspace(agent)
         const force = args?.force === undefined ? false : args.force
         if (typeof force !== 'boolean') throw new FlowToolInputError('force must be a boolean')
@@ -285,7 +287,7 @@ export function createToolDefinitions(ctx) {
       async execute(args, exec) {
         const agent = callerAgent(exec)
         const loaded = await loadWorkspaceGraph(agentWorkspace(agent))
-        if (!loaded.model) throw new FlowToolInputError('no native Flow Graph index exists for this workspace; Codebase Editor (ptc) must run flow_graph_index first')
+        if (!loaded.model) throw new FlowToolInputError('no native Flow Graph index exists for this workspace; a Codebase Editor preset (deep-scan-editor/wide-scan-editor) must run flow_graph_index first')
         const result = queryGraph(loaded.model, args ?? {})
         const text = result.items.length === 0
           ? `No Flow Graph matches (total=0). Query: ${JSON.stringify(result.query)}`
@@ -331,7 +333,7 @@ export function createToolDefinitions(ctx) {
       async execute(args, exec) {
         const agent = callerAgent(exec)
         const loaded = await loadWorkspaceGraph(agentWorkspace(agent))
-        if (!loaded.model) throw new FlowToolInputError('no native Flow Graph index exists for this workspace; Codebase Editor (ptc) must run flow_graph_index first')
+        if (!loaded.model) throw new FlowToolInputError('no native Flow Graph index exists for this workspace; a Codebase Editor preset (deep-scan-editor/wide-scan-editor) must run flow_graph_index first')
         const result = getGraphNode(loaded.model, args ?? {})
         if (!result) return { found: false, text: 'Flow Graph node not found.', nodeJson: 'null' }
         const text = boundedText(
@@ -376,7 +378,7 @@ export function createToolDefinitions(ctx) {
       async execute(args, exec) {
         const agent = callerAgent(exec)
         const loaded = await loadWorkspaceGraph(agentWorkspace(agent))
-        if (!loaded.model) throw new FlowToolInputError('no native Flow Graph index exists for this workspace; Codebase Editor (ptc) must run flow_graph_index first')
+        if (!loaded.model) throw new FlowToolInputError('no native Flow Graph index exists for this workspace; a Codebase Editor preset (deep-scan-editor/wide-scan-editor) must run flow_graph_index first')
         const result = getGraphNeighbors(loaded.model, args ?? {})
         if (!result) return { found: false, text: 'Flow Graph node not found.', total: 0, returned: 0, itemsJson: '[]' }
         const text = result.items.length === 0
@@ -420,7 +422,7 @@ export function createToolDefinitions(ctx) {
       async execute(args, exec) {
         const agent = callerAgent(exec)
         const loaded = await loadWorkspaceGraph(agentWorkspace(agent))
-        if (!loaded.model) throw new FlowToolInputError('no native Flow Graph index exists for this workspace; Codebase Editor (ptc) must run flow_graph_index first')
+        if (!loaded.model) throw new FlowToolInputError('no native Flow Graph index exists for this workspace; a Codebase Editor preset (deep-scan-editor/wide-scan-editor) must run flow_graph_index first')
         const result = shortestGraphPath(loaded.model, args ?? {})
         if (!result.found) {
           return { found: false, text: `No Flow Graph path found: ${result.reason ?? 'unknown'}.`, pathJson: JSON.stringify(result) }
@@ -463,7 +465,7 @@ export function createToolDefinitions(ctx) {
       async execute(args, exec) {
         const agent = callerAgent(exec)
         const loaded = await loadWorkspaceGraph(agentWorkspace(agent))
-        if (!loaded.model) throw new FlowToolInputError('no native Flow Graph index exists for this workspace; Codebase Editor (ptc) must run flow_graph_index first')
+        if (!loaded.model) throw new FlowToolInputError('no native Flow Graph index exists for this workspace; a Codebase Editor preset (deep-scan-editor/wide-scan-editor) must run flow_graph_index first')
         const summary = summarizeGraph(loaded.model, args ?? {})
         return { text: summary.text, chars: summary.chars, estimatedTokens: summary.estimatedTokens }
       },
@@ -507,7 +509,7 @@ export function createToolDefinitions(ctx) {
       name: 'flow_keeper_add',
       description:
         'Keeper Agent memory write: save one compact decision, summary, handoff, rule reference, note, or sourced research outside the target workspace. ' +
-        'Allowed in Internet Mode/Researcher (internet-mode), Custodian Mode (custodian), or Codebase Editor (ptc). Secrets are rejected; size is bounded; old records are trimmed (max 500).',
+        'Allowed in Internet Mode/Researcher (internet-mode), Custodian Mode (custodian), or Codebase Editor presets (deep-scan-editor/wide-scan-editor). Secrets are rejected; size is bounded; old records are trimmed (max 500).',
       parameters: {
         type: 'object',
         properties: {
@@ -540,8 +542,8 @@ export function createToolDefinitions(ctx) {
         const agent = requireRole(
           ctx,
           exec,
-          ['internet-mode', 'custodian', 'ptc'],
-          'flow_keeper_add requires Internet Mode/Researcher (internet-mode), Custodian Mode (custodian), or Codebase Editor (ptc)',
+          ['internet-mode', 'custodian', ...EDITOR_PRESETS],
+          'flow_keeper_add requires Internet Mode/Researcher (internet-mode), Custodian Mode (custodian), or Codebase Editor presets (deep-scan-editor/wide-scan-editor)',
         )
         const workspace = agentWorkspace(agent)
         const record = await addKeeperRecord({ ...args, workspace }, { source: activePreset(ctx, agent) ?? 'tool' })
@@ -556,7 +558,7 @@ export function createToolDefinitions(ctx) {
     {
       name: 'flow_keeper_search',
       description:
-        'Search compact Keeper records saved by the Keeper Agent, Internet Mode/Researcher, Custodian and PTC (decisions, summaries, handoffs, rule references, graph-index snapshots, sourced research). Read-only; available to every primary role.',
+        'Search compact Keeper records saved by the Keeper Agent, Internet Mode/Researcher, Custodian and Editors (decisions, summaries, handoffs, rule references, graph-index snapshots, sourced research). Read-only; available to every primary role.',
       parameters: {
         type: 'object',
         properties: {
@@ -653,8 +655,8 @@ export function apply(ctx) {
       text:
         '## NATIVE KENTAUR FLOW CODE GRAPH & RECORD MEMORY\n' +
         'Use the native token-saving tools before reading large files: `flow_graph_status`, `flow_graph_query`, `flow_graph_node`, `flow_graph_neighbors`, `flow_graph_path`, `flow_graph_summary`, and `flow_memory_brief`. ' +
-        'Only the Codebase Editor (`ptc`) may run `flow_graph_index` to build or refresh the local graph; the index lives under the Host DSH state directory, requires no external runtime or API key, and never writes project files. ' +
-        'Internet Mode/Researcher (`internet-mode`), Custodian (`custodian`) and Editor (`ptc`) can save compact decisions/summaries/handoffs/sourced research with `flow_keeper_add`; every primary role can read them with `flow_keeper_search`/`flow_keeper_get`. ' +
+        'Only a Codebase Editor preset (`deep-scan-editor` or `wide-scan-editor`) may run `flow_graph_index` to build or refresh the local graph; the index lives under the Host DSH state directory, requires no external runtime or API key, and never writes project files. ' +
+        'Internet Mode/Researcher (`internet-mode`), Custodian (`custodian`) and either Editor (`deep-scan-editor`/`wide-scan-editor`) can save compact decisions/summaries/handoffs/sourced research with `flow_keeper_add`; every primary role can read them with `flow_keeper_search`/`flow_keeper_get`. ' +
         'The graph and records are compact navigation aids: source files remain authoritative, report stale/missing indexes honestly, and never claim a check you did not run.',
     }), `${name}: native code-graph prompt`)
   }

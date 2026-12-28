@@ -24,7 +24,7 @@ without confirmation/probe.
    `multi-stage/full-stack`), Artist (`designer` preset) activation when UI
    is in scope (`N/A` otherwise), each role session's verified preset,
    permission preset, and confirmed model route (Reviewer, Coordinator `orchestrator`,
-   Editor `ptc`, QA `egm`, Custodian `custodian`, and `designer` if active)?" Give
+   Deep Scan Editor `deep-scan-editor` and/or Wide Scan Editor `wide-scan-editor`, QA `egm`, Custodian `custodian`, and `designer` if active)?" Give
    numbered choices with `[RECOMMENDED]` and `Why:`.
 4. **Branch & budget** — "Target branch, and the current tracked-file count
    (`git ls-files | wc -l`) if the target is Git-backed?"
@@ -35,7 +35,7 @@ without confirmation/probe.
    `kentaur_flow_session_inspect` for cwd/preset/permission/model."
 6. **Authority edges** — "Anything explicitly forbidden this run: a protected
    account or bot, a production system, a push, a migration?"
-7. **Preset verification / mismatch** — inspect each role session with `kentaur_flow_session_inspect` and confirm the dedicated preset (`evaluator` Reviewer, `orchestrator` Coordinator, `designer` Artist, `ptc` Editor, `egm` QA/EGM, `custodian` Custodian) and read-only boundary. If any session is mismatched, ask the human: **fix sessions first [RECOMMENDED]**, proceed with an explicit waiver recorded verbatim in the ledger, or abort.
+7. **Preset verification / mismatch** — inspect each role session with `kentaur_flow_session_inspect` and confirm the dedicated preset (`evaluator` Reviewer, `orchestrator` Coordinator, `designer` Artist, `deep-scan-editor` Deep Scan Editor and/or `wide-scan-editor` Wide Scan Editor, `egm` QA/EGM, `custodian` Custodian) and read-only boundary. If any session is mismatched, ask the human: **fix sessions first [RECOMMENDED]**, proceed with an explicit waiver recorded verbatim in the ledger, or abort.
 
 If an answer is missing, ask again in one focused question. Do not infer it "to
 save a round trip": an inferred scope is an out-of-scope mutation waiting to
@@ -54,7 +54,8 @@ mode:       backend/infra | multi-stage/full-stack
 designer:   <designer | N/A>
 permissions: reviewer=read-only/read-only/<approval>
              coordinator=<preset>/<permission>/<approval>
-             editor=ptc/<permission>/<approval>
+             editors=deep-scan-editor|wide-scan-editor/<permission>/<approval>
+             merge-owner=<deep-scan-editor|wide-scan-editor|named-role>
              qa=<preset>/<permission>/<approval>
              designer=<designer|N/A>/<permission>/<approval>
 models:     reviewer=<route>  coordinator=<route>  editor=<route>  qa=<route>  designer=<route|N/A>
@@ -79,8 +80,8 @@ screenful and machine-checkable:
 INTAKE <run-id>
 
 SCOPE      <the LOCKED SCOPE block, pasted>
-DO         <one sentence: what the Editor must produce>
-EDITOR     sessionId=<id>  (or: title=<title>)  — you drive this session over
+DO         <one sentence: what the assigned Editor(s) must produce>
+EDITOR(S)  sessionId=<id>  (or: title=<title>)  — you drive this session over
            dsh-session-bridge; never edit target files yourself.
 QA         always active (egm/EGM mode; direct six-lens critique, no hidden
            reviewer subagent; UI/layout = N/A when designer=N/A)

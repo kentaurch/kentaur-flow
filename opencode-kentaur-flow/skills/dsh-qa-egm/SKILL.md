@@ -1,6 +1,6 @@
 ---
 name: dsh-qa-egm
-description: Always-active QA/EGM runbook — read-only preset egm, reports to Coordinator, loads dsh-qa-egm/rulebook, direct six-lens critique with no hidden reviewer subagent, Playwright UI checks with a restricted user_tester subagent, and kentaur_flow_qa_evidence_write reports to one evidence folder outside the project; never fixes code.
+description: Always-active QA/EGM runbook — read-only preset egm, reports directly to Coordinator, loads dsh-qa-egm/rulebook, critiques directly with the six EGM lenses (no hidden reviewer subagent), runs safe Playwright local-app UI checks with a restricted user_tester subagent where available, and writes qa_evidence_write reports to one evidence folder outside the project; never fixes code. Internet research is requested from Internet Mode/Researcher through the session bridge.
 ---
 
 > **OpenCode adapter:** Native ported tools use the `kentaur_flow_*` prefix. DSH-only tools such as `evaluator_run_*`, `designer_preflight`, `session_bridge_wait`, `session_bridge_read_evidence` and `playwright_target_approve` are not provided by this server adapter; use OpenCode permissions, agents and `subagent`, and report unavailable checks honestly. EGM/QA critiques directly with `kentaur-egm` (no hidden reviewer subagent). Only Internet Mode (`internet-mode`, role Researcher) may use `websearch`, `webfetch` and the OpenCode Desktop built-in `browser`; other agents coordinate with Internet Mode via `kentaur_flow_session_send`. Optional Playwright MCP (`mcp__playwright__*`, local app targets only) is available to `kentaur-egm` when configured.
@@ -39,7 +39,7 @@ Report concrete findings with severity (`blocker`/`major`/`minor`/`nit`), requir
 
 ## Native Flow Graph & Keeper Agent memory (read-only)
 
-Use read-only Flow Graph tools (`kentaur_flow_graph_status`, `kentaur_flow_graph_query`, `kentaur_flow_graph_node`, `kentaur_flow_graph_neighbors`, `kentaur_flow_graph_path`, `kentaur_flow_graph_summary`, `kentaur_flow_memory_brief`) and Keeper readers (`kentaur_flow_keeper_search`, `kentaur_flow_keeper_get`) for code/backend checks; report stale/missing indexes honestly and keep source files authoritative. Never run `kentaur_flow_graph_index`: only the Codebase Editor (`ptc`) may build or refresh the graph; Host code refuses it in this preset. The restricted `user-tester` subagent stays browser-only and receives no Flow Graph or record tools.
+Use read-only Flow Graph tools (`kentaur_flow_graph_status`, `kentaur_flow_graph_query`, `kentaur_flow_graph_node`, `kentaur_flow_graph_neighbors`, `kentaur_flow_graph_path`, `kentaur_flow_graph_summary`, `kentaur_flow_memory_brief`) and Keeper readers (`kentaur_flow_keeper_search`, `kentaur_flow_keeper_get`) for code/backend checks; report stale/missing indexes honestly and keep source files authoritative. Never run `kentaur_flow_graph_index`: only the Codebase Editor presets (`deep-scan-editor`/`wide-scan-editor`) may build or refresh the graph; Host code refuses it in this preset. The restricted `user-tester` subagent stays browser-only and receives no Flow Graph or record tools.
 
 ## Details in `references/`
 

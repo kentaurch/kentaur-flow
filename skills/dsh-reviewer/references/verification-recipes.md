@@ -9,7 +9,7 @@ not run. Paste the block exactly as it ran, redacted, into
 
 ```text
 evaluator_preflight()             # returns permissionPreset=read-only, sandbox=read-only, approval, model, cwd
-session_bridge_inspect({ sessionId: "<role-session>" })   # verify preset/permission/cwd/model for Reviewer/Coordinator/Artist/Editor/QA/Custodian
+session_bridge_inspect({ sessionId: "<role-session>" })   # verify preset/permission/cwd/model for Reviewer/Coordinator/Artist/Editors/QA/Custodian
 designer_preflight()              # UI active only: must return ok=true (Kentaur AI Studio targets + screenshot)
 ```
 

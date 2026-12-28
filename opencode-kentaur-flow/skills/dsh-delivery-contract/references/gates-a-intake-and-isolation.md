@@ -7,7 +7,7 @@ names, and hosts to the locked scope, and never paste a secret.
 
 ## G0 — Intake and scope lock
 
-**Pass criteria.** `kentaur_flow_preflight` returned `permissionPreset: read-only` for the Reviewer session and all read-only role sessions; one LOCKED SCOPE block exists quoting the human's confirmed values: absolute path, host, account/OS-user boundary, service scope, pipeline mode, UI scope (`active` vs. `N/A`), active dedicated preset, permission/sandbox/approval and model per role (Reviewer `evaluator`, Coordinator `orchestrator`, Editor `ptc`, QA/EGM `egm`, conditional Artist Designer Mode `designer`), rulebook/Artist status, target branch, tracked-file baseline, verified session IDs/titles when visible sessions are used, and any explicit preset-mismatch waiver. The Host run ledger exists via `evaluator_run_init` with the scope hash and UTC timestamp.
+**Pass criteria.** `kentaur_flow_preflight` returned `permissionPreset: read-only` for the Reviewer session and all read-only role sessions; one LOCKED SCOPE block exists quoting the human's confirmed values: absolute path, host, account/OS-user boundary, service scope, pipeline mode, UI scope (`active` vs. `N/A`), active dedicated preset, permission/sandbox/approval and model per role (Reviewer `evaluator`, Coordinator `orchestrator`, Deep Scan Editor `deep-scan-editor` and/or Wide Scan Editor `wide-scan-editor` with file scopes and named merge owner, QA/EGM `egm`, conditional Artist Designer Mode `designer`), rulebook/Artist status, target branch, tracked-file baseline, verified session IDs/titles when visible sessions are used, and any explicit preset-mismatch waiver. The Host run ledger exists via `evaluator_run_init` with the scope hash and UTC timestamp.
 
 **Evidence.**
 
@@ -19,10 +19,10 @@ LOCKED SCOPE  <UTC ISO-8601>
 path:      /abs/repo            host: <host>        account: <user>
 services:  <units|containers|ports|jobs|none>
 mode:      backend/infra | multi-stage/full-stack   ui: active | N/A
-permissions: reviewer=evaluator:read-only / coordinator=orchestrator:<...> / editor=ptc:<...> / qa=egm:<...> / artist=designer:<...> / custodian=custodian:<...>
-models:    reviewer=<route>  coordinator=<route>  editor=<route>  qa=<route>  artist=<route|N/A>  custodian=<route>
+permissions: reviewer=evaluator:read-only / coordinator=orchestrator:<...> / editors=deep-scan-editor:<...>|wide-scan-editor:<...> / qa=egm:<...> / artist=designer:<...> / custodian=custodian:<...>
+models:    reviewer=<route>  coordinator=<route>  editors=<route(s)>  qa=<route>  artist=<route|N/A>  custodian=<route>
 branch:    <branch>             budget baseline: <n> tracked files
-sessions:  reviewer=<sessionId|title>  coordinator=<sessionId|title>  editor=<sessionId|title>  qa=<sessionId|title>  artist=<sessionId|title|N/A>  custodian=<sessionId|title>
+sessions:  reviewer=<id|title>  coordinator=<id|title>  editors=<id|title>{,<id|title>}  qa=<id|title>  artist=<id|title|N/A>  custodian=<id|title>
 preset exceptions: <none | human-approved waiver quoted>
 run ledger: evaluator-runs/<run-id>/ run.json scopeHash=<sha256>
 confirmed by: <human> (quoted confirmation)

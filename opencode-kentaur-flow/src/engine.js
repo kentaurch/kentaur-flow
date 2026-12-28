@@ -958,7 +958,7 @@ export async function graphStatus(workspace, options = {}) {
       fresh: false,
       stats: { files: 0, symbols: 0, modules: 0, edges: 0, byLanguage: {} },
       delta: { added: [], changed: [], removed: [], unchanged: 0 },
-      message: 'No native Flow Graph index exists for this workspace. The Codebase Editor (ptc) can run flow_graph_index.',
+      message: 'No native Flow Graph index exists for this workspace. The Codebase Editor (deep-scan-editor or wide-scan-editor) can run flow_graph_index.',
     }
   }
   const freshness = options.checkFreshness === false ? { fresh: true, added: [], changed: [], removed: [], unchanged: Object.keys(stored.index.files ?? {}).length } : await checkGraphFreshness(workspaceReal, stored.index)
@@ -980,7 +980,7 @@ export async function graphStatus(workspace, options = {}) {
     estimatedIndexTokens: estimatedTokens,
     warnings: stored.index.warnings ?? [],
     truncated: stored.index.truncated === true,
-    message: freshness.fresh ? 'Native Flow Graph is fresh.' : 'Native Flow Graph is stale; the Codebase Editor (ptc) should run flow_graph_index.',
+    message: freshness.fresh ? 'Native Flow Graph is fresh.' : 'Native Flow Graph is stale; the Codebase Editor (deep-scan-editor or wide-scan-editor) should run flow_graph_index.',
   }
 }
 
@@ -1340,7 +1340,7 @@ export async function keeperGraphIndex(workspace, model, generatedAt) {
 export async function memoryBrief(workspace, args = {}) {
   const maxChars = Number.isInteger(args.maxChars) && args.maxChars > 0 ? Math.min(args.maxChars, MAX_SUMMARY_CHARS) : 4000
   const status = await graphStatus(workspace, { checkFreshness: false })
-  let graphText = 'No native Flow Graph index exists yet. Codebase Editor (ptc) can run flow_graph_index to build one.'
+  let graphText = 'No native Flow Graph index exists yet. Codebase Editor (deep-scan-editor or wide-scan-editor) can run flow_graph_index to build one.'
   if (status.indexed) {
     const loaded = await loadWorkspaceGraph(workspace)
     if (loaded.model) {
