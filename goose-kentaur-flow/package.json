@@ -1,0 +1,43 @@
+{
+  "name": "goose-kentaur-flow",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Kentaur Flow portable package for Goose (GOO): canonical role skills, Goose rules/commands/agents and dependency-free MCP bridge for shared Flow Graph/Keeper/rulebook tools.",
+  "license": "MIT",
+  "exports": {
+    ".": "./package.json",
+    "./mcp": "./mcp/server.mjs",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "goose-kentaur-flow-install": "./bin/install.mjs"
+  },
+  "files": [
+    ".cline",
+    ".clinerules",
+    ".goosehints",
+    ".openharness-plugin",
+    "README.md",
+    "agents",
+    "bin",
+    "commands",
+    "config.yaml.example",
+    "configs",
+    "mcp",
+    "mcp.json",
+    "openclaw.plugin.json",
+    "plugin",
+    "recipes",
+    "rules",
+    "sdk-plugin",
+    "skills"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node test/package.test.mjs",
+    "verify": "node test/package.test.mjs"
+  }
+}

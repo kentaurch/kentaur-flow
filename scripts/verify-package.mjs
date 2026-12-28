@@ -34,6 +34,8 @@ const REQUIRED_PRESET_IDS = [
   'preset-tester',
   'preset-egm',
   'preset-research',
+  'preset-cybersecurity',
+  'preset-teaching',
 ]
 const REQUIRED_SKILLS = [
   'dsh-agent-rules',
@@ -47,6 +49,8 @@ const REQUIRED_SKILLS = [
   'dsh-leader',
   'dsh-taste',
   'dsh-tester',
+  'dsh-trainer',
+  'dsh-pentester',
   'dsh-ui-audit',
   'dsh-wide-scan-editor',
 ]
@@ -94,8 +98,9 @@ export async function verifyPackage() {
   check('no legacy egr preset', !/preset-egr\b|\begr-readonly\b|id: egr\b/.test(patch), 'legacy egr/egr-readonly preset rows must be absent')
   check('native flow graph row', patch.includes("name: 'dsh-kentaur-flow/flow-graph'"), 'flow-graph row must use dsh-kentaur-flow/flow-graph')
   check('research preset id', /id: preset-research[\s\S]*?\n\s+id: research\n/.test(patch), 'preset-research must declare id research')
-  check('research web tool only', (patch.match(/name: '@deepseek-ai\/dsh-tool-web'/g) ?? []).length === 1, 'only Research Mode may mount the web tool')
+  check('web tool only for Leader and Researcher', (patch.match(/name: '@deepseek-ai\/dsh-tool-web'/g) ?? []).length === 2, 'only Leader (kflow) and Researcher (research) may mount the web tool')
   check('research same-preset subagents', /id: preset-research[\s\S]*?agentPreset: research[\s\S]*?- research/.test(patch), 'Research Mode subagents must be restricted to research')
+  check('pentester same-preset subagents', /id: preset-cybersecurity[\s\S]*?agentPreset: cybersecurity[\s\S]*?- cybersecurity/.test(patch), 'Cybersecurity Mode subagents must be restricted to cybersecurity')
   const presetRows = [...patch.matchAll(/^    - id: (preset-[a-z0-9-]+)\s*$/gm)].map((match) => match.index)
   const presetBlock = (name) => {
     const token = `    - id: preset-${name}`
@@ -104,6 +109,18 @@ export async function verifyPackage() {
     const end = presetRows.find((index) => index > start) ?? patch.length
     return patch.slice(start, end)
   }
+  const kflowBlock = presetBlock('kflow')
+  const researchBlock = presetBlock('research')
+  check('leader web tool', kflowBlock.includes("@deepseek-ai/dsh-tool-web"), 'preset-kflow must mount the web tool')
+  check('research web tool', researchBlock.includes("@deepseek-ai/dsh-tool-web"), 'preset-research must mount the web tool')
+  const webMountPresets = ['orchestrator', 'designer', 'deep-scan-editor', 'wide-scan-editor', 'cybersecurity', 'egm', 'tester', 'custodian', 'teaching']
+  check('other presets deny web', webMountPresets.every((name) => !presetBlock(name).includes('dsh-tool-web')), 'non-Leader/Researcher presets must not mount the web tool')
+  check('cybersecurity preset identity', /id: preset-cybersecurity[\s\S]*?\n\s+id: cybersecurity\n\s+name: Cybersecurity Mode/.test(patch), 'preset-cybersecurity must declare id cybersecurity and name Cybersecurity Mode')
+  check('teaching preset identity', /id: preset-teaching[\s\S]*?\n\s+id: teaching\n\s+name: Teaching Mode/.test(patch), 'preset-teaching must declare id teaching and name Teaching Mode')
+  check('bootstrap provisioning prompt', kflowBlock.includes('session_bridge_bootstrap_roles'), 'Leader prompt must document session_bridge_bootstrap_roles')
+  check('pentester prompt skill', patch.includes('dsh-pentester') && patch.includes('Cybersecurity Mode'), 'pentester prompt/skill must be referenced in cordis patch')
+  check('trainer prompt skill', patch.includes('dsh-trainer') && patch.includes('Teaching Mode'), 'trainer prompt/skill must be referenced in cordis patch')
+  check('keeper markdown doc', patch.includes('.kentaur-flow/keeper/'), 'cordis must document project Keeper Markdown knowledge base')
   const deepEditor = presetBlock('deep-scan-editor')
   const wideEditor = presetBlock('wide-scan-editor')
   check('deep-scan-editor preset id/name', /^        id: deep-scan-editor\s*$/m.test(deepEditor) && /^        name: Deep Scan Editor Agent\s*$/m.test(deepEditor), 'deep-scan-editor preset must declare id and name')
@@ -126,15 +143,41 @@ export async function verifyPackage() {
   } catch {
     registryCodes = []
   }
-  check('capability registry codes', JSON.stringify(registryCodes) === JSON.stringify(['CDX', 'CLC', 'DSH', 'OPD']), 'capabilities/harnesses.json must declare DSH/OPD/CLC/CDX')
+  check('capability registry codes', JSON.stringify(registryCodes) === JSON.stringify(['CLN', 'CLW', 'DSH', 'GOO', 'HMA', 'OHD', 'OHR', 'OPD']), 'capabilities/harnesses.json must declare all eight harness codes')
   const bridgeSource = (await Promise.all([
-    'tools.js', 'tool-shared.js', 'bridge-context.js', 'tools-discovery.js', 'tools-messaging.js',
+    'tools.js', 'tool-shared.js', 'bridge-context.js', 'tools-discovery.js', 'tools-messaging.js', 'tools-bootstrap.js', 'model-policy.js',
   ].map((name) => fs.readFile(path.join(ROOT, 'session-bridge', name), 'utf8')))).join('\n')
   check('cross-harness bridge tools', bridgeSource.includes("'session_bridge_harnesses'") && bridgeSource.includes('createExternalAdapters') && bridgeSource.includes('autoCreatedSessions'), 'session bridge must expose harness listing, adapters and auto-created session tracking')
+  check('leader bootstrap tool', bridgeSource.includes("'session_bridge_bootstrap_roles'") && bridgeSource.includes('session_bridge_bootstrap_roles'), 'session bridge must expose Leader role bootstrap provisioning')
+  check('model cost cap policy', bridgeSource.includes('MODEL_COST_CAP_USD_PER_MILLION = 1') && bridgeSource.includes('pricing evidence missing') && bridgeSource.includes('subscriptionCovered'), 'model policy must enforce $1/1M input+output cap, subscription override and pricing evidence')
+  let registry = {}
+  try { registry = JSON.parse(await fs.readFile(path.join(ROOT, 'capabilities', 'harnesses.json'), 'utf8')) } catch { registry = {} }
+  for (const [harness, code, pkgName] of [
+    ['openhands', 'OHD', 'openhands-kentaur-flow'],
+    ['openharness', 'OHR', 'openharness-kentaur-flow'],
+    ['goose', 'GOO', 'goose-kentaur-flow'],
+    ['hermesagent', 'HMA', 'hermesagent-kentaur-flow'],
+    ['openclaw', 'CLW', 'openclaw-kentaur-flow'],
+    ['cline', 'CLN', 'cline-kentaur-flow'],
+  ]) {
+    check(`registry ${harness}`, registry.harnesses?.[harness]?.code === code && registry.harnesses?.[harness]?.package === pkgName, `capability registry must map ${harness} to ${code}/${pkgName}`)
+    const pkgDir = path.join(ROOT, pkgName)
+    const pkgFile = path.join(pkgDir, 'package.json')
+    let harnessPkg = null
+    try { harnessPkg = JSON.parse(await fs.readFile(pkgFile, 'utf8')) } catch { harnessPkg = null }
+    check(`package ${pkgName}`, harnessPkg?.name === pkgName && harnessPkg?.license === 'MIT' && harnessPkg?.bin?.[`${pkgName}-install`] === './bin/install.mjs', `${pkgName} package metadata missing`)
+    for (const rel of ['README.md', 'mcp/server.mjs', 'bin/install.mjs', 'skills/kentaur-flow/SKILL.md', 'test/package.test.mjs']) {
+      check(`${pkgName} ${rel}`, await fs.stat(path.join(pkgDir, rel)).then(() => true, () => false), `missing ${pkgName}/${rel}`)
+    }
+    try {
+      const readme = await fs.readFile(path.join(pkgDir, 'README.md'), 'utf8')
+      check(`${pkgName} honest install guide`, readme.includes('NOT VERIFIED') && readme.includes('kentaur_flow_keeper_add') && readme.includes('https://github.com/'), `${pkgName} README must include upstream link, MCP docs and NOT VERIFIED labels`)
+    } catch { /* reported above */ }
+  }
   check('configurable guard port', patch.includes('KENTAUR_FLOW_GUARD_PORT'), 'guard port must be configurable by environment')
   check('configurable Playwright CLI', patch.includes('DSH_PLAYWRIGHT_MCP_CLI'), 'Playwright MCP command must be configurable')
 
-  for (const file of ['plugin/index.js', 'plugin/playwright-guard.js', 'session-bridge/index.js', 'session-bridge/tools.js', 'session-bridge/naming.js', 'session-bridge/harnesses.js', 'session-bridge/tool-shared.js', 'session-bridge/bridge-context.js', 'session-bridge/tools-discovery.js', 'session-bridge/tools-messaging.js', 'plugin/constants.js', 'plugin/runtime.js', 'plugin/guards.js', 'plugin/rulebook.js', 'plugin/approvals.js', 'plugin/ledger.js', 'plugin/tools-run.js', 'plugin/tools-rulebook.js', 'plugin/tools-playwright.js', 'capabilities/harnesses.json', 'flow-graph/index.js', 'flow-graph/engine.js', 'cordis.patch.template.yml', 'prompts/kflow.md', 'scripts/build-cordis-patch.mjs', 'scripts/generate-opencode-skills.mjs']) {
+  for (const file of ['plugin/index.js', 'plugin/playwright-guard.js', 'plugin/tools-training.js', 'session-bridge/index.js', 'session-bridge/tools.js', 'session-bridge/naming.js', 'session-bridge/harnesses.js', 'session-bridge/tool-shared.js', 'session-bridge/bridge-context.js', 'session-bridge/tools-discovery.js', 'session-bridge/tools-messaging.js', 'session-bridge/tools-bootstrap.js', 'session-bridge/model-policy.js', 'plugin/constants.js', 'plugin/runtime.js', 'plugin/guards.js', 'plugin/rulebook.js', 'plugin/approvals.js', 'plugin/ledger.js', 'plugin/tools-run.js', 'plugin/tools-rulebook.js', 'plugin/tools-playwright.js', 'capabilities/harnesses.json', 'flow-graph/index.js', 'flow-graph/engine.js', 'opencode-kentaur-flow/src/training.js', 'cordis.patch.template.yml', 'prompts/kflow.md', 'prompts/cybersecurity.md', 'prompts/teaching.md', 'harness-runtime/mcp-server.mjs', 'harness-runtime/install.mjs', 'scripts/build-cordis-patch.mjs', 'scripts/generate-opencode-skills.mjs', 'scripts/benchmark-flow-graph.mjs', 'docs/benchmarks.md']) {
     check(`module ${file}`, await fs.stat(path.join(ROOT, file)).then(() => true, () => false), 'missing')
   }
   check('compat patch removed', !(await fs.stat(path.join(ROOT, 'compat', 'apply-dsh-egm-compat.mjs')).then(() => true, () => false)), 'compat patch must be removed')
@@ -146,6 +189,15 @@ export async function verifyPackage() {
   check('research record kind', flowIndex.includes("'research'") && flowEngine.includes("'research'"), 'Keeper research kind missing')
   check('native flow graph engine', flowEngine.includes('parseSourceFile') && flowEngine.includes('indexWorkspace') && flowEngine.includes('addKeeperRecord'), 'native Flow Graph/Keeper engine exports missing')
   check('native flow graph no external runtime', !/GRAPHIFY|graphify/i.test(flowEngine), 'native engine must not depend on Graphify')
+  check('keeper project markdown engine', flowEngine.includes('keeperMarkdownDir') && flowEngine.includes('writeKeeperMarkdownRecord') && flowEngine.includes('.kentaur-flow') && flowEngine.includes('symlinks are refused'), 'engine must write safe project-local Keeper Markdown')
+  const trainingSource = await fs.readFile(path.join(ROOT, 'opencode-kentaur-flow', 'src', 'training.js'), 'utf8')
+  check('trainer versioned store', ['addTrainingLesson', 'createTrainingProposal', 'approveTrainingProposal', 'buildTrainingPrompt', 'TRAINABLE_ROLES'].every((name) => trainingSource.includes(name)) && trainingSource.includes('cybersecurity') && trainingSource.includes('teaching'), 'trainer store missing exports/roles')
+  check('trainer versioning', trainingSource.includes('version') && trainingSource.includes('overrides') && trainingSource.includes('history'), 'trainer store must version lessons/proposals and record history/overrides')
+  const trainingTools = await fs.readFile(path.join(ROOT, 'plugin', 'tools-training.js'), 'utf8')
+  check('trainer host tools', ['trainer_lesson_search', 'trainer_lesson_add', 'trainer_proposal_create', 'trainer_proposal_approve'].every((name) => trainingTools.includes(name)), 'host training tool definitions missing')
+  check('host trainer prompt', (await fs.readFile(path.join(ROOT, 'plugin', 'index.js'), 'utf8')).includes('training:approved-lessons'), 'Host must inject training prompt section')
+  check('pentester skill boundaries', /non-destructive/.test(await fs.readFile(path.join(ROOT, 'skills', 'dsh-pentester', 'SKILL.md'), 'utf8')) && /public internet/i.test(await fs.readFile(path.join(ROOT, 'prompts', 'cybersecurity.md'), 'utf8')), 'Pentester must be read-only/non-destructive/local-only')
+  check('trainer skill boundaries', /human.*approv/i.test(await fs.readFile(path.join(ROOT, 'skills', 'dsh-trainer', 'SKILL.md'), 'utf8')), 'Trainer must require human approval for prompt/skill updates')
 
   const generatedSkills = await checkOpenCodeSkills()
   check('opencode skills generated', generatedSkills.problems.length === 0, generatedSkills.problems.join('; '))
@@ -153,7 +205,7 @@ export async function verifyPackage() {
   check('cordis patch generated from prompts', generatedPatch.ok === true, generatedPatch.reason)
 
   const skillDirs = (await fs.readdir(path.join(ROOT, 'skills'), { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort()
-  check('thirteen skills', JSON.stringify(skillDirs) === JSON.stringify([...REQUIRED_SKILLS].sort()), `found ${skillDirs.join(', ')}`)
+  check('fifteen skills', JSON.stringify(skillDirs) === JSON.stringify([...REQUIRED_SKILLS].sort()), `found ${skillDirs.join(', ')}`)
   for (const name of REQUIRED_SKILLS) {
     const skillFile = path.join(ROOT, 'skills', name, 'SKILL.md')
     try {
@@ -175,17 +227,28 @@ export async function verifyPackage() {
   const readmePath = path.join(ROOT, 'README.md')
   const readme = await fs.readFile(readmePath, 'utf8')
   check('README title', /^# Kentaur Flow\s*$/m.test(readme), 'README H1 must be Kentaur Flow')
-  check('README flowchart', /```mermaid\b/.test(readme), 'README must include a Mermaid flowchart')
+  check('README flowchart', (readme.match(/```mermaid\b/g) ?? []).length >= 2, 'README must include Mermaid architecture and data-flow diagrams')
+  check('README data graph', readme.includes('flow_monitor') || (readme.includes('Flow Graph') && readme.includes('.kentaur-flow/keeper') && readme.includes('session bridge')), 'README must document the data graph across graph/Keeper/bridge')
   check('README native graph', readme.includes('flow_graph_index') && readme.includes('flow_keeper_add'), 'README must document native Flow Graph/Keeper tools')
   check('README AI Studio repo', readme.includes('https://github.com/kentaurch/kentaur-ai-studio'), 'README must link kentaur-ai-studio repository')
   check('README OpenCode plugin location', readme.includes('https://github.com/kentaurch/kentaur-flow/tree/main/opencode-kentaur-flow'), 'README must link opencode-kentaur-flow inside kentaur-flow repository')
   check('README no separate OpenCode repo link', !readme.includes('github.com/kentaurch/opencode-kentaur-flow'), 'README must not link a separate opencode-kentaur-flow repository')
-  check('README roles', readme.includes('Leader') && readme.includes('Keeper Agent') && readme.includes('Tester') && readme.includes('Research Mode') && readme.includes('Researcher') && readme.includes('Deep Scan Editor') && readme.includes('Wide Scan Editor') && readme.includes('Standard Mode') && readme.includes('PTC Mode'), 'README must document Leader, Keeper Agent/Tester, Researcher/Research Mode and both Editor modes')
+  check('README roles', readme.includes('Leader') && readme.includes('Keeper Agent') && readme.includes('Tester') && readme.includes('Research Mode') && readme.includes('Researcher') && readme.includes('Deep Scan Editor') && readme.includes('Wide Scan Editor') && readme.includes('Standard Mode') && readme.includes('PTC Mode') && readme.includes('Pentester') && readme.includes('Cybersecurity Mode') && readme.includes('Trainer') && readme.includes('Teaching Mode'), 'README must document all roles/modes including Pentester and Trainer')
+  check('README keeper markdown', readme.includes('.kentaur-flow/keeper/') && readme.includes('decisions.md') && readme.includes('research.md'), 'README must document project Keeper Markdown KB')
+  check('README internet boundary', readme.includes('Leader (`kflow`) and Researcher (`research`)') || readme.includes('Leader (`kflow`) + Researcher (`research`)') || (readme.includes('Leader') && readme.includes('Researcher') && readme.includes('only internet-authorized roles')), 'README must document Leader+Researcher-only internet')
+  check('README model policy', readme.includes('$1 per 1M input') && readme.includes('free') && readme.includes('artificialanalysis.ai') && readme.includes('arena.ai') && readme.includes('openrouter.ai') && readme.includes('benchlm.ai') && readme.includes('session_bridge_bootstrap_roles') && readme.includes('Approve'), 'README must document Leader bootstrap and model policy/cost cap/citations')
+  check('README benchmarks', readme.includes('scripts/benchmark-flow-graph.mjs') && readme.includes('NOT VERIFIED') && readme.includes('Measured locally') && readme.includes('docs/benchmarks.md'), 'README must document reproducible benchmarks with honest NOT VERIFIED labels')
+  check('docs benchmarks honest', (await fs.readFile(path.join(ROOT, 'docs', 'benchmarks.md'), 'utf8')).includes('NOT VERIFIED') && (await fs.readFile(path.join(ROOT, 'docs', 'benchmarks.md'), 'utf8')).includes('node scripts/benchmark-flow-graph.mjs'), 'docs/benchmarks.md must document reproducibility and NOT VERIFIED labels')
   check('README no legacy role/preset names', !readme.includes('kentaur-editor') && !readme.includes('kentaur-reviewer') && !readme.includes('kentaur-custodian') && !readme.includes('dsh-editor-implementer') && !readme.includes('`evaluator`') && !readme.includes('`user-tester`') && !readme.includes('`internet-mode`'), 'README still references legacy role/preset names')
-  check('README cross-harness', readme.includes('GUI') && readme.includes('CLI') && readme.includes('Claude Code') && readme.includes('Codex'), 'README must document cross-harness support and badges')
-  for (const client of ['DeepSeek Harness', 'Claude Code', 'ChatGPT', 'OpenCode', 'Goose', 'Cline']) {
+  check('README cross-harness', readme.includes('GUI') && readme.includes('CLI') && readme.includes('portable'), 'README must document cross-harness GUI/CLI support')
+  for (const client of ['DeepSeek Harness', 'OpenCode', 'OpenHands', 'OpenHarness', 'Goose', 'Hermes Agent', 'OpenClaw', 'Cline', 'Kentaur AI Studio']) {
     check(`README install ${client}`, readme.toLowerCase().includes(client.toLowerCase()), `README missing install guidance for ${client}`)
   }
+  const harnessGuide = await fs.readFile(path.join(ROOT, 'docs', 'harnesses.md'), 'utf8')
+  check('docs harness guide', ['OpenHands', 'OpenHarness', 'Goose', 'Hermes Agent', 'OpenClaw', 'Cline', 'NOT VERIFIED', 'mcp/server.mjs'].every((word) => harnessGuide.includes(word)), 'docs/harnesses.md must document all packages and limits')
+  const docTexts = [readme, harnessGuide, await fs.readFile(path.join(ROOT, 'docs', 'benchmarks.md'), 'utf8')].join('\n')
+  const removedVendors = [['c','l','a','u','d','e'], ['c','o','d','e','x'], ['c','h','a','t','g','p','t']].map((chars) => chars.join('')).join('|')
+  check('docs no removed adapters', !new RegExp(removedVendors, 'i').test(docTexts), 'README/docs must not reference removed adapters/vendors')
   check('README no legacy preset name', !readme.includes('egr-readonly') && !/\|\s*`egr`\s*\|/.test(readme), 'README still advertises legacy egr/egr-readonly naming')
 
   const wrapper = path.join(ROOT, 'bin', 'graphify-code-only')

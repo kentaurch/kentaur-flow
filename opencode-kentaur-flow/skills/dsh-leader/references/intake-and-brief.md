@@ -1,4 +1,4 @@
-> **OpenCode adapter:** This copy targets the OpenCode server plugin in this repository. Native tools: `kentaur_flow_preflight`, `kentaur_flow_session_list`, `kentaur_flow_session_inspect`, `kentaur_flow_session_send` (optional `expectedTitle`/`expectedAgent`/`expectedDirectory` guards refuse on mismatch; no interactive UI prompt), `kentaur_flow_session_context`, `kentaur_flow_graph_*`, `kentaur_flow_keeper_*`, `kentaur_flow_memory_brief`, `kentaur_flow_rulebook_*`, `kentaur_flow_qa_evidence_write`, plus OpenCode agents/subagents/commands. DSH-only tools (`kflow_run_*`, `kflow_gate_set`, `kflow_fix_round`, `designer_preflight`, `kentaur_ai_studio_*`, `session_bridge_harnesses`, `session_bridge_create`, `session_bridge_rename`, `session_bridge_models`, `session_bridge_select_model`, `session_bridge_wait`, `session_bridge_read_tail`, `session_bridge_read_evidence`, `playwright_target_approve`) are not provided by this adapter: report them unavailable/BLOCKED honestly or coordinate via a DSH Coordinator when available. Only Leader asks the human for per-session model choices and recommends; this adapter cannot create/rename sessions or apply model changes, so report that limit honestly. Coordinator names role sessions `(Harness Code) - (Project Code): (Role)` where the host supports it. QA (`kentaur-egm`, EGM Mode, Elephant) retains EGM memory, owns Playwright and final judgment, and spawns the fresh-context Tester (`kentaur-tester`, Goldfish; QA-scoped local-target Playwright + QA evidence only, no code/shell/EGM memory/project writes). Only Researcher (`kentaur-researcher`, Research Mode) may use `websearch`, `webfetch` and the OpenCode Desktop built-in `browser`; optional Playwright MCP (`mcp__playwright__*`) is local-app-only for `kentaur-egm`/`kentaur-tester`. Keeper Agent operates under the Custodian Mode preset (`kentaur-keeper`).
+> **OpenCode adapter:** This copy targets the OpenCode server plugin in this repository. Native tools: `kentaur_flow_preflight`, `kentaur_flow_session_list`, `kentaur_flow_session_inspect`, `kentaur_flow_session_send` (optional `expectedTitle`/`expectedAgent`/`expectedDirectory` guards refuse on mismatch; no interactive UI prompt), `kentaur_flow_session_context`, `kentaur_flow_graph_*`, `kentaur_flow_keeper_*`, `kentaur_flow_memory_brief`, `kentaur_flow_rulebook_*`, `kentaur_flow_qa_evidence_write`, `kentaur_flow_trainer_lesson_search`, `kentaur_flow_trainer_lesson_add`, `kentaur_flow_trainer_proposal_create`, `kentaur_flow_trainer_proposal_approve`, plus OpenCode agents/subagents/commands. DSH-only tools (`kflow_run_*`, `kflow_gate_set`, `kflow_fix_round`, `designer_preflight`, `kentaur_ai_studio_*`, `session_bridge_*` including `session_bridge_bootstrap_roles`, `playwright_target_approve`) are not provided by this adapter: report them unavailable/BLOCKED honestly or coordinate via a DSH Coordinator when available. Only Leader asks the human for per-session model choices and provisioning mode; this adapter cannot create/rename sessions or apply model changes, so report that limit honestly. Coordinator names role sessions `(Harness Code) - (Project Code): (Role)` where the host supports it. Leader (`kentaur-leader`, KFlow Mode) has read-only project tools plus `websearch`/`webfetch`/Desktop `browser`; Researcher (`kentaur-researcher`, Research Mode) shares internet access with Leader and both save sourced findings via Keeper research records. All other roles are denied internet tools. Pentester (`kentaur-pentester`, Cybersecurity Mode) is read-only, local-only and non-destructive; Trainer (`kentaur-trainer`, Teaching Mode) maintains versioned lessons and human-approved prompt/skill proposals with no source edits. QA (`kentaur-egm`, EGM Mode, Elephant) retains EGM memory, owns Playwright and final judgment, and spawns the fresh-context Tester (`kentaur-tester`, Goldfish; QA-scoped local-target Playwright + QA evidence only, no code/shell/EGM memory/project writes). Optional Playwright MCP (`mcp__playwright__*`) is local-app-only for `kentaur-egm`/`kentaur-tester`. Keeper Agent (`kentaur-keeper`, Custodian Mode) mirrors Keeper records to project `.kentaur-flow/keeper/*.md` plus the JSON store.
 
 # Leader intake, scope lock, and briefs
 
@@ -25,23 +25,30 @@ without confirmation/probe.
 3. **Mode, project, harnesses, models & Designer** — "Pipeline mode
    (`backend/infra` or `multi-stage/full-stack`), project code (`KT`, `KS`,
    `KF` or configured uppercase code; read from workspace `.kentaur-flow.json`
-   when present), target harness per role (`DSH`/`OPD`/`CLC`/`CDX` from
-   `session_bridge_harnesses` + capability registry), Designer (`designer`)
-   activation when UI is in scope (`N/A` otherwise), each role session's
-   verified preset/permission, and confirmed per-session model from the target
-   harness live model list (`session_bridge_models({ harness })`). **Only Leader
-   asks the human per-session model choices and recommends** with reasons." Give
+   when present), target harness per role (`DSH`/`OPD`/`OHD`/`OHR`/`GOO`/`HMA`/`CLW`/`CLN`
+   from `session_bridge_harnesses` + capability registry), auto vs manual role-session
+   provisioning (`session_bridge_bootstrap_roles`), Designer (`designer`)
+   activation when UI is in scope (`N/A` otherwise), Pentester (`cybersecurity`)
+   conditional for security-relevant work, Trainer (`teaching`) when learning/improvement
+   is requested, each role session's verified preset/permission, and confirmed
+   per-session model from the target harness live model list
+   (`session_bridge_models({ harness })`). **Only Leader asks the human
+   per-session model choices**: free first (quality-reviewed), then subscribed
+   models covered by an owner-confirmed plan, then cheapest paid with cited
+   evidence (artificialanalysis.ai/arena.ai/openrouter.ai/benchlm.ai when
+   available); refuse >$1 per 1M input OR output unless free or covered by that
+   confirmed plan; one batch approval card for the full roster; session-local." Give
    numbered choices with `[RECOMMENDED]` and `Why:`.
 4. **Branch & budget** — "Target branch, and the current tracked-file count
    (`git ls-files | wc -l`) if the target is Git-backed?"
-5. **Endpoints** — "Which visible root sessions are the Coordinator and the Editor
-   (and Designer/QA/Keeper Agent if separate root sessions)? Give a session id, a
-   title, or say 'create a Coordinator session' (I will ask before calling
-   `session_bridge_create`). Each will be verified with
-   `kentaur_flow_session_inspect` for cwd/preset/permission/model."
+5. **Endpoints / provisioning** — "Auto-create the role roster under this
+   workspace with one batch model/roster approval (`session_bridge_bootstrap_roles`),
+   or provide existing root chat session IDs manually? If manual, give a session id
+   or title for Coordinator, Editor(s), Designer/QA/Keeper/Pentester/Trainer as
+   applicable; each is verified with `kentaur_flow_session_inspect`."
 6. **Authority edges** — "Anything explicitly forbidden this run: a protected
    account or bot, a production system, a push, a migration?"
-7. **Preset verification / mismatch** — inspect each role session with `kentaur_flow_session_inspect` and confirm harness, dedicated preset (`kflow` Leader, `orchestrator` Coordinator, `designer` Designer, `deep-scan-editor`/`wide-scan-editor` Editors, `egm` QA/EGM Elephant, `custodian` Keeper Agent, `research` Researcher; Tester is a QA-only subagent, never a root session) and read-only boundary. If any session is mismatched, ask the human: **fix sessions first [RECOMMENDED]**, proceed with an explicit waiver recorded verbatim in the ledger, or abort.
+7. **Preset verification / mismatch** — inspect each role session with `kentaur_flow_session_inspect` and confirm harness, dedicated preset (`kflow` Leader, `orchestrator` Coordinator, `designer` Designer, `deep-scan-editor`/`wide-scan-editor` Editors, `cybersecurity` Pentester, `egm` QA/EGM Elephant, `custodian` Keeper Agent, `research` Researcher, `teaching` Trainer; Tester is a QA-only subagent, never a root session) and read-only boundary. Internet is allowed only to Leader `kflow` and Researcher `research`. If any session is mismatched, ask the human: **fix sessions first [RECOMMENDED]**, proceed with an explicit waiver recorded verbatim in the ledger, or abort.
 
 If an answer is missing, ask again in one focused question. Do not infer it "to
 save a round trip": an inferred scope is an out-of-scope mutation waiting to
@@ -64,10 +71,12 @@ permissions: leader=kflow:read-only
              merge-owner=<deep-scan-editor|wide-scan-editor|named-role>
              qa=egm:<permission>  keeper=custodian:<permission>
              researcher=research:<permission>  designer=<designer|N/A>:<permission>
+             pentester=<cybersecurity|N/A>:read-only  trainer=<teaching|N/A>:read-only
 sessions:   leader=<harness:id|title>  coordinator=<harness:id|title>
              editors=<harness:id|title>  qa=<harness:id|title>
              keeper=<harness:id|title>  researcher=<harness:id|title>
-             designer=<harness:id|title|N/A>
+             designer=<harness:id|title|N/A>  pentester=<cybersecurity:id|title|N/A>
+             trainer=<teaching:id|title|N/A>  provisioning=automatic|manual
 models:     per-session routes approved by human via Leader; Coordinator applies
             with session_bridge_select_model(approvalRef + verbatim error)
 branch:     <branch>                  budget baseline: <n> tracked files
@@ -94,8 +103,8 @@ QA         always active (egm, EGM Mode, Elephant; retains EGM memory, owns
            Playwright and final judgment; direct six-lens critique, no hidden
            reviewer subagent; spawns fresh-context Tester Goldfish subagent for
            UI/UX walkthroughs; UI/layout = N/A when designer=N/A)
-RESEARCH   Research Mode (research, role Researcher) only role allowed
-           web search/fetch/built-in browser; saves sourced Keeper research
+RESEARCH   Researcher (research) + Leader (kflow) share internet access;
+           Researcher saves sourced Keeper research (kentaur_flow_keeper_add kind research)
 DESIGNER   when UI active: must run designer_preflight and use Kentaur AI Studio
            (kentaur_ai_studio_targets + kentaur_ai_studio_screenshot + read_image),
            desktop/mobile annotated screenshots, no shell/web/browser tools,

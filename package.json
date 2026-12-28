@@ -1,8 +1,8 @@
 {
   "name": "dsh-kentaur-flow",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "private": true,
-  "description": "Kentaur Flow: cross-harness evidence-first multi-role pipeline with native token-saving code-graph engine, Leader, Coordinator, Designer, Deep Scan Editor (Standard Mode), Wide Scan Editor (PTC Mode), Researcher (sole internet role), QA (EGM Mode Elephant) with Tester (Goldfish) subagent, Keeper Agent (Custodian Mode), Keeper records and cross-harness session bridge; full native plugin for DeepSeek Harness.",
+  "description": "Kentaur Flow: cross-harness evidence-first multi-role pipeline with native token-saving code-graph engine, Leader, Coordinator, Designer, Deep Scan Editor (Standard Mode), Wide Scan Editor (PTC Mode), Pentester (Cybersecurity Mode), QA (EGM Mode Elephant) with Tester (Goldfish) subagent, Researcher (shared internet with Leader), Keeper Agent (Custodian Mode, project Markdown KB), Trainer (Teaching Mode), cross-harness session bridge and portable harness packages; full native plugin for DeepSeek Harness.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -37,7 +37,14 @@
     "opencode-kentaur-flow",
     "capabilities",
     "prompts",
-    "cordis.patch.template.yml"
+    "cordis.patch.template.yml",
+    "harness-runtime",
+    "openhands-kentaur-flow",
+    "openharness-kentaur-flow",
+    "goose-kentaur-flow",
+    "hermesagent-kentaur-flow",
+    "openclaw-kentaur-flow",
+    "cline-kentaur-flow"
   ],
   "scripts": {
     "test": "node scripts/run-tests.mjs",
@@ -50,7 +57,8 @@
     "typecheck": "node scripts/typecheck.mjs",
     "generate:cordis": "node scripts/build-cordis-patch.mjs",
     "check:cordis": "node scripts/build-cordis-patch.mjs --check",
-    "check": "node scripts/build-cordis-patch.mjs --check && node scripts/generate-opencode-skills.mjs --check && node scripts/lint.mjs && node scripts/typecheck.mjs"
+    "check": "node scripts/build-cordis-patch.mjs --check && node scripts/generate-opencode-skills.mjs --check && node scripts/lint.mjs && node scripts/typecheck.mjs",
+    "benchmark": "node scripts/benchmark-flow-graph.mjs"
   },
   "dsh": {
     "bundle": {

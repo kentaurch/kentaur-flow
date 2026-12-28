@@ -82,7 +82,7 @@ export function createDiscoveryTools(context) {
     {
       name: 'session_bridge_harnesses',
       description:
-        'List cross-harness bridge adapters with their fixed harness codes (DSH, OPD, CLC, CDX), live availability, capability flags, ' +
+        'List cross-harness bridge adapters with their fixed harness codes (DSH, OPD, OHD, OHR, GOO, HMA, CLW, CLN), live availability, capability flags, ' +
         'and local benchmark/capability registry notes. Leader uses this plus session_bridge_models to recommend models/harnesses.',
       parameters: { type: 'object', properties: {}, required: [], additionalProperties: false },
       timeoutMs: 30000,
@@ -146,7 +146,7 @@ export function createDiscoveryTools(context) {
       name: 'session_bridge_list',
       description:
         'List root chat sessions from DSH and/or an external harness adapter so a bridge caller can pick and verify a target. ' +
-        'Optional harness selects dsh, opencode/opd, claude-code/clc, or codex/cdx; omit harness to list all available adapters. ' +
+        'Optional harness selects dsh, opencode/opd, openhands/ohd, openharness/ohr, goose/goo, hermesagent/hma, openclaw/clw or cline/cln; omit harness to list all available adapters. ' +
         'Returns compact rows including harness/harnessCode, sessionId, title, agentPreset, permissionPreset, provider, model, ' +
         'reasoningEffort, running, agentAvailable, blank, cwd and updatedAt, sorted by updatedAt descending. Subagent children ' +
         'are hidden unless includeSubagents is true; root chat sessions are the only valid session_bridge_send targets. ' +
@@ -154,7 +154,7 @@ export function createDiscoveryTools(context) {
       parameters: {
         type: 'object',
         properties: {
-          harness: { type: 'string', description: 'Optional harness filter (dsh, opencode/opd, claude-code/clc, codex/cdx). Omit for all available harnesses.' },
+          harness: { type: 'string', description: 'Optional harness filter (dsh, opencode/opd, openhands/ohd, openharness/ohr, goose/goo, hermesagent/hma, openclaw/clw, cline/cln). Omit for all available harnesses.' },
           query: {
             type: 'string',
             description: 'Case-insensitive substring matched against sessionId, title or harness. Omit to match everything.',
@@ -286,16 +286,16 @@ export function createDiscoveryTools(context) {
       name: 'session_bridge_create',
       description:
         'Coordinator (orchestrator) only: independently create a new role session in DSH or a supported external harness ' +
-        '(opencode/opd, claude-code/clc, codex/cdx) without asking permission, and name it under the required convention ' +
+        '(opencode/opd, openhands/ohd, openharness/ohr, goose/goo, hermesagent/hma, openclaw/clw, cline/cln) without asking permission, and name it under the required convention ' +
         '(Harness Code) - (Project Code): (Role) (for example DSH - KT: QA). cwd must be absolute. projectCode comes from explicit ' +
         'input or workspace .kentaur-flow.json projectCode; if absent Coordinator asks Leader/human at G0. Optional model route is ' +
         'validated against that harness model catalog and read back. Tester is a QA-only subagent and cannot be created as a root session.',
       parameters: {
         type: 'object',
         properties: {
-          harness: { type: 'string', description: 'Target harness id/code (defaults to dsh): dsh, opencode/opd, claude-code/clc, codex/cdx.' },
+          harness: { type: 'string', description: 'Target harness id/code (defaults to dsh): dsh, opencode/opd, openhands/ohd, openharness/ohr, goose/goo, hermesagent/hma, openclaw/clw, cline/cln.' },
           cwd: { type: 'string', minLength: 1, description: 'Absolute workspace path for the new session.' },
-          agentPreset: { type: 'string', minLength: 1, description: 'Role preset id: kflow, orchestrator, designer, deep-scan-editor, wide-scan-editor, research, egm, or custodian.' },
+          agentPreset: { type: 'string', minLength: 1, description: 'Role preset id: kflow, orchestrator, designer, deep-scan-editor, wide-scan-editor, research, egm, custodian, cybersecurity, or teaching.' },
           projectCode: { type: 'string', description: 'Project code such as KT, KS, KF; optional when .kentaur-flow.json declares projectCode.' },
           title: { type: 'string', description: 'Optional exact title; if provided must equal the naming-convention title.' },
           provider: { type: 'string', description: 'Optional model provider id.' },
@@ -428,7 +428,7 @@ export function createDiscoveryTools(context) {
             ? 'Open/inspect the new DSH session; for read-only roles run kflow_preflight there to lock read-only, then session_bridge_inspect with harness dsh to verify boundary/preset/model/title.'
             : adapter.id === 'opencode'
               ? 'Open/inspect the new OpenCode session; confirm role permissions/agent and run kentaur_flow_preflight inside OpenCode for read-only roles, then session_bridge_inspect with harness opencode to verify boundary/preset/model/title.'
-              : `CLI adapter sessions are tracked locally in this Host process only; inspect with session_bridge_inspect harness ${adapter.id}, verify permissions manually, and report CLI limits honestly.`,
+              : `This harness package exposes portable skills/agents/MCP rather than live bridge session control; inspect with session_bridge_inspect harness ${adapter.id} where available, verify permissions manually, and report harness limits honestly.`,
         }
       },
     },
@@ -585,7 +585,7 @@ export function createDiscoveryTools(context) {
       name: 'session_bridge_models',
       description:
         'List the currently routable AI models grouped by provider with supported reasoning effort ids for a harness. ' +
-        'Optional harness defaults to dsh; use dsh, opencode/opd, claude-code/clc or codex/cdx. Leader uses this list ' +
+        'Optional harness defaults to dsh; use dsh, opencode/opd, openhands/ohd, openharness/ohr, goose/goo, hermesagent/hma, openclaw/clw or cline/cln. Leader uses this list ' +
         '(and session_bridge_harnesses) to recommend the best model per chat session; only Leader asks the human.',
       parameters: {
         type: 'object',

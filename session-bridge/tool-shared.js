@@ -13,7 +13,7 @@ export class ToolInputError extends Error {
   }
 }
 
-/** Tool names owned by this plugin. Exactly eleven, all bounded. */
+/** Tool names owned by this plugin. Exactly twelve, all bounded. */
 export const TOOL_NAMES = Object.freeze([
   'session_bridge_harnesses',
   'session_bridge_list',
@@ -26,6 +26,7 @@ export const TOOL_NAMES = Object.freeze([
   'session_bridge_wait',
   'session_bridge_read_tail',
   'session_bridge_read_evidence',
+  'session_bridge_bootstrap_roles',
 ])
 
 /** Presets allowed to manage other root sessions (Leader asks; Coordinator applies changes). */
@@ -47,6 +48,8 @@ export const ROLE_LABELS = Object.freeze({
   egm: 'QA',
   custodian: 'Keeper Agent',
   tester: 'Tester',
+  cybersecurity: 'Pentester',
+  teaching: 'Trainer',
 })
 
 /** Per-message text bound: large enough for full fenced code-block reports, small enough for a tool result. */

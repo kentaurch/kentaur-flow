@@ -1,5 +1,5 @@
 /**
- * The eleven agent tools owned by dsh-session-bridge (DSH plus cross-harness adapters).
+ * The twelve agent tools owned by dsh-session-bridge (DSH plus cross-harness adapters).
  *
  * The implementation is split into:
  *   - tool-shared.js      constants, bounds, projection and evidence helpers
@@ -23,6 +23,7 @@ import * as secrets from '../opencode-kentaur-flow/src/secret-patterns.js'
 import { createBridgeContext } from './bridge-context.js'
 import { createDiscoveryTools } from './tools-discovery.js'
 import { createMessagingTools } from './tools-messaging.js'
+import { createBootstrapTools } from './tools-bootstrap.js'
 
 export {
   ToolInputError,
@@ -46,7 +47,7 @@ export {
 } from './tool-shared.js'
 
 /**
- * Build the eleven bounded session bridge tool definitions.
+ * Build the twelve bounded session bridge tool definitions.
  * @param {object} deps - injected collaborators
  * @returns {Array<object>} tool definitions ready for ctx.tools.register
  */
@@ -64,5 +65,6 @@ export function createToolDefinitions(deps) {
   return [
     ...createDiscoveryTools(context),
     ...createMessagingTools(context),
+    ...createBootstrapTools(context),
   ]
 }

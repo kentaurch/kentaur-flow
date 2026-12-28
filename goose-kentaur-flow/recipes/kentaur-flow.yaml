@@ -1,0 +1,17 @@
+title: Kentaur Flow review (Goose recipe)
+description: Read-only project review using the Kentaur Flow MCP bridge.
+instructions: |
+  Load the kentaur-flow skill and dsh-delivery-contract. Inspect the project with
+  kentaur_flow_graph_status, kentaur_flow_memory_brief and kentaur_flow_rulebook_read.
+  Report findings with verbatim redacted evidence and mark unverified items NOT VERIFIED.
+  Do not edit code; only Editor roles may edit code.
+prompt: |
+  Review this workspace with Kentaur Flow and report scope, evidence and residual risks.
+extensions:
+  - type: stdio
+    name: kentaur-flow
+    cmd: node
+    args:
+      - /absolute/path/to/kentaur-flow/goose-kentaur-flow/mcp/server.mjs
+      - --workspace
+      - /absolute/path/to/your/project

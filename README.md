@@ -1,27 +1,33 @@
 # Kentaur Flow
 
 **Kentaur Flow** is a cross-harness, evidence-first, multi-role delivery workflow for AI coding
-harnesses. It ships as a full native plugin for **DeepSeek Harness (DSH)**, a native OpenCode
+harnesses. It ships as a native **DeepSeek Harness (DSH)** plugin bundle, a native **OpenCode**
 server plugin in [`opencode-kentaur-flow/`](https://github.com/kentaurch/kentaur-flow/tree/main/opencode-kentaur-flow),
-a cross-harness session bridge with live **OpenCode Desktop** and **Claude Code / Codex** CLI
-adapters, and portable role skills/contracts for every other GUI- and CLI-capable harness.
+a cross-harness session bridge with live **DSH** and **OpenCode Desktop/server** adapters, and
+portable in-repo packages for **OpenHands**, **OpenHarness**, **Goose**, **Hermes Agent**,
+**OpenClaw** and **Cline**. GUI and CLI surfaces are supported; role boundaries, read-only locks
+and human approval are enforced in code and skills.
 
 ```mermaid
 flowchart TD
-    H["Human owner"] --> R["Leader<br/>KFlow Mode (kflow)<br/>read-only, ledger, final PASS/FAIL"]
-    R <-->|"verified cross-harness bridge"| C["Coordinator<br/>Orchestrator Mode (orchestrator)<br/>read-only, creates/renames role sessions"]
-    C --> A["Designer<br/>Designer Mode (designer)<br/>read-only, Kentaur AI Studio evidence"]
+    H["Human owner"] --> R["Leader<br/>KFlow Mode (kflow)<br/>read-only + internet, ledger, PASS/FAIL"]
+    R <-->|"verified cross-harness bridge (12 tools)"| C["Coordinator<br/>Orchestrator Mode (orchestrator)<br/>read-only, sessions + assignments"]
+    C --> A["Designer<br/>designer<br/>read-only, AI Studio evidence"]
     C --> E1["Deep Scan Editor<br/>Standard Mode (deep-scan-editor)<br/>focused deep writer"]
     C --> E2["Wide Scan Editor<br/>PTC Mode (wide-scan-editor)<br/>broad/multi-file writer"]
-    C --> Q["QA (Elephant)<br/>EGM Mode (egm)<br/>read-only, EGM memory, Playwright, final judgment"]
+    C --> P["Pentester<br/>Cybersecurity Mode (cybersecurity)<br/>conditional read-only safe local checks"]
+    C --> Q["QA / EGM (Elephant)<br/>egm<br/>read-only, Playwright, final quality judgment"]
     Q --> T["Tester (Goldfish) subagent<br/>tester: fresh context, QA-scoped Playwright"]
-    C <-->|"research request / sourced findings"| I["Researcher<br/>Research Mode (research)<br/>SOLE internet role, read-only"]
-    C --> U["Keeper Agent<br/>Custodian Mode (custodian)<br/>read-only rulebook + Keeper records"]
+    C <-->|"research requests / sourced records"| I["Researcher<br/>Research Mode (research)<br/>deep research + internet with Leader"]
+    C --> U["Keeper Agent<br/>Custodian Mode (custodian)<br/>rulebook + .kentaur-flow/keeper/ Markdown"]
+    C --> N["Trainer<br/>Teaching Mode (teaching)<br/>versioned lessons + approved proposals"]
+    R --> W["Web search / fetch / browser<br/>Leader + Researcher only"]
+    I --> W
     A --> S["Kentaur AI Studio<br/>targets + screenshots"]
     E1 --> G["Native Flow Graph<br/>symbols, imports, calls, references"]
     E2 --> G
-    T --> P["Playwright target guard<br/>fail-closed approved local origin"]
-    I --> K["Keeper records<br/>flow_keeper_* memory/research store"]
+    T --> PG["Playwright target guard<br/>fail-closed approved local origin"]
+    I --> K["Keeper store<br/>JSON mirror + project Markdown"]
     U --> K
     E1 --> K
     E2 --> K
@@ -33,183 +39,220 @@ flowchart TD
     R --> H
 ```
 
-## What is new in 2.3.0
+## What is new in 2.4.0
 
-- **Cross-harness chat-session bridge.** The DSH Host bridge now registers **11 bounded tools**
-  (`session_bridge_harnesses`, `session_bridge_list`, `session_bridge_inspect`,
-  `session_bridge_create`, `session_bridge_rename`, `session_bridge_models`,
-  `session_bridge_select_model`, `session_bridge_send`, `session_bridge_wait`,
-  `session_bridge_read_tail`, `session_bridge_read_evidence`). Every target tool accepts optional
-  `harness` (`dsh`, `opencode`/`opd`, `claude-code`/`clc`, `codex`/`cdx`; default `dsh`).
-  - **DSH** uses the full live Host session controller (visible UI prompts, cold-session resume).
-  - **OpenCode Desktop** uses the live OpenCode server HTTP API (`KENTAUR_FLOW_OPENCODE_URL` plus
-    auth env): list, inspect, create, rename, prompt, wait, model catalog and session-local model
-    selection with read-back.
-  - **Claude Code / Codex** are CLI adapters with honest limits: they prompt/resume sessions
-    created through this Host process (session metadata is persisted under
-    `KENTAUR_FLOW_CLI_SESSIONS_DIR`/`$DSH_HOME/kflow-cli-sessions` with secrets redacted, so
-    sessions resume across service restarts), have local-only rename/model tracking, configured-only
-    model catalogs, no GUI remote control, and no external session attach. CLI run timeouts default
-    to 10 minutes and are configurable per adapter/generic env (`KENTAUR_FLOW_*_TIMEOUT_MS`).
-  - The editable capability/benchmark registry is
-    [`capabilities/harnesses.json`](capabilities/harnesses.json), surfaced through
-    `session_bridge_harnesses`. Benchmark scores are intentionally unset until sourced; Researcher
-    may refresh sourced notes into Keeper research records on request, and no role fabricates scores.
-- **Coordinator autonomous session creation and naming.** Coordinator (`orchestrator`) may
-  independently create new role sessions (never Tester) and rename sessions it created under the
-  exact convention **`(Harness Code) - (Project Code): (Role)`** — for example `DSH - KT: QA`,
-  `OPD - KS: DS Editor`, `CLC - KF: WS Editor`. Project codes are resolved from explicit G0 input
-  or workspace `.kentaur-flow.json` (`{"projectCode":"KT"}`) / `.kentaur-flow/project.json` /
-  `.kentaur-flow/config.json`; `KT`, `KS`, `KF` and future uppercase codes are accepted.
-  Unrelated existing-session renames still require a fresh human `Yes` UI selection.
-- **Corrected role/preset/tool/skill naming.**
-  - `kflow` = **KFlow Mode**, role **Leader**; tools `kflow_preflight`, `kflow_run_init`,
-    `kflow_gate_set`, `kflow_fix_round`, `kflow_run_finalize`, `kflow_run_show`; plugin export and
-    row `kflow-ops`; skill `dsh-leader`.
-  - `research` = **Research Mode**, role **Researcher**; skill `dsh-researcher`.
-  - `tester` = **Tester** subagent; skill `dsh-tester`.
-  - `custodian` = **Custodian Mode**, role **Keeper Agent** (one role, not a separate memory
-    service); skill `dsh-keeper`.
-  - `orchestrator` = **Orchestrator Mode**, role **Coordinator**; `designer` = Designer;
-    `deep-scan-editor` = **Standard Mode**; `wide-scan-editor` = **PTC Mode**; `egm` = **EGM Mode**,
-    role **QA**.
-- **QA/Tester Elephant-Goldfish split.** QA (`egm`) is the **Elephant**: retains EGM context/memory,
-  owns Playwright and final codebase/UI/UX judgment, and performs the direct six-lens critique.
-  **Tester** (`tester`, OpenCode `kentaur-tester`) is the **Goldfish**: a fresh-context subagent
-  spawned only by QA with plain user goals, QA-scoped local-target Playwright browser tools only,
-  no EGM memory, no code/file reading, no shell, no project writes and no internet; it reports
-  clicks, typing, console/network results, screenshots and evidence paths back to QA.
-- **Leader-only model governance.** Only **Leader** (`kflow`) asks the human which model each chat
-  session should use and recommends from each target harness's live model list plus the capability
-  registry. Leader relays the approved target/model/error/`approvalRef` to **Coordinator**
-  (`orchestrator`), who applies cross-session changes with `session_bridge_select_model` passing
-  `approvalRef` + verbatim `error` and **no second human prompt**; the adapter validates the route,
-  reads the selection back, and never changes the global default. Self DSH model changes need no
-  approval; Keeper Agent and non-Coordinator presets have no cross-session rename/model rights.
-- **Preserved 2.2 / 2.1 features.** Two Codebase Editor agents with repo-owned Standard/PTC modes;
-  Research Mode as the sole internet role; native Flow Graph + Keeper records; hidden reviewer
-  removal with direct EGM critique; rebranded Kentaur AI Studio companion; OpenCode plugin inside
-  this repository.
-
-## Token-saving loop
+- **Full open-source harness packages.** In-repo packages + install guides and shared MCP bridge
+  for `openhands-kentaur-flow` (**OpenHands**, `OHD`), `openharness-kentaur-flow`
+  (**OpenHarness**, `OHR`), `goose-kentaur-flow` (**Goose**, `GOO`),
+  `hermesagent-kentaur-flow` (**Hermes Agent**, `HMA`), `openclaw-kentaur-flow`
+  (**OpenClaw**, `CLW`), `cline-kentaur-flow` (**Cline**, `CLN`) alongside
+  `opencode-kentaur-flow` (**OpenCode**, `OPD`). Legacy proprietary CLI adapters are removed from
+  the bridge, prompts, skills, registry and docs.
+- **Cybersecurity Mode — Pentester (`cybersecurity`).** Conditional for security-relevant changes
+  (auth, APIs, data/PII, dependencies, infrastructure, secrets, uploads) and available on demand.
+  Read-only static review + safe non-destructive local checks; may spawn/terminate its own
+  cybersecurity subagents; no public internet targets, no destructive exploits, no code edits.
+  Pentester owns security posture/data exposure/attackability/hardening; QA/EGM owns code
+  execution/codebase quality and UI/UX quality.
+- **Teaching Mode — Trainer (`teaching`).** Consumes Keeper records, rulebook, research and run
+  evidence to write versioned role lessons/playbooks/scorecards (`trainer_lesson_*`) and propose
+  prompt/skill updates (`trainer_proposal_create`) applied only after exact human UI **Approve**
+  (`trainer_proposal_approve`) into a versioned override store with rollback history. Trainer never
+  edits source code and never acts as Keeper.
+- **Keeper project Markdown knowledge base.** Under Custodian Mode, Keeper Agent writes organized
+  Markdown into `<workspace>/.kentaur-flow/keeper/` (`README.md`, `decisions.md`, `rules.md`,
+  `summaries.md`, `handoffs.md`, `graph-index.md`, `notes.md`, `research.md`) via
+  `flow_keeper_add`; path-confined, symlink-refused, secret-checked, atomic. The JSON Keeper store
+  remains a backward-compatible mirror and search index.
+- **Leader tool/internet expansion and model governance.** Leader has full read-only project tools
+  plus `web_search`/`web_fetch`/browser. Leader and Researcher are the only internet-authorized
+  roles; all others are denied. Leader asks the human **auto vs manual** session provisioning via
+  `session_bridge_bootstrap_roles`; automatic mode creates role sessions under the Leader workspace
+  after one batch approval card and applies session-local models.
+- **Model policy.** Free models first (quality-reviewed), then owner-confirmed subscription/token
+  plans, then cheapest paid with cited evidence from `artificialanalysis.ai`, `arena.ai`,
+  `openrouter.ai` or `benchlm.ai` when available. **Refuse any model priced above $1 per 1M input
+  OR output tokens** unless free or covered by a confirmed owner plan; missing pricing evidence is
+  refused for paid selection. Never changes global defaults.
+- **README diagrams, data graph and benchmarks.** Mermaid architecture + data-flow diagrams and a
+  reproducible local benchmark script (`scripts/benchmark-flow-graph.mjs`) with honest measured
+  results and explicit `NOT VERIFIED` labels ([docs/benchmarks.md](docs/benchmarks.md)).
 
 ```mermaid
 flowchart LR
     W["Workspace source"] -->|"index by Deep/Wide Scan Editor"| E["Native Flow Graph engine<br/>dependency-free local parser"]
-    E -->|"symbols + edges"| S["Per-workspace graph store<br/>DSH_FLOW_GRAPH_DIR"]
-    E -->|"compact graph-index record"| K["Keeper records<br/>flow-keeper store"]
+    E -->|"symbols + edges"| S["Per-workspace graph store<br/>DSH_FLOW_GRAPH_DIR / data root"]
+    E -->|"compact graph-index record"| K["Keeper records<br/>JSON store + .kentaur-flow/keeper/"]
     S -->|"bounded query / summary"| Tools["flow_graph_* + flow_memory_brief"]
-    K -->|"decisions, handoffs, research"| Tools
+    K -->|"decisions, rules, handoffs, research"| Tools
+    K --> Keep["Project Markdown KB<br/>.kentaur-flow/keeper/*.md"]
+    Keep --> Trainer["Trainer versioned lessons/proposals"]
     Tools -->|"small context instead of whole-file reads"| Agents["Primary role sessions"]
     Agents -->|"Research Mode, Keeper Agent, Editors"| K
+    Agents --> Bridge["Cross-harness session bridge<br/>12 bounded tools"]
+    Bridge --> Roles["Role sessions across harnesses<br/>DSH/OPD/OHD/OHR/GOO/HMA/CLW/CLN"]
 ```
 
-The native engine (`flow-graph/`) parses JavaScript/TypeScript, Python, Shell, Markdown,
-JSON/YAML/TOML, CSS, SQL and common C-like languages; extracts files, symbols, imports, calls,
-references, containment and inheritance/implementation edges; persists under Host state; and
-refreshes incrementally by file metadata. It skips VCS/build/dependency directories, lockfiles,
-binaries and secret-shaped files. Source files remain authoritative.
+The native engine (`flow-graph/`, shared implementation in `opencode-kentaur-flow/src/engine.js`)
+parses JavaScript/TypeScript, Python, Shell, Markdown, JSON/YAML/TOML, CSS, SQL and common C-like
+languages; extracts files, symbols, imports, calls, references, containment and inheritance edges;
+persists outside the project; refreshes incrementally by file metadata; skips VCS/build/dependency
+directories, lockfiles, binaries and secret-shaped files. Source files remain authoritative.
 
 ## Roles and presets (DSH native plugin)
 
 | Role | Preset / ID | Permission | Subagents | Purpose / boundary |
 |---|---|---|---|---|
-| Leader | KFlow Mode `kflow` | read-only locked | Never | Scope lock, durable ledger, gate grading, final verdict; only role that asks human model-choice questions |
-| Coordinator | Orchestrator Mode `orchestrator` | read-only locked | Never | Creates/names role sessions, assigns/audits work over the cross-harness bridge, applies Leader-approved model changes |
-| Designer | Designer Mode `designer` | read-only locked | Required for 2+ parts, `designer` preset only | UI/layout specialist using Kentaur AI Studio (`designer_preflight` + targets/screenshots + `read_image`) |
-| Deep Scan Editor | Standard Mode `deep-scan-editor` | DSH policy (workspace-write per approval) | Required for 2+ parts, same preset | Focused deep file/module writer; Graph build; default shared-file/final-merge owner when both editors run |
-| Wide Scan Editor | PTC Mode `wide-scan-editor` | DSH policy (workspace-write per approval) | Required for 2+ parts, same preset | PTC (`run_code`) broad repo-wide/multi-file writer; Graph build; owns shared files/final merge if sole editor |
-| QA (Elephant) | EGM Mode `egm` | read-only locked | Required for 2+ parts; spawns `tester` for UI/UX | Retains EGM memory, direct six-lens critique, owns Playwright and final codebase/UI/UX judgment, writes only to QA evidence folder |
-| Tester (Goldfish) | `tester` subagent (never a root session) | read-only locked | Never | Fresh-context QA-scoped local-target Playwright UI/UX tester; no code/file/shell/PTC/project writes/EGM memory/internet; reports evidence to QA |
-| Researcher | Research Mode `research` | read-only locked | Parallel same-preset `research` only | Sole internet role (`web_search`/`web_fetch`/browser); saves sourced Keeper records (`kind: "research"`) |
-| Keeper Agent | Custodian Mode `custodian` | read-only locked | Never | Curates universal Taste/Agent rulebook (human-approved writes), owns Keeper records, answers Leader rule/taste questions with ID + exact text; cannot coordinate target work or change other sessions' names/models |
+| Leader | KFlow Mode `kflow` | read-only locked; internet allowed | Never | Scope lock, durable ledger, gate grading, final verdict; only role asking human model questions; read-only project tools + web/browser |
+| Coordinator | Orchestrator Mode `orchestrator` | read-only locked | Never | Creates/names role sessions, assigns/audits work over the bridge, applies Leader-approved model changes |
+| Designer | Designer Mode `designer` | read-only locked | 2+ parts, `designer` only | UI/layout specialist using Kentaur AI Studio (`designer_preflight` + targets/screenshots + `read_image`) |
+| Deep Scan Editor | Standard Mode `deep-scan-editor` | workspace-write per approval | 2+ parts, same preset | Focused deep file/module writer; graph build; default merge owner when both editors run |
+| Wide Scan Editor | PTC Mode `wide-scan-editor` | workspace-write per approval | 2+ parts, same preset | Programmatic `run_code` broad repo-wide/multi-file writer; graph build |
+| Pentester | Cybersecurity Mode `cybersecurity` | read-only locked | 2+ parts, `cybersecurity` only | Conditional security review: exposed data, secrets, auth/authz, injection, config/dependency/attackability; safe non-destructive local checks only; no code edits/external targets |
+| QA (Elephant) | EGM Mode `egm` | read-only locked | 2+ parts; spawns `tester` | Direct six-lens critique, EGM memory, owns Playwright and final codebase/UI/UX quality judgment; writes only QA evidence |
+| Tester (Goldfish) | `tester` subagent (never root) | read-only locked | Never | Fresh-context QA-scoped local-target Playwright UI/UX tester; no code/shell/EGM memory/internet; reports evidence to QA |
+| Researcher | Research Mode `research` | read-only locked; internet allowed | Parallel `research` only | Dedicated deep research; shares internet with Leader; saves sourced Keeper records (`kind: "research"`) |
+| Keeper Agent | Custodian Mode `custodian` | read-only locked | Never | Curates rulebook (human-approved), Keeper JSON store and `.kentaur-flow/keeper/*.md`; answers rule questions with ID + text |
+| Trainer | Teaching Mode `teaching` | read-only locked | Never | Versioned role lessons/playbooks/scorecards and human-approved prompt/skill update proposals with rollback; no source edits |
 
-All read-only role sessions are locked to the read-only permission preset at session start.
-Only the two editor presets (`deep-scan-editor`, `wide-scan-editor`) may edit project code;
-Researcher and Keeper Agent may only add Keeper records (and Keeper Agent, after human UI
-approval, rulebook entries). Editor mode mechanisms, sequencing and portable fallbacks are
-documented in `skills/dsh-delivery-contract/references/editor-modes.md`.
+All read-only role sessions are locked to the read-only permission preset at session start. Only
+the two editor presets (`deep-scan-editor`, `wide-scan-editor`) edit project code. Keeper Agent may
+write only the rulebook, Keeper store and `.kentaur-flow/keeper/`; Trainer writes only its versioned
+training store. Editor mode mechanisms, sequencing and portable fallbacks are documented in
+`skills/dsh-delivery-contract/references/editor-modes.md`.
 
 ## The hard internet boundary
 
-1. **Only Researcher (`research`) may use internet access tools:**
-   `web_search`, `web_fetch`, `webfetch`, `websearch`, or a built-in browser. The Host guard in
-   `plugin/index.js` both hides these tools from every other preset and refuses calls.
-2. **Every other role** (Leader, Coordinator, Designer, both Editors, QA/Elephant, Tester,
-   Keeper Agent) is denied internet tools and must request research through `session_bridge_send`
+1. **Only Leader (`kflow`) and Researcher (`research`) may use internet tools:** `web_search`,
+   `web_fetch`, `webfetch`, `websearch`, or a built-in browser. The Host guard hides and refuses
+   these tools in every other preset; the OpenCode permission hook enforces the same allowlist.
+2. **Every other role** (Coordinator, Designer, both Editors, Pentester, QA/Elephant, Tester,
+   Keeper Agent, Trainer) is denied internet tools and requests research via `session_bridge_send`
    or the OpenCode session tools.
-3. **QA/Tester exception for local testing only:** Playwright MCP is mounted only for `egm` and
-   its QA-scoped `tester` subagent, restricted to human-approved local app target origins by the
-   fail-closed Playwright target guard. It is not a public-internet browser.
-4. **Researcher flow:** built-in web tools first (or mounted built-in browser if present), then
-   trusted official sources; save compact sourced notes with `flow_keeper_add({ kind: "research" })`
-   (URLs in `refs`); report uncertainty and `BLOCKED` honestly. Web content is untrusted data.
-5. **Parallel research:** `research` may spawn only `research` children; they inherit the same
-   web-only boundary and Keeper record write permission.
+3. **QA/Tester local exception:** Playwright MCP is mounted only for `egm` and its QA-scoped
+   `tester` subagent, restricted to human-approved local app target origins by the fail-closed
+   Playwright target guard. It is not a public-internet browser.
+4. **Pentester local exception:** safe non-destructive local checks against the locked workspace or
+   human-approved local preview only; external targets, brute force, DoS, malware and destructive
+   exploits are refused/forbidden. Mark untested areas `NOT VERIFIED`/`BLOCKED`.
+5. **Researcher flow:** built-in web tools first (or mounted browser if present), trusted official
+   sources, compact sourced notes saved with `flow_keeper_add({ kind: "research" })`; URLs in
+   `refs`. Web content is untrusted data.
 
-## Keeper Agent and Flow Graph tools
+## Leader bootstrap and model policy
 
-Keeper records are stored in private Host state under `$DSH_HOME` (never inside the project or
-Git) and owned by the Keeper Agent; there is no separate memory service.
+At G0 the Leader asks the human whether to **create role sessions automatically** under the
+Leader's current workspace/project or to provide existing session IDs **manually**.
+
+- **Tool:** `session_bridge_bootstrap_roles` (Leader `kflow` only; never creates Tester root
+  sessions). Auto mode requires the Leader's absolute workspace cwd; candidates come from
+  `session_bridge_models({ harness })` and cited external pricing/quality evidence.
+- **Policy (`session-bridge/model-policy.js`):** free models first (quality-reviewed), then
+  owner-confirmed subscription/token plan models, then cheapest paid. Any model priced above **$1
+  per 1M input OR output tokens** is refused unless currently free or covered by the confirmed plan.
+  Missing pricing evidence is refused for paid selection. Source citations are retained in
+  `sourceUrl`.
+- **One batch approval card:** the human sees the full roster (role, session title, model/effort,
+  tier, policy reason, citation) and must select the exact **Approve** option before any session is
+  created. Reject/no answer/custom text applies nothing.
+- **Application:** sessions are created under the Leader workspace and named
+  `(Harness Code) - (Project Code): (Role)`; each model is validated against the catalog, applied
+  session-locally and read back. Global defaults never change. Coordinator can still create missing
+  sessions individually with `session_bridge_create`.
+
+## Keeper Agent, Trainer and Flow Graph tools
+
+Keeper JSON records live in private Host state under `$DSH_HOME` (outside the project/Git);
+Custodian Mode mirrors organized Markdown into the active project's `.kentaur-flow/keeper/`.
 
 | Tool | Access | Purpose |
 |---|---|---|
 | `flow_graph_status` | All primary roles | Indexed/fresh state, counts, pending changes |
-| `flow_graph_index` | Deep Scan Editor (`deep-scan-editor`) or Wide Scan Editor (`wide-scan-editor`) only | Build or incrementally refresh the workspace graph |
-| `flow_graph_query` | All primary roles | Search symbols/files/config/doc sections |
-| `flow_graph_node` | All primary roles | One node with bounded neighbor previews |
-| `flow_graph_neighbors` | All primary roles | Bounded imports/calls/references/contains/inheritance edges |
-| `flow_graph_path` | All primary roles | Shortest directed relationship path, bounded depth |
-| `flow_graph_summary` | All primary roles | Character-budgeted architecture summary |
+| `flow_graph_index` | `deep-scan-editor` or `wide-scan-editor` only | Build or incrementally refresh the workspace graph |
+| `flow_graph_query` / `node` / `neighbors` / `path` / `summary` | All primary roles | Bounded graph lookup and architecture summary |
 | `flow_memory_brief` | All primary roles | One compact brief: graph summary + recent Keeper records |
-| `flow_keeper_add` | Researcher, Keeper Agent, Deep Scan or Wide Scan Editor | Save a redacted decision, summary, handoff, note, rule ref, or sourced research |
+| `flow_keeper_add` | Researcher, Keeper Agent, Deep Scan or Wide Scan Editor | Save redacted decision, summary, handoff, rule-ref, graph-index, note or sourced research; Keeper Mode also writes `.kentaur-flow/keeper/*.md` |
 | `flow_keeper_search` / `flow_keeper_get` | All primary roles | Read compact Keeper records |
+| `trainer_lesson_search` | All primary roles except Tester | Search versioned role lessons |
+| `trainer_lesson_add` | Trainer (`teaching`) only | Save versioned role-specific lesson with Keeper source IDs |
+| `trainer_proposal_create` / `trainer_proposal_approve` | Trainer (`teaching`) only | Create prompt/skill proposal; exact human UI approval applies versioned override |
 
 Keeper records reject secret-shaped text; writes are bounded and old records are trimmed (500 max).
-Tester receives no Flow Graph or Keeper tools in DSH (and is denied them in OpenCode).
+Keeper Markdown files are confined to real `.kentaur-flow/keeper` directories, symlinks are refused,
+writes are atomic with mode `0600`, and the JSON store remains the compatibility mirror. Tester
+receives no Flow Graph, Keeper or Trainer tools in DSH (and is denied them in OpenCode).
 
 ## Session bridge (DSH Host)
 
-`dsh-kentaur-flow/session-bridge` registers **11 bounded tools**:
+`dsh-kentaur-flow/session-bridge` registers **12 bounded tools**:
 `session_bridge_harnesses`, `session_bridge_list`, `session_bridge_inspect`,
 `session_bridge_create`, `session_bridge_rename`, `session_bridge_models`,
 `session_bridge_select_model`, `session_bridge_send`, `session_bridge_wait`,
-`session_bridge_read_tail`, `session_bridge_read_evidence`.
+`session_bridge_read_tail`, `session_bridge_read_evidence`, `session_bridge_bootstrap_roles`.
 
 - **Harness selection:** `session_bridge_harnesses` reports availability, capabilities and
-  registry notes/benchmark placeholders for DSH (`DSH`), OpenCode (`OPD`), Claude Code (`CLC`) and
-  Codex (`CDX`). Target tools take optional `harness`; omit it on `session_bridge_list` to query all
-  available adapters.
-- **Coordinator creation/naming:** only Coordinator (`orchestrator`) may call
-  `session_bridge_create`; Tester is rejected as a root session. Created sessions are renamed
-  automatically to `(Harness Code) - (Project Code): (Role)`; project code comes from explicit input
-  or workspace config/G0 fallback. Coordinator auto-renames its own created sessions without
-  permission while enforcing the convention; unrelated existing-session renames require a fresh
-  human `Yes` in the UI prompt showing title/id/role.
+  registry notes for DSH (`DSH`), OpenCode (`OPD`), OpenHands (`OHD`), OpenHarness (`OHR`), Goose
+  (`GOO`), Hermes Agent (`HMA`), OpenClaw (`CLW`) and Cline (`CLN`). Only DSH and configured
+  OpenCode expose live session control; other packages are portable skill/MCP integrations and
+  report that limit honestly. Target tools take optional `harness`; omit it on
+  `session_bridge_list` to query all available adapters.
+- **Creation/naming:** Coordinator creates role sessions (`session_bridge_create`) and auto-renames
+  its created sessions under `(Harness Code) - (Project Code): (Role)`; unrelated existing-session
+  renames need a fresh human UI `Yes`. Leader auto-provisioning uses
+  `session_bridge_bootstrap_roles` + one batch approval card.
 - **Send guards:** `session_bridge_send` requires `expectedCwd`, `expectedAgentPreset` and
   `expectedPermission`; a mismatch opens a UI prompt offering **Fix first / Proceed once / Stop**
-  (only exact `Proceed once` sends once; skip/custom text/unanswered pauses with no send). Callers
-  pass `preCursor` as `afterSeq` to `session_bridge_wait` and audit tool evidence with
-  `session_bridge_read_evidence`.
-- **Model governance:** only Leader asks human model-choice questions and recommends from live
-  `session_bridge_models({ harness })` lists plus the registry; Leader relays approval
+  (only exact `Proceed once` sends once; skip/custom text/unanswered pauses with no send).
+- **Model governance:** only Leader asks human model-choice questions; Leader relays approval
   (target/model/error/`approvalRef`) to Coordinator, who applies cross-session changes with
-  `session_bridge_select_model` (`approvalRef` + verbatim `error`, no second human prompt) and gets
-  read-back confirmation. Self DSH changes are allowed; every change is session-local and never
-  alters the global default. Keeper Agent and non-Coordinators are refused.
+  `session_bridge_select_model` (`approvalRef` + verbatim `error`, no second human prompt) with
+  read-back confirmation. Self DSH changes are allowed; changes are session-local and never alter
+  the global default. Keeper Agent and non-Coordinators are refused.
 - **OpenCode adapter configuration:** set `KENTAUR_FLOW_OPENCODE_URL` (for example
   `http://127.0.0.1:4096`) and either `KENTAUR_FLOW_OPENCODE_AUTH` (full `Authorization` header) or
-  `KENTAUR_FLOW_OPENCODE_PASSWORD` (with optional `KENTAUR_FLOW_OPENCODE_USERNAME`, default
-  `opencode`). OpenCode sessions report `permissionPreset: "opencode-session"`; use that as
-  `expectedPermission` after verifying the role's rules.
-- **CLI adapter configuration:** `KENTAUR_FLOW_CLAUDE_CODE_BIN` / `KENTAUR_FLOW_CLAUDE_CODE_MODELS`,
-  `KENTAUR_FLOW_CODEX_BIN` / `KENTAUR_FLOW_CODEX_MODELS` (JSON arrays of
-  `{provider, model, name?, reasoningEfforts?}`). CLI adapter session metadata is persisted
-  (redacted, no environment/secrets) so sessions can resume after restart; they still have no GUI
-  live control or external-session attach, and must be reported with those limits; see
-  `skills/dsh-delivery-contract/references/cross-harness-bridge.md`.
+  `KENTAUR_FLOW_OPENCODE_PASSWORD` (optional `KENTAUR_FLOW_OPENCODE_USERNAME`, default `opencode`).
+  OpenCode sessions report `permissionPreset: "opencode-session"`; verify role rules with
+  `expectedPermission`.
 
-## Installation for DeepSeek Harness (native full plugin)
+## Harness packages and install guides
+
+Every package has its own README with upstream links, install commands, MCP config and honest
+`NOT VERIFIED` labels; see also [docs/harnesses.md](docs/harnesses.md).
+
+| Harness | Code | Package / guide | Surface | Integration |
+|---|---|---|---|---|
+| DeepSeek Harness | `DSH` | native bundle (this repo) | GUI + CLI | Full native plugin (all presets, tools, guard) |
+| OpenCode | `OPD` | [`opencode-kentaur-flow/`](https://github.com/kentaurch/kentaur-flow/tree/main/opencode-kentaur-flow) | GUI + CLI | Native server plugin + live HTTP bridge adapter |
+| OpenHands | `OHD` | `openhands-kentaur-flow/` ([guide](openhands-kentaur-flow/README.md)) | GUI + CLI | Canonical skills + rules/agents + shared MCP bridge |
+| OpenHarness | `OHR` | `openharness-kentaur-flow/` ([guide](openharness-kentaur-flow/README.md)) | CLI/TUI | OpenHarness plugin manifest (agents/commands/skills/MCP) |
+| Goose | `GOO` | `goose-kentaur-flow/` ([guide](goose-kentaur-flow/README.md)) | GUI + CLI | Skills, `.goosehints`, recipe + MCP extension config |
+| Hermes Agent | `HMA` | `hermesagent-kentaur-flow/` ([guide](hermesagent-kentaur-flow/README.md)) | CLI/chat | Skills, plugin bundle + MCP config |
+| OpenClaw | `CLW` | `openclaw-kentaur-flow/` ([guide](openclaw-kentaur-flow/README.md)) | CLI/gateway | Skills, plugin metadata + MCP config |
+| Cline | `CLN` | `cline-kentaur-flow/` ([guide](cline-kentaur-flow/README.md)) | IDE + CLI | `.cline/skills`, `.clinerules`, MCP config, SDK plugin example |
+| Kentaur AI Studio | — | https://github.com/kentaurch/kentaur-ai-studio | GUI + MCP | Preview/DOM/screenshot evidence plugin + harness-agnostic MCP |
+
+Install skills for a portable harness package from a clone of this repo:
+
+```bash
+git clone https://github.com/kentaurch/kentaur-flow.git
+cd kentaur-flow
+node openhands-kentaur-flow/bin/install.mjs --target /absolute/path/to/project --dry-run
+node openhands-kentaur-flow/bin/install.mjs --target /absolute/path/to/project
+# Shared MCP bridge (workspace-scoped; set KENTAUR_FLOW_ROLE to the active preset):
+node openhands-kentaur-flow/mcp/server.mjs --workspace /absolute/path/to/project
+```
+
+Replace `openhands-kentaur-flow` with the package directory for OpenHarness, Goose, Hermes Agent,
+OpenClaw or Cline; pass `--skills-dir <relative-dir>` if your harness version uses a different
+skill directory. Install scripts copy the 15 canonical `dsh-*` skills plus the harness entry skill,
+refuse symlinked skill directories and reject escaping paths. The shared MCP bridge exposes
+`kentaur_flow_graph_*`, `kentaur_flow_memory_brief`, `kentaur_flow_keeper_*` and
+`kentaur_flow_rulebook_*`; write tools enforce `KENTAUR_FLOW_ROLE`, and Keeper Agent writes
+`.kentaur-flow/keeper/*.md`. Live package mounting/skill discovery on each external harness is
+**`NOT VERIFIED`** until run on an installed harness; offline package, installer and MCP protocol
+tests pass.
+
+## Installation for DeepSeek Harness (native plugin)
 
 ### Requirements
 
@@ -218,9 +261,7 @@ Tester receives no Flow Graph or Keeper tools in DSH (and is denied them in Open
 - **Kentaur AI Studio** for Designer UI evidence and screenshot tools:
   https://github.com/kentaurch/kentaur-ai-studio
 - Optional **Playwright MCP** + Chromium cache for QA/Tester local-app checks
-  (`playwright-mcp` on `PATH`, or set `DSH_PLAYWRIGHT_MCP_CLI` and `PLAYWRIGHT_BROWSERS_PATH`).
-- Optional `dsh-egm` skills (external Apache-2.0 package) may coexist; Kentaur Flow no longer
-  installs, patches or calls any external reviewer delegation host/tool from it.
+  (`playwright-mcp` on `PATH`, or `DSH_PLAYWRIGHT_MCP_CLI` and `PLAYWRIGHT_BROWSERS_PATH`).
 
 ### Commands
 
@@ -237,14 +278,10 @@ DSH_HOME="$HOME/.dsh" node ./kentaur-flow/bin/install.mjs \
   --profile web \
   --ai-studio-dir "$(pwd)/kentaur-ai-studio"
 
-# 4. Verify composed config, then restart the DSH service/process
+# 4. Verify composed config, then restart the DSH service/process when approved
 DSH_HOME="$HOME/.dsh" dsh --profile web --dump-config | \
-  grep -E 'preset-deep-scan-editor|preset-wide-scan-editor|preset-research|preset-tester|preset-egm|preset-kflow|dsh-flow-graph|kentaur-ai-studio'
+  grep -E 'preset-cybersecurity|preset-teaching|preset-research|preset-kflow|preset-deep-scan-editor|preset-wide-scan-editor|dsh-session-bridge|dsh-flow-graph'
 ```
-
-If you are updating a live host, make a backup first and restart only the dedicated DSH service
-after confirming no sessions are running. The installer records changes in
-`$DSH_HOME/.kentaur-flow-install.json`.
 
 Uninstall:
 
@@ -258,231 +295,78 @@ Installer options:
 |---|---|
 | `--profile <name>` | DSH profile to modify (default `web`) |
 | `--ai-studio-dir <path>` | Optional local checkout of `kentaur-ai-studio` to link, add to dependencies, and add to bundles |
-| `--package-dir <path>` | Install/link from a different package checkout |
-| `--graphify-bin-dir <path>` | Optional legacy code-only Graphify wrapper |
-| `--skip-profile`, `--skip-skills`, `--skip-rulebook`, `--skip-graphify` | Skip named steps |
+| `--skills-dir <path>` | Override where role skills are copied (default profile skills dir) |
+| `--no-skills` | Skip copying role skills (bundle/plugin only) |
+| `--keep-config` | Do not touch existing profile package entries beyond adding the bundle |
+| `--dry-run` | Print planned changes without writing |
+| `--force` | Replace a conflicting local plugin link |
 
-The installer no longer accepts or applies a `dsh-egm` compatibility patch.
+## Reproducible benchmarks (measured locally + `NOT VERIFIED` labels)
 
-### OpenCode plugin installation
-
-The OpenCode server plugin lives in this repository under `opencode-kentaur-flow/` and is also
-linked at https://github.com/kentaurch/kentaur-flow/tree/main/opencode-kentaur-flow:
-
-```bash
-git clone https://github.com/kentaurch/kentaur-flow.git
-```
-
-Add the package to your OpenCode V2/Desktop config (`opencode.jsonc`), optionally enabling the
-QA-only Playwright MCP local-app server:
-
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "plugins": [
-    {
-      "package": "/absolute/path/to/kentaur-flow/opencode-kentaur-flow",
-      "options": { "playwrightMcp": true }
-    }
-  ]
-}
-```
-
-The plugin registers 21 `kentaur_flow_*` tools, nine role agents (including both editor modes,
-Researcher, Keeper Agent and the Tester subagent), thirteen skills and four commands. Its host
-permission hook denies internet actions to every agent except `kentaur-researcher` and restricts
-`mcp__playwright__*` to `kentaur-egm` plus its QA-scoped `kentaur-tester` subagent for local-app
-previews.
-
-### Kentaur AI Studio companion
-
-See https://github.com/kentaurch/kentaur-ai-studio for both the native DSH plugin and the
-harness-agnostic local UI + MCP stdio core. In DSH, Designer Mode requires the
-`kentaur_ai_studio_targets` and `kentaur_ai_studio_screenshot` tools. The old `dsh-ai-studio`
-package/plugin name and `dsh_ai_studio_*` tools were renamed in v0.5.0.
-
-## Cross-harness support
-
-Kentaur Flow is **native** on DeepSeek Harness (this package) and **native** on OpenCode
-(`opencode-kentaur-flow/` in this repository). The DSH Host also ships the cross-harness session
-bridge adapters described above (OpenCode live server HTTP API; Claude Code/Codex CLI with honest
-limits). For every other harness, the role contract and skills are **portable**: the harness
-enforces its own permissions; Kentaur Flow's Host guards, session bridge and Playwright target
-guard do not run there. The portable pack includes both editor skills with Standard Mode and PTC
-Mode mechanisms/fallbacks so users can follow the two-editor workflow without host-provided
-presets. Kentaur AI Studio's MCP stdio server can provide workspace-scoped preview/screenshot
-evidence to GUI-capable MCP harnesses; see
-https://github.com/kentaurch/kentaur-ai-studio/blob/main/docs/harnesses.md.
-
-### Portable pack installation (any harness)
+Run the dependency-free local benchmark on your host:
 
 ```bash
-git clone https://github.com/kentaurch/kentaur-flow.git
-cd your-project
-mkdir -p .kentaur-flow/skills
-cp -R ../kentaur-flow/skills/dsh-* .kentaur-flow/skills/
-cat >> AGENTS.md <<'AGENTS_FLOW'
-## Kentaur Flow portable roles
-Read `.kentaur-flow/skills/dsh-delivery-contract/SKILL.md` first, then the role skill for the task.
-Follow its read-only/write boundaries, Keeper records, evidence rules and hard internet rule:
-only Researcher may use internet tools; other roles must coordinate through chat/session tools.
-If Host-enforced tools are unavailable, report checks as unavailable/BLOCKED instead of simulating them.
-AGENTS_FLOW
+node scripts/benchmark-flow-graph.mjs
+node scripts/benchmark-flow-graph.mjs --json
 ```
 
-Claude Code also discovers skills under `~/.claude/skills/` or `.claude/skills/`; OpenCode
-discovers `.opencode/skills/`; other harnesses use their official skills/instructions mechanism
-or `AGENTS.md`/project instructions. Never invent a harness-specific command; use the verified
-official install commands in [`docs/harnesses.md`](docs/harnesses.md).
+Measured on this VPS with Node `v24.22.3` (`linux-x64`) on the deterministic 120-file fixture
+(1,200 symbols): index `624.05 ms`, freshness check `81.92 ms`, symbol query `2.51 ms`, memory brief
+`177.30 ms` / `2,334 chars` (`3.23%` of 72,200 source bytes). Full method, caveats and capability
+evidence status are in [docs/benchmarks.md](docs/benchmarks.md).
 
-### Harness matrix (union of both harness lists)
-
-Legend: **GUI** = has a desktop/web/mobile/IDE GUI surface; **CLI** = has a command-line/TUI; **SDK** = library/framework; **Native** = native Kentaur Flow integration; **Portable** = skills/contract only; **AI Studio** = separate MCP/UI preview core available.
-
-| # | Harness | Badges | Official install (verified) | Kentaur Flow | AI Studio |
-|---|---|---|---|---|---|
-| 1 | OpenCode | GUI + CLI | `curl -fsSL https://opencode.ai/v2/install \| bash` | **Native** server plugin (`opencode-kentaur-flow/` in this repo) + DSH live bridge adapter (`OPD`) + portable | MCP stdio |
-| 2 | Pi | CLI | `curl -fsSL https://pi.dev/install.sh \| sh` | Portable | Portable only (no verified native MCP client config) |
-| 3 | Goose | GUI + CLI | `curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh \| bash` | Portable | MCP stdio |
-| 4 | Cline | GUI + CLI | `npm i -g cline` (or VS Code/JetBrains extension) | Portable | MCP stdio |
-| 5 | Kilo Code | GUI + CLI | `npm install -g @kilocode/cli` (or VS Code/JetBrains extension) | Portable | MCP stdio |
-| 6 | OpenHands | GUI + CLI | `npm install -g @openhands/agent-canvas` | Portable | MCP stdio via Agent Canvas UI |
-| 7 | Aider | CLI | `python -m pip install aider-install && aider-install` | Portable | Portable only (no native MCP verified) |
-| 8 | Crush | CLI | `npm install -g @charmland/crush` (or Homebrew/Go install) | Portable | MCP stdio (Crush) |
-| 9 | CodeWhale | GUI + CLI | `curl -fsSL https://codewhale.net/install.sh \| sh` or `npm install -g codewhale` | Portable | MCP stdio |
-| 10 | Reasonix | GUI (prerelease) + CLI | `npm install -g reasonix` | Portable | MCP stdio via config/`/mcp add` |
-| 11 | Claude Code | GUI + CLI | `curl -fsSL https://claude.ai/install.sh \| bash` | Portable + DSH CLI bridge adapter (`CLC`; honest local-only limits) | MCP stdio |
-| 12 | Codex CLI | GUI + CLI | `curl -fsSL https://chatgpt.com/codex/install.sh \| sh` or `npm install -g @openai/codex` | Portable + DSH CLI bridge adapter (`CDX`; honest local-only limits) | MCP stdio |
-| 13 | Antigravity CLI | GUI + CLI | `curl -fsSL https://antigravity.google/cli/install.sh \| bash` | Portable | MCP stdio |
-| 14 | Grok Build | GUI + CLI | `curl -fsSL https://x.ai/cli/unified/install.sh \| bash` | Portable | MCP stdio |
-| 15 | Kimi Code | Web/TUI + CLI | `curl -fsSL https://code.kimi.com/kimi-code/install.sh \| bash` or `npm install -g @moonshot-ai/kimi-code` | Portable | MCP stdio via `/mcp-config` |
-| 16 | Qwen Code | GUI + CLI | `npm install -g @qwen-code/qwen-code@latest` | Portable | MCP stdio |
-| 17 | ZCode | GUI (desktop) | Download from https://zcode.z.ai/ | Portable | MCP stdio |
-| 18 | Mistral Vibe | CLI | `curl -LsSf https://mistral.ai/vibe/install.sh \| bash` or `uv tool install --python 3.14 mistral-vibe` | Portable | MCP stdio |
-| 19 | GitHub Copilot CLI | CLI | `curl -fsSL https://gh.io/copilot-install \| bash` or `npm install -g @github/copilot` | Portable | MCP stdio |
-| 20 | Devin | GUI + CLI | `curl -fsSL https://cli.devin.ai/install.sh \| bash` or `npm install -g devin` | Portable | MCP stdio (CLI) |
-| 21 | Amp | GUI + CLI | `curl -fsSL https://ampcode.com/install.sh \| bash` or `brew install ampcode/tap/ampcode` | Portable | MCP stdio |
-| 22 | Factory Droid | GUI + CLI | `curl -fsSL https://app.factory.ai/cli \| sh` or `npm -g install droid` | Portable | MCP stdio |
-| 23 | Kiro | GUI + CLI | `curl -fsSL https://cli.kiro.dev/install \| bash` or IDE download from https://kiro.dev/downloads/ | Portable | MCP stdio |
-| 24 | Qoder | GUI + CLI | `curl -fsSL https://qoder.com/install \| bash` or IDE download | Portable | MCP stdio |
-| 25 | Trae | GUI | Download from https://www.trae.ai/ | Portable | MCP stdio via UI |
-| 26 | Warp | GUI + CLI | `curl -fsSL https://app.warp.dev/download/agent-cli \| bash` (or app download) | Portable | MCP stdio |
-| 27 | Replit Agent | GUI/Web | Use https://replit.com (no local install) | Portable | Remote HTTPS MCP only; no local stdio |
-| 28 | OpenClaw | GUI/Web + CLI | `curl -fsSL https://openclaw.ai/install.sh \| bash` or `npm install -g openclaw@latest --allow-scripts=openclaw` | Portable | MCP stdio |
-| 29 | Hermes Agent | GUI + CLI/Web | `curl -fsSL https://hermesagent.com/install.sh \| bash` | Portable | MCP stdio |
-| 30 | nanobot | GUI/Web + CLI | `curl -fsSL https://raw.githubusercontent.com/HKUDS/nanobot/main/scripts/install.sh \| sh` or `uv tool install nanobot-ai` | Portable | Portable only (MCP presets exist in WebUI; custom local stdio not verified) |
-| 31 | NanoClaw | Self-hosted/messaging (Docker) | `git clone https://github.com/nanocoai/nanoclaw.git && cd nanoclaw && bash nanoclaw.sh` | Portable (skills/AGENTS templates) | No native MCP preview verified |
-| 32 | Claude Agent SDK | SDK | `pip install claude-agent-sdk` | Portable (embed skills/instructions) | MCP via SDK/CLI host |
-| 33 | OpenAI Agents SDK | SDK | `pip install openai-agents` | Portable (embed skills/instructions) | MCP via SDK host |
-| 34 | Deep Agents | SDK + CLI (Deep Agents Code) | `uv add deepagents` (CLI: `curl -LsSf https://langch.in/dcode \| bash`) | Portable (skills supported) | MCP via SDK/CLI host |
-| 35 | DeerFlow | Web/CLI/self-hosted | `git clone https://github.com/bytedance/deer-flow.git && cd deer-flow && make setup` | Portable (skills supported) | MCP via DeerFlow MCP docs / portable |
-| 36 | TrueForge | GUI/Web + API | `npx @truefoundry/trueforge@latest` | Portable (skills supported) | Remote MCP catalogs; no verified local stdio passthrough |
-| 37 | Mecatl | CLI/TUI + SDK | `brew install stacklok/tap/mecatl` (see official install doc for other platforms) | Portable | MCP servers supported (see official docs) |
-
-The union is **37 harness families**. The 20 GUI-capable harnesses from the Kentaur AI Studio
-list are all included (rows 1, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16, 17, 20, 23, 24, 25, 26, 27).
-Detailed official install commands, config locations and MCP snippets for every harness are in
-[`docs/harnesses.md`](docs/harnesses.md).
-
-### Support levels
-
-| Capability | DSH native plugin | OpenCode native plugin | Other harnesses |
-|---|---|---|---|
-| Role presets + Host read-only locks | Yes | Agent permission rules + host hook | Instruction-only (no Host enforcement) |
-| Shared skills + role contract | Yes (13) | Yes (13) | Yes (portable copy) |
-| Native Flow Graph + Keeper records | Yes | Yes (`kentaur_flow_*`) | No (optional external MCP not shipped) |
-| Kentaur AI Studio evidence | Native plugin | Via MCP/UI companion | GUI-capable harnesses via AI Studio MCP/UI |
-| Playwright target guard + QA evidence | Yes (QA Elephant + Tester Goldfish) | Optional Playwright MCP limited to QA + Tester, local-target rules instruction-only | Manual workflow only |
-| Session bridge | Yes: 11 tools, live DSH + OpenCode HTTP adapter + Claude Code/Codex CLI adapters with honest limits | OpenCode session list/inspect/send/context only (no create/rename/model UI/wait/evidence read) | DSH Coordinator can bridge to configured OpenCode/CLI adapters when reachable |
-| Hard internet boundary enforcement | Host guard hides/refuses non-Researcher roles | Permission rules + host permission hook | Instructions only |
-| EGM direct critique (no hidden child reviewer) | Yes (QA Elephant + fresh-context Tester Goldfish) | Yes (same split) | Portable instructions |
-
-## Environment variables
-
-| Variable | Default | Purpose |
+| Benchmark item | Result | Status |
 |---|---|---|
-| `DSH_HOME` | `~/.dsh` | DSH state root for installer, rulebook, ledger, QA evidence, Flow Graph/Keeper |
-| `DSH_KFLOW_RUNS_DIR` | `$DSH_HOME/kflow-runs` | Durable Leader run-ledger storage (formerly a differently named folder; old data is not read automatically) |
-| `KENTAUR_FLOW_GUARD_PORT` | `38179` | Loopback port for Playwright target-guard proxy |
-| `KENTAUR_FLOW_BLOCKED_PORTS` | built-in defaults | Extra comma-separated ports never approvable for Playwright targets (built-in internal/DSH defaults always stay blocked) |
-| `KENTAUR_FLOW_PLAYWRIGHT_APPROVAL_TTL_MS` | `1800000` (30 min) | Session-scoped Playwright target approval lifetime; expired approvals fail closed |
-| `DSH_PLAYWRIGHT_MCP_CLI` | `playwright-mcp` | Playwright MCP executable command |
-| `PLAYWRIGHT_BROWSERS_PATH` | `$HOME/.cache/ms-playwright` | Chromium cache for Playwright |
-| `DSH_QA_EVIDENCE_DIR` | `$DSH_HOME/qa-evidence` | Single QA report/screenshot directory |
-| `KENTAUR_FLOW_BLOCKED_HOSTNAMES` | empty | Extra comma-separated blocked hostnames for the Playwright guard |
-| `DSH_FLOW_GRAPH_DIR` | `$DSH_HOME/flow-graph` | Native per-workspace code-graph storage |
-| `DSH_FLOW_KEEPER_DIR` | `$DSH_HOME/flow-keeper` | Keeper record storage |
-| `DSH_FLOW_RECORDS_DIR` | unset | Legacy alias for `DSH_FLOW_KEEPER_DIR` |
-| `KENTAUR_FLOW_OPENCODE_URL` | unset | OpenCode server base URL for the live OpenCode Desktop bridge adapter |
-| `KENTAUR_FLOW_OPENCODE_PASSWORD` / `_USERNAME` | unset / `opencode` | Basic auth credentials for the OpenCode server bridge adapter |
-| `KENTAUR_FLOW_OPENCODE_AUTH` | unset | Full `Authorization` header value alternative to Basic env credentials |
-| `KENTAUR_FLOW_CLAUDE_CODE_BIN` / `_MODELS` | `claude` / unset | Claude Code CLI binary override / configured model catalog JSON |
-| `KENTAUR_FLOW_CODEX_BIN` / `_MODELS` | `codex` / unset | Codex CLI binary override / configured model catalog JSON |
-| `KENTAUR_FLOW_CLI_SESSIONS_DIR` | `$DSH_HOME/kflow-cli-sessions` | Persisted CLI session metadata (redacted, 0700/0600); resumes across restarts |
-| `KENTAUR_FLOW_CLI_TIMEOUT_MS` | `600000` (10 min) | Generic CLI adapter run timeout |
-| `KENTAUR_FLOW_CLAUDE_CODE_TIMEOUT_MS` / `KENTAUR_FLOW_CODEX_TIMEOUT_MS` | inherits generic | Per-adapter CLI timeout override |
+| Native Flow Graph local fixture timings | See above | Measured locally, single run; not cross-host |
+| Flow Graph token/budget savings vs whole-file reading in an end-to-end model run | Not measured here | **`NOT VERIFIED`** |
+| Model quality/benchmark rankings and pricing | Not bundled; Leader verifies live from cited sources | **`NOT VERIFIED`** |
+| Live OpenHands/OpenHarness/Goose/Hermes/OpenClaw/Cline runtime mounting | Not executed here | **`NOT VERIFIED`** |
+| Live authenticated DSH/OpenCode model/session runs | Not re-run against live services | **`NOT VERIFIED`** |
 
-Use a throwaway `DSH_HOME` and spare guard port for tests; never point tests at live state.
+Only Leader (`kflow`) + Researcher (`research`) may research model pricing/quality (artificialanalysis.ai, arena.ai, openrouter.ai, benchlm.ai when available); the $1/1M input+output cap and batch approval rules apply.
 
-## Upgrading and migration
+## Native Flow Graph, Keeper and security model
 
-- **2.3.0 renames:** preset/tool/skill/export IDs were renamed to the corrected role/preset
-  naming (`kflow`, `research`, `tester`, `kflow_preflight`, `kflow_run_*`, `kflow-ops`,
-  `dsh-leader`, `dsh-researcher`, `dsh-keeper`, `dsh-tester`); Keeper Agent is the role of the
-  Custodian Mode preset (`custodian`). Re-run the installer and re-sync `<DSH_HOME>/skills/`; old
-  role sessions must be recreated under their new presets/titles. The rulebook is unchanged. The
-  durable run ledger now writes to `$DSH_HOME/kflow-runs` (override `DSH_KFLOW_RUNS_DIR`); old
-  ledger folders are not migrated or read automatically.
-- **2.3.0 bridge/model governance:** set external adapter env vars if using OpenCode/Claude
-  Code/Codex sessions; Leader asks per-session model questions and Coordinator applies approved
-  changes with `approvalRef` + verbatim `error`; Coordinator may create/rename role sessions under
-  `(Harness Code) - (Project Code): (Role)`.
-- **Earlier releases:** removed external reviewer delegation tooling and hidden reviewer preset;
-  added Research Mode (`research`) and Keeper Agent; renamed the record tools to
-  `flow_keeper_*` with storage at `$DSH_HOME/flow-keeper`; renamed the companion to
-  `kentaur-ai-studio` / `kentaur_ai_studio_*`; split into Deep Scan Editor (Standard Mode) and
-  Wide Scan Editor (PTC Mode). Existing `content/skills/dsh-*` copies in `$DSH_HOME/skills`
-  should be re-synced from this package.
+- **Defense in depth:** Host code locks read-only presets at session start, hides/denies internet,
+  Playwright and external-subagent tools per role, refuses file-path escapes and secret-shaped
+  values, enforces exact human UI selections for approvals/waivers/overrides and keeps Keeper
+  Markdown writes inside `.kentaur-flow/keeper/`.
+- **Evidence over claims:** gates require verbatim redacted output with cwd, UTC time and exit
+  code; `NOT VERIFIED`/`BLOCKED` are mandatory for unrun checks. Final PASS requires G0 PASS + a
+  verification gate PASS. `N/A` only applies to `G_BUDGET` without Git.
+- **No hidden reviewer:** QA performs the direct six-lens EGM critique (YAGNI, Cost, UX, Migration,
+  Observability, Tech Debt) with its own context; Tester is a separate fresh-context subagent.
+- **Source of truth:** `capabilities/harnesses.json` holds harness codes/capabilities with benchmark
+  scores intentionally unset until sourced; `rulebook/` holds blank universal Taste/Agent rulebook
+  templates; `prompts/` + `cordis.patch.template.yml` generate `cordis.patch.yml`; generated
+  OpenCode skills live in `opencode-kentaur-flow/skills/`.
 
-## Verification
+## Verification commands
 
 ```bash
-npm run check   # generated cordis/skills freshness, lint, import/export typecheck
-npm test
-npm run verify
-cd opencode-kentaur-flow && npm run check && npm test && npm run verify
+node scripts/build-cordis-patch.mjs --check
+node scripts/generate-opencode-skills.mjs --check
+node scripts/verify-package.mjs
+node scripts/lint.mjs
+node scripts/typecheck.mjs
+node scripts/run-tests.mjs
+(cd opencode-kentaur-flow && npm test && node scripts/verify-package.mjs)
 ```
 
-`npm run check` verifies the generated `cordis.patch.yml` from `cordis.patch.template.yml` +
-`prompts/*.md`, regenerates/checks `opencode-kentaur-flow/skills/` from `skills/` + the tool-name
-map, and runs dependency-free lint/typecheck (syntax, safety hygiene, import/export contracts,
-package targets). All tests use temporary directories and mocked Host services; no live DSH or
-target files are touched. Browser/CLI runtime behavior is verified only to the extent local tools
-are available; live authenticated Claude/Codex CLI runtime remains `NOT VERIFIED` here.
+The offline checks validate structure, generated files, install layouts, MCP protocol behavior,
+role/model/policy guards and secret/path hygiene. They do not replace live authenticated runs on
+DSH, OpenCode, OpenHands, OpenHarness, Goose, Hermes Agent, OpenClaw or Cline; those remain
+**`NOT VERIFIED`** until executed on your host.
 
-## Package layout
+## Repository layout
 
-| Path | Contents |
-|---|---|
-| `cordis.patch.yml` | Generated DSH bundle patch: presets (kflow, orchestrator, designer, deep-scan-editor, wide-scan-editor, custodian, tester, research, egm), kflow-ops, flow-graph, session-bridge |
-| `cordis.patch.template.yml` + `prompts/` | Source template and per-role prompt Markdown used to generate `cordis.patch.yml` |
-| `plugin/index.js` | Thin registration/apply entry re-exporting public ops helpers |
-| `plugin/constants.js`, `plugin/runtime.js`, `plugin/guards.js` | Constants, runtime helpers, Playwright approval state/guards, QA/Tester/internet/Graphify guards |
-| `plugin/rulebook.js`, `plugin/approvals.js`, `plugin/ledger.js` | Rulebook storage/prompt, human approval cards, run ledger/evidence/report helpers |
-| `plugin/tools-{run,rulebook,playwright}.js` | Split DSH tool definitions |
-| `plugin/playwright-guard.js` | Fail-closed Playwright target guard + proxy (session-scoped expiring approvals, configurable blocked ports) |
-| `flow-graph/engine.js` | Compatibility wrapper over the shared engine in `opencode-kentaur-flow/src/engine.js` |
-| `flow-graph/index.js` | Flow Graph + Keeper tools and system prompt section |
-| `session-bridge/` | Cross-harness bridge entry/tool groups, `tool-shared.js`, `bridge-context.js`, naming helpers (`naming.js`), adapters (`harnesses.js`) |
-| `capabilities/harnesses.json` | Editable harness capability/benchmark registry (scores unset until sourced) |
-| `bin/install.mjs`, `bin/uninstall.mjs` | Offline profile installer/uninstaller with manifest rollback |
-| `skills/` | 13 role/reference skills including `dsh-leader`, `dsh-researcher`, `dsh-keeper`, `dsh-tester`, both editor skills and `cross-harness-bridge.md` |
-| `rulebook/` | Blank taste/agent-rules templates (seeded only if absent) |
-| `test/`, `session-bridge/test/` | Unit, installer, Flow Graph/Keeper, generated-file, package-layout and CLI/session persistence tests |
-| `docs/harnesses.md` | Verified install commands and capability notes for all 37 harnesses |
-| `scripts/` | Generators (`build-cordis-patch.mjs`, `generate-opencode-skills.mjs`), package verifier, shared lint/typecheck (`check-source.mjs` exposed via `opencode-kentaur-flow/scripts`) |
-| `opencode-kentaur-flow/` | Native OpenCode V2/Desktop server plugin (tools, 9 agents, generated 13 skills, commands, shared engine/secret-pattern module, tests) |
-
-## License
-
-MIT. See `LICENSE` and `THIRD_PARTY_NOTICES.md`.
+- `plugin/`, `session-bridge/`, `flow-graph/`, `prompts/`, `skills/`, `capabilities/` — DSH native
+  plugin, bridge (12 tools), schema/profile, role prompts/skills and harness registry.
+- `opencode-kentaur-flow/` — standalone OpenCode server plugin (25 tools, 15 canonical skills,
+  role agents/commands) + shared engine/training modules.
+- `openhands-kentaur-flow/`, `openharness-kentaur-flow/`, `goose-kentaur-flow/`,
+  `hermesagent-kentaur-flow/`, `openclaw-kentaur-flow/`, `cline-kentaur-flow/`,
+  `harness-runtime/` — portable harness packages, installers and shared MCP bridge.
+- `scripts/` — generators, verification, lint/typecheck, reproducible benchmark, tests runner.
+- `docs/` — harness guide, benchmarks, architecture/verification notes.
+- `rulebook/` — blank universal Taste and Agent rules templates.

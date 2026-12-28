@@ -1,0 +1,80 @@
+# openclaw-kentaur-flow
+
+Kentaur Flow portable package for **OpenClaw** (`CLW`) inside the
+[Kentaur Flow repository](https://github.com/kentaurch/kentaur-flow). It provides the canonical
+role skills/contract, OpenClaw-specific rules/commands/agents and a dependency-free MCP
+stdio bridge to the shared Flow Graph, Keeper and rulebook engine.
+
+Upstream project: https://github.com/openclaw/openclaw (`openclaw/openclaw`).
+
+## What is included
+
+- `skills/kentaur-flow/SKILL.md` — entry skill installed with the canonical `dsh-*` skills from
+  this repository's `skills/` directory.
+- `bin/install.mjs` — copies the skills into the target project's skill directory and prints the
+  MCP command. Use `--dry-run` or `--skills-dir <relative-dir>` to preview/override the path.
+- `mcp/server.mjs` — MCP stdio server exposing `kentaur_flow_graph_*`, `kentaur_flow_memory_brief`,
+  `kentaur_flow_keeper_add`/`search`/`get` and `kentaur_flow_rulebook_*` tools.
+- `rules/role-boundaries.md` — role boundaries and rule summary.
+- `mcp/config.json` — config/manifest template. OpenClaw supports skills, plugins, MCP servers and the Gateway. Copy `openclaw.plugin.json` with the package and register the stdio MCP command in OpenClaw config.
+
+## Install
+
+```bash
+# OpenClaw (official upstream install entry points)
+curl -fsSL https://openclaw.ai/install.sh | bash
+# or: npm install -g openclaw@latest --allow-scripts=openclaw
+
+# From a clone of kentaur-flow, install skills into your project:
+git clone https://github.com/kentaurch/kentaur-flow.git
+cd kentaur-flow
+node openclaw-kentaur-flow/bin/install.mjs --target /absolute/path/to/your/project --dry-run
+node openclaw-kentaur-flow/bin/install.mjs --target /absolute/path/to/your/project
+```
+
+Default skill directory: `.openclaw/skills` (inside `--target`); override with
+`--skills-dir <relative-dir>` if your installed OpenClaw version uses another skill path.
+
+## MCP configuration
+
+Use absolute paths (MCP JSON does not expand shell variables). Example:
+
+```json
+{
+  "mcpServers": {
+    "kentaur-flow": {
+      "command": "node",
+      "args": [
+        "/absolute/path/to/kentaur-flow/openclaw-kentaur-flow/mcp/server.mjs",
+        "--workspace", "/absolute/path/to/your/project"
+      ],
+      "env": { "KENTAUR_FLOW_ROLE": "custodian" }
+    }
+  }
+}
+```
+
+Configure the equivalent fields for OpenClaw using `mcp/config.json`. Optional env:
+`KENTAUR_FLOW_DATA_DIR` (Flow data root), `KENTAUR_FLOW_ROLE` (active role preset; Keeper Agent
+defaults to `custodian`), `KENTAUR_FLOW_WORKSPACE` (workspace override).
+
+## Role and capability limits
+
+- Internet access: only Leader (`kflow`) and Researcher (`research`). An MCP bridge cannot grant
+  internet tools; configure your harness accordingly.
+- Only `deep-scan-editor`/`wide-scan-editor` may edit project code. `kentaur_flow_graph_index` in
+  the MCP server is refused unless `KENTAUR_FLOW_ROLE` is an Editor preset.
+- Keeper Agent (`custodian`) writes organized Markdown under `<workspace>/.kentaur-flow/keeper/`
+  plus the shared JSON Keeper store; other roles cannot write unless their preset allows Keeper
+  records. Pentester (`cybersecurity`) and Trainer (`teaching`) obey their read-only boundaries.
+- This package is a registry/portable integration; live OpenClaw session control, skill
+  discovery, plugin mounting and MCP configuration have **not** been executed against a live
+  installed harness in this repository. Those runtime behaviors are **`NOT VERIFIED`**. Verify
+  with `npm test` in this package and report any harness-version differences honestly.
+
+## Verification
+
+```bash
+node --test openclaw-kentaur-flow/test/package.test.mjs
+node openclaw-kentaur-flow/bin/install.mjs --target /tmp/kentaur-flow-install-check --dry-run
+```

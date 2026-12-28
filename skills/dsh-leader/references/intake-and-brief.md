@@ -23,23 +23,30 @@ without confirmation/probe.
 3. **Mode, project, harnesses, models & Designer** — "Pipeline mode
    (`backend/infra` or `multi-stage/full-stack`), project code (`KT`, `KS`,
    `KF` or configured uppercase code; read from workspace `.kentaur-flow.json`
-   when present), target harness per role (`DSH`/`OPD`/`CLC`/`CDX` from
-   `session_bridge_harnesses` + capability registry), Designer (`designer`)
-   activation when UI is in scope (`N/A` otherwise), each role session's
-   verified preset/permission, and confirmed per-session model from the target
-   harness live model list (`session_bridge_models({ harness })`). **Only Leader
-   asks the human per-session model choices and recommends** with reasons." Give
+   when present), target harness per role (`DSH`/`OPD`/`OHD`/`OHR`/`GOO`/`HMA`/`CLW`/`CLN`
+   from `session_bridge_harnesses` + capability registry), auto vs manual role-session
+   provisioning (`session_bridge_bootstrap_roles`), Designer (`designer`)
+   activation when UI is in scope (`N/A` otherwise), Pentester (`cybersecurity`)
+   conditional for security-relevant work, Trainer (`teaching`) when learning/improvement
+   is requested, each role session's verified preset/permission, and confirmed
+   per-session model from the target harness live model list
+   (`session_bridge_models({ harness })`). **Only Leader asks the human
+   per-session model choices**: free first (quality-reviewed), then subscribed
+   models covered by an owner-confirmed plan, then cheapest paid with cited
+   evidence (artificialanalysis.ai/arena.ai/openrouter.ai/benchlm.ai when
+   available); refuse >$1 per 1M input OR output unless free or covered by that
+   confirmed plan; one batch approval card for the full roster; session-local." Give
    numbered choices with `[RECOMMENDED]` and `Why:`.
 4. **Branch & budget** — "Target branch, and the current tracked-file count
    (`git ls-files | wc -l`) if the target is Git-backed?"
-5. **Endpoints** — "Which visible root sessions are the Coordinator and the Editor
-   (and Designer/QA/Keeper Agent if separate root sessions)? Give a session id, a
-   title, or say 'create a Coordinator session' (I will ask before calling
-   `session_bridge_create`). Each will be verified with
-   `session_bridge_inspect` for cwd/preset/permission/model."
+5. **Endpoints / provisioning** — "Auto-create the role roster under this
+   workspace with one batch model/roster approval (`session_bridge_bootstrap_roles`),
+   or provide existing root chat session IDs manually? If manual, give a session id
+   or title for Coordinator, Editor(s), Designer/QA/Keeper/Pentester/Trainer as
+   applicable; each is verified with `session_bridge_inspect`."
 6. **Authority edges** — "Anything explicitly forbidden this run: a protected
    account or bot, a production system, a push, a migration?"
-7. **Preset verification / mismatch** — inspect each role session with `session_bridge_inspect` and confirm harness, dedicated preset (`kflow` Leader, `orchestrator` Coordinator, `designer` Designer, `deep-scan-editor`/`wide-scan-editor` Editors, `egm` QA/EGM Elephant, `custodian` Keeper Agent, `research` Researcher; Tester is a QA-only subagent, never a root session) and read-only boundary. If any session is mismatched, ask the human: **fix sessions first [RECOMMENDED]**, proceed with an explicit waiver recorded verbatim in the ledger, or abort.
+7. **Preset verification / mismatch** — inspect each role session with `session_bridge_inspect` and confirm harness, dedicated preset (`kflow` Leader, `orchestrator` Coordinator, `designer` Designer, `deep-scan-editor`/`wide-scan-editor` Editors, `cybersecurity` Pentester, `egm` QA/EGM Elephant, `custodian` Keeper Agent, `research` Researcher, `teaching` Trainer; Tester is a QA-only subagent, never a root session) and read-only boundary. Internet is allowed only to Leader `kflow` and Researcher `research`. If any session is mismatched, ask the human: **fix sessions first [RECOMMENDED]**, proceed with an explicit waiver recorded verbatim in the ledger, or abort.
 
 If an answer is missing, ask again in one focused question. Do not infer it "to
 save a round trip": an inferred scope is an out-of-scope mutation waiting to
@@ -62,10 +69,12 @@ permissions: leader=kflow:read-only
              merge-owner=<deep-scan-editor|wide-scan-editor|named-role>
              qa=egm:<permission>  keeper=custodian:<permission>
              researcher=research:<permission>  designer=<designer|N/A>:<permission>
+             pentester=<cybersecurity|N/A>:read-only  trainer=<teaching|N/A>:read-only
 sessions:   leader=<harness:id|title>  coordinator=<harness:id|title>
              editors=<harness:id|title>  qa=<harness:id|title>
              keeper=<harness:id|title>  researcher=<harness:id|title>
-             designer=<harness:id|title|N/A>
+             designer=<harness:id|title|N/A>  pentester=<cybersecurity:id|title|N/A>
+             trainer=<teaching:id|title|N/A>  provisioning=automatic|manual
 models:     per-session routes approved by human via Leader; Coordinator applies
             with session_bridge_select_model(approvalRef + verbatim error)
 branch:     <branch>                  budget baseline: <n> tracked files
@@ -92,8 +101,8 @@ QA         always active (egm, EGM Mode, Elephant; retains EGM memory, owns
            Playwright and final judgment; direct six-lens critique, no hidden
            reviewer subagent; spawns fresh-context Tester Goldfish subagent for
            UI/UX walkthroughs; UI/layout = N/A when designer=N/A)
-RESEARCH   Research Mode (research, role Researcher) only role allowed
-           web search/fetch/built-in browser; saves sourced Keeper research
+RESEARCH   Researcher (research) + Leader (kflow) share internet access;
+           Researcher saves sourced Keeper research (flow_keeper_add kind research)
 DESIGNER   when UI active: must run designer_preflight and use Kentaur AI Studio
            (kentaur_ai_studio_targets + kentaur_ai_studio_screenshot + read_image),
            desktop/mobile annotated screenshots, no shell/web/browser tools,

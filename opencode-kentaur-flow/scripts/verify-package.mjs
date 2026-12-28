@@ -21,7 +21,7 @@ const FORBIDDEN_PATTERNS = [
 const REQUIRED_SKILLS = [
   'dsh-agent-rules', 'dsh-coordinator', 'dsh-keeper', 'dsh-delivery-contract',
   'dsh-deep-scan-editor', 'dsh-designer', 'dsh-researcher', 'dsh-qa-egm',
-  'dsh-leader', 'dsh-taste', 'dsh-tester', 'dsh-ui-audit', 'dsh-wide-scan-editor',
+  'dsh-leader', 'dsh-pentester', 'dsh-trainer', 'dsh-taste', 'dsh-tester', 'dsh-ui-audit', 'dsh-wide-scan-editor',
 ]
 
 async function walk(dir, skip = new Set()) {
@@ -52,7 +52,7 @@ export async function verifyPackage() {
   check('package metadata', pkg.name === 'opencode-kentaur-flow' && pkg.license === 'MIT' && pkg.type === 'module', 'expected opencode-kentaur-flow, MIT, module')
   check('server export', pkg.exports?.['.'] === './src/index.js', 'missing server export')
   check('runtime dependency free', !pkg.dependencies || Object.keys(pkg.dependencies).length === 0, 'unexpected runtime dependencies')
-  for (const file of ['src/index.js', 'src/engine.js', 'src/rulebook.js', 'LICENSE', 'README.md', 'THIRD_PARTY_NOTICES.md', 'scripts/verify-opencode-load.mjs']) {
+  for (const file of ['src/index.js', 'src/engine.js', 'src/rulebook.js', 'src/secret-patterns.js', 'src/training.js', 'LICENSE', 'README.md', 'THIRD_PARTY_NOTICES.md', 'scripts/verify-opencode-load.mjs']) {
     check(`file ${file}`, await fs.stat(path.join(ROOT, file)).then(() => true, () => false), 'missing')
   }
   const license = await fs.readFile(path.join(ROOT, 'LICENSE'), 'utf8')
@@ -71,21 +71,23 @@ export async function verifyPackage() {
   const readme = await fs.readFile(path.join(ROOT, 'README.md'), 'utf8')
   check('README OpenCode Desktop', readme.includes('OpenCode Desktop') && readme.includes('kentaur_flow_'), 'README must document Desktop and tool namespace')
   check('README install config', readme.includes('opencode.jsonc') && readme.includes('"plugins"'), 'README missing plugin config')
-  check('README scope limits', readme.includes('not ported') && readme.includes('Research Mode') && readme.includes('Researcher'), 'README must state ported scope/limits and Researcher')
+  check('README scope limits', readme.includes('Not ported') && readme.includes('Research Mode') && readme.includes('Researcher'), 'README must state ported scope/limits and Researcher')
   check('README Keeper Agent', readme.includes('Keeper Agent') && readme.includes('kentaur_flow_keeper_add'), 'README must document Keeper Agent and keeper tools')
   check('README editor modes', readme.includes('Deep Scan Editor') && readme.includes('Wide Scan Editor') && readme.includes('Standard Mode') && readme.includes('PTC Mode'), 'README must document Deep Scan (Standard Mode) and Wide Scan (PTC Mode) editors')
-  check('README roles', readme.includes('Leader') && readme.includes('Keeper Agent') && readme.includes('Tester') && readme.includes('Researcher') && readme.includes('Research Mode'), 'README missing renamed roles')
-  check('README no legacy roles', !readme.includes('kentaur-editor') && !readme.includes('kentaur-reviewer') && !readme.includes('kentaur-custodian') && !readme.includes('dsh-editor-implementer') && !readme.includes('Internet Mode'), 'README still references legacy names')
+  check('README roles', readme.includes('Leader') && readme.includes('Keeper Agent') && readme.includes('Tester') && readme.includes('Researcher') && readme.includes('Research Mode') && readme.includes('Pentester') && readme.includes('Cybersecurity Mode') && readme.includes('Trainer') && readme.includes('Teaching Mode'), 'README missing renamed roles')
+  check('README no legacy roles', !readme.includes('kentaur-editor') && !readme.includes('kentaur-reviewer') && !readme.includes('kentaur-custodian') && !readme.includes('dsh-editor-implementer') && !readme.includes('Internet Mode') && !/sole internet/i.test(readme), 'README still references legacy names')
+  check('README shared internet', readme.includes('Only **Leader** and **Researcher**'), 'README must document Leader+Researcher internet boundary')
+  check('README model policy', readme.includes('auto/manual') && readme.includes('model choices'), 'README must document Leader bootstrap/model authority')
 
   const source = await fs.readFile(path.join(ROOT, 'src', 'index.js'), 'utf8')
-  check('native tools registered', ['preflight', 'graph_index', 'graph_query', 'memory_brief', 'keeper_add', 'keeper_search', 'keeper_get', 'rulebook_add', 'qa_evidence_write', 'session_send'].every((name) => source.includes(`'${name}'`)), 'missing tool definition')
-  check('role agents defined', ['kentaur-leader', 'kentaur-coordinator', 'kentaur-designer', 'kentaur-deep-scan-editor', 'kentaur-wide-scan-editor', 'kentaur-researcher', 'kentaur-egm', 'kentaur-keeper', 'kentaur-tester'].every((id) => source.includes(`'${id}'`)), 'missing role agent')
+  check('native tools registered', ['preflight', 'graph_index', 'graph_query', 'memory_brief', 'keeper_add', 'keeper_search', 'keeper_get', 'rulebook_add', 'qa_evidence_write', 'session_send', 'trainer_lesson_search', 'trainer_lesson_add', 'trainer_proposal_create', 'trainer_proposal_approve'].every((name) => source.includes(`'${name}'`)), 'missing tool definition')
+  check('role agents defined', ['kentaur-leader', 'kentaur-coordinator', 'kentaur-designer', 'kentaur-deep-scan-editor', 'kentaur-wide-scan-editor', 'kentaur-researcher', 'kentaur-egm', 'kentaur-keeper', 'kentaur-tester', 'kentaur-pentester', 'kentaur-trainer'].every((id) => source.includes(`'${id}'`)), 'missing role agent')
   check('no legacy role agents', !source.includes("'kentaur-reviewer'") && !source.includes("'kentaur-custodian'") && !source.includes("'kentaur-editor'") && !source.includes("'kentaur-ptc'"), 'legacy role agents still registered')
   check('editor roles include modes', source.includes('kentaur-deep-scan-editor') && source.includes('kentaur-wide-scan-editor') && source.includes('Standard Mode') && source.includes('PTC Mode'), 'missing Standard/PTC editor modes')
   check('editor graph/keeper permissions', source.includes("const EDITOR_AGENTS = ['kentaur-deep-scan-editor', 'kentaur-wide-scan-editor']") && source.includes("const KEEPER_WRITE_AGENTS = ['kentaur-researcher', 'kentaur-keeper', 'kentaur-deep-scan-editor', 'kentaur-wide-scan-editor']"), 'editor permissions must cover both editors only')
   check('tester subagent role', source.includes("id: 'kentaur-tester'") && source.includes("mode: 'subagent'") && source.includes("resource: 'kentaur-tester'"), 'Tester subagent role missing')
   check('leader role id', source.includes("id: 'kentaur-leader'") && source.includes("id: 'kentaur-keeper'") && source.includes("id: 'kentaur-researcher'"), 'legacy/renamed role ids missing')
-  check('internet permission boundary', source.includes("INTERNET_ONLY_ACTIONS = Object.freeze(['websearch', 'webfetch', 'browser'])") && source.includes('internetActionRefusal') && source.includes("ctx.permission.hook('evaluate'"), 'missing strict Research Mode permission hook')
+  check('internet permission boundary', source.includes("INTERNET_ONLY_ACTIONS = Object.freeze(['websearch', 'webfetch', 'browser'])") && source.includes("const INTERNET_MODE_AGENTS = ['kentaur-researcher', 'kentaur-leader']") && source.includes('internetActionRefusal') && source.includes("ctx.permission.hook('evaluate'"), 'missing strict Researcher+Leader permission hook')
   check('optional Playwright MCP', source.includes('options.playwrightMcp') && source.includes("editor.set('playwright', config)"), 'missing optional Playwright MCP registration')
 
   const files = await walk(ROOT, new Set(['.git', 'node_modules']))

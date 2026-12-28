@@ -12,8 +12,12 @@ import path from 'node:path'
 export const HARNESS_CODES = Object.freeze({
   dsh: 'DSH',
   opencode: 'OPD',
-  'claude-code': 'CLC',
-  codex: 'CDX',
+  openhands: 'OHD',
+  openharness: 'OHR',
+  goose: 'GOO',
+  hermesagent: 'HMA',
+  openclaw: 'CLW',
+  cline: 'CLN',
 })
 
 export const HARNESS_ALIASES = Object.freeze({
@@ -23,10 +27,23 @@ export const HARNESS_ALIASES = Object.freeze({
   opd: 'opencode',
   opencode: 'opencode',
   'opencode-desktop': 'opencode',
-  clc: 'claude-code',
-  'claude-code': 'claude-code',
-  cdx: 'codex',
-  codex: 'codex',
+  ohd: 'openhands',
+  openhands: 'openhands',
+  'open-hands': 'openhands',
+  ohr: 'openharness',
+  openharness: 'openharness',
+  'open-harness': 'openharness',
+  goo: 'goose',
+  goose: 'goose',
+  'goose-ai': 'goose',
+  hma: 'hermesagent',
+  hermes: 'hermesagent',
+  hermesagent: 'hermesagent',
+  'hermes-agent': 'hermesagent',
+  clw: 'openclaw',
+  openclaw: 'openclaw',
+  cln: 'cline',
+  cline: 'cline',
 })
 
 export const ROLE_TITLES = Object.freeze({
@@ -39,6 +56,8 @@ export const ROLE_TITLES = Object.freeze({
   egm: 'QA',
   custodian: 'Keeper',
   tester: 'Tester',
+  cybersecurity: 'Pentester',
+  teaching: 'Trainer',
 })
 
 export const TITLE_ROLE_LABELS = Object.freeze(Object.values(ROLE_TITLES))

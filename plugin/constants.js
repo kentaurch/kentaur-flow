@@ -8,12 +8,14 @@ export const GATES = Object.freeze(['G0', 'G1', 'G2', 'G3', 'G4', 'G5', 'G_BUDGE
 export const STATUSES = Object.freeze(['PASS', 'FAIL', 'BLOCKED', 'N/A', 'WAIVED'])
 export const VERDICTS = Object.freeze(['PASS', 'FAIL', 'BLOCKED'])
 export const REQUIRED_FINAL_GATES = Object.freeze(['G1', 'G2', 'G3', 'G4', 'G5', 'G_BUDGET', 'GN'])
-export const READ_ONLY_ROLES = Object.freeze(['kflow', 'orchestrator', 'designer', 'custodian', 'egm', 'tester', 'research'])
+export const READ_ONLY_ROLES = Object.freeze(['kflow', 'orchestrator', 'designer', 'custodian', 'egm', 'tester', 'research', 'cybersecurity', 'teaching'])
 /** Dedicated role presets whose new sessions are locked read-only at creation. */
-export const START_LOCKED_PRESETS = Object.freeze(['kflow', 'orchestrator', 'designer', 'custodian', 'egm', 'tester', 'research'])
+export const START_LOCKED_PRESETS = Object.freeze(['kflow', 'orchestrator', 'designer', 'custodian', 'egm', 'tester', 'research', 'cybersecurity', 'teaching'])
 /** The only agent preset allowed to use internet search/fetch tools. */
 export const INTERNET_MODE_PRESET = 'research'
-/** Tool names that access the public internet; denied outside Researcher. */
+/** Presets allowed to use public internet tools: Researcher (deep research) and Leader (verification/model research). */
+export const INTERNET_ALLOWED_PRESETS = Object.freeze(['research', 'kflow'])
+/** Tool names that access the public internet; denied outside Researcher and Leader. */
 export const INTERNET_ONLY_TOOLS = Object.freeze(['web_search', 'web_fetch', 'websearch', 'webfetch'])
 /** Return true for internet-access tools or browser-style internet action names. */
 export function isInternetOnlyToolName(toolName) {
@@ -33,8 +35,6 @@ export const PLAYWRIGHT_DENIED_TOOLS = Object.freeze([
 ])
 /** Global CLI delegation tools that must stay out of no-delegation role presets. */
 export const EXTERNAL_SUBAGENT_TOOLS = Object.freeze([
-  'subagent_claude_code',
-  'subagent_codex',
   'subagent_commandcode_review',
 ])
 /** KFlow-mode role presets that must not expose external CLI delegation tools. */
@@ -46,6 +46,8 @@ export const EXTERNAL_SUBAGENT_DENIED_PRESETS = Object.freeze([
   'egm',
   'tester',
   'research',
+  'cybersecurity',
+  'teaching',
 ])
 export const QA_EVIDENCE_PRESETS = Object.freeze(['egm', 'tester'])
 /** Graphify command name registered by the profile's pinned dsh-graphify plugin. */
@@ -100,5 +102,9 @@ export const TOOL_NAMES = Object.freeze([
   'rulebook_update',
   'qa_evidence_write',
   'playwright_target_approve',
+  'trainer_lesson_search',
+  'trainer_lesson_add',
+  'trainer_proposal_create',
+  'trainer_proposal_approve',
 ])
 

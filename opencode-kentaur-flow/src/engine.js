@@ -1270,6 +1270,97 @@ function cleanText(value, field, maxLength, required = false) {
   return text
 }
 
+const KEEPER_MARKDOWN_CATEGORIES = Object.freeze({
+  decision: { file: 'decisions.md', title: 'Decisions' },
+  'rule-ref': { file: 'rules.md', title: 'Rule References' },
+  summary: { file: 'summaries.md', title: 'Summaries' },
+  handoff: { file: 'handoffs.md', title: 'Handoffs' },
+  'graph-index': { file: 'graph-index.md', title: 'Graph Index Snapshots' },
+  note: { file: 'notes.md', title: 'Notes' },
+  research: { file: 'research.md', title: 'Research Records' },
+})
+
+/** Project-local Keeper Markdown directory: <workspace>/.kentaur-flow/keeper/ */
+export function keeperMarkdownDir(workspace) {
+  if (typeof workspace !== 'string' || workspace.trim() === '') throw new Error('Keeper Markdown requires an absolute workspace path')
+  const root = path.resolve(workspace)
+  return path.join(root, '.kentaur-flow', 'keeper')
+}
+
+async function ensureProjectMarkdownDir(workspace) {
+  const root = path.resolve(workspace)
+  const flowDir = path.join(root, '.kentaur-flow')
+  const keeperDir = path.join(flowDir, 'keeper')
+  for (const [dir, label] of [[flowDir, '.kentaur-flow'], [keeperDir, '.kentaur-flow/keeper']]) {
+    try {
+      const stat = await fs.lstat(dir)
+      if (stat.isSymbolicLink() || !stat.isDirectory()) {
+        throw new Error(`${label} must be a real directory inside the project (symlinks are refused)`)
+      }
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error
+      await fs.mkdir(dir, { recursive: true, mode: 0o700 })
+      await fs.chmod(dir, 0o700).catch(() => {})
+    }
+  }
+  return keeperDir
+}
+
+async function assertKeeperMarkdownFile(file, label) {
+  try {
+    const stat = await fs.lstat(file)
+    if (stat.isSymbolicLink() || !stat.isFile()) {
+      throw new Error(`${label} must be a regular file inside .kentaur-flow/keeper/ (symlinks are refused)`)
+    }
+    return true
+  } catch (error) {
+    if (error?.code === 'ENOENT') return false
+    throw error
+  }
+}
+
+/** Write/append one organized Markdown record under <workspace>/.kentaur-flow/keeper/. */
+export async function writeKeeperMarkdownRecord(workspace, record) {
+  const keeperDir = await ensureProjectMarkdownDir(workspace)
+  const category = KEEPER_MARKDOWN_CATEGORIES[record.kind] ?? KEEPER_MARKDOWN_CATEGORIES.note
+  const readme = path.join(keeperDir, 'README.md')
+  const readmeText = [
+    '# Kentaur Flow Keeper Knowledge Base',
+    '',
+    'Organized Markdown records maintained by the Keeper Agent (Custodian Mode).',
+    'Records are grouped by kind; compact machine-readable copies live in the configured Keeper store.',
+    '',
+    '| File | Contents |',
+    '|---|---|',
+    ...Object.values(KEEPER_MARKDOWN_CATEGORIES).map((entry) => `| [${entry.file}](${entry.file}) | ${entry.title} |`),
+    '',
+  ].join('\n')
+  if (!(await assertKeeperMarkdownFile(readme, 'keeper README.md'))) {
+    await fs.writeFile(readme, readmeText, { mode: 0o600 })
+    await fs.chmod(readme, 0o600).catch(() => {})
+  }
+  const target = path.join(keeperDir, category.file)
+  if (!(await assertKeeperMarkdownFile(target, `keeper ${category.file}`))) {
+    await fs.writeFile(target, `# ${category.title}\n\n`, { mode: 0o600 })
+    await fs.chmod(target, 0o600).catch(() => {})
+  }
+  const lines = [
+    `## [${record.id}] ${record.title}`,
+    '',
+    `- Kind: ${record.kind}`,
+    `- Recorded: ${record.createdAt}`,
+    `- Tags: ${(record.tags ?? []).length ? record.tags.join(', ') : 'none'}`,
+    `- Refs: ${(record.refs ?? []).length ? record.refs.join(', ') : 'none'}`,
+    `- Source: ${record.source ?? 'keeper'}`,
+    '',
+    record.summary,
+    '',
+  ].join('\n')
+  await fs.appendFile(target, `${lines}\n`, { mode: 0o600 })
+  await fs.chmod(target, 0o600).catch(() => {})
+  return path.relative(path.resolve(workspace), target).split(path.sep).join('/')
+}
+
 export async function addKeeperRecord(input = {}, options = {}) {
   const kindRaw = cleanText(input.kind ?? 'note', 'kind', 40)
   const kind = KEEPER_KINDS.has(kindRaw) ? kindRaw : 'note'
@@ -1297,6 +1388,11 @@ export async function addKeeperRecord(input = {}, options = {}) {
     ...(typeof options.source === 'string' ? { source: options.source } : {}),
     createdAt: now,
     updatedAt: now,
+  }
+  const sourceName = typeof options.source === 'string' ? options.source : ''
+  const shouldWriteProjectMarkdown = options.projectMarkdown === true || sourceName === 'custodian' || sourceName === 'kentaur-keeper'
+  if (record.workspace && shouldWriteProjectMarkdown) {
+    record.markdownFile = await writeKeeperMarkdownRecord(record.workspace, record)
   }
   records.push(record)
   const trimmed = records.length > MAX_KEEPER_RECORDS ? records.slice(records.length - MAX_KEEPER_RECORDS) : records
@@ -1333,6 +1429,7 @@ function compactKeeperRecord(record) {
     refs: record.refs ?? [],
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
+    ...(typeof record.markdownFile === 'string' ? { markdownFile: record.markdownFile } : {}),
   }
 }
 

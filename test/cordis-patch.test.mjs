@@ -28,7 +28,7 @@ describe('generated cordis.patch.yml role prompts', () => {
     const template = await fs.readFile(TEMPLATE_PATH, 'utf8')
     const placeholders = [...template.matchAll(/\{\{PROMPT:([a-z0-9-]+)\}\}/g)].map((m) => m[1])
     assert.deepEqual(placeholders.sort(), [
-      'custodian', 'deep-scan-editor', 'designer', 'egm', 'kflow', 'orchestrator', 'research', 'tester', 'wide-scan-editor',
+      'custodian', 'cybersecurity', 'deep-scan-editor', 'designer', 'egm', 'kflow', 'orchestrator', 'research', 'teaching', 'tester', 'wide-scan-editor',
     ])
     for (const preset of placeholders) {
       const prompt = await fs.readFile(path.join(PROMPTS_DIR, `${preset}.md`), 'utf8')

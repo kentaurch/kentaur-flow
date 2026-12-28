@@ -508,7 +508,7 @@ export function createToolDefinitions(ctx) {
     {
       name: 'flow_keeper_add',
       description:
-        'Keeper Agent memory write: save one compact decision, summary, handoff, rule reference, note, or sourced research outside the target workspace. ' +
+        'Keeper Agent memory write: save one compact decision, summary, handoff, rule reference, note, graph-index or sourced research. In Custodian Mode (custodian, Keeper Agent) the record is also written as organized Markdown under <workspace>/.kentaur-flow/keeper/; the JSON store remains the compatibility mirror. ' +
         'Allowed in Researcher (research), Custodian Mode (custodian, role Keeper Agent), or Codebase Editor presets (deep-scan-editor/wide-scan-editor). Secrets are rejected; size is bounded; old records are trimmed (max 500).',
       parameters: {
         type: 'object',

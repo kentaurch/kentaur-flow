@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Kentaur Flow harness capability and benchmark registry. Editable by operators; benchmark scores are intentionally unset until sourced. Researcher can refresh sourced benchmark notes into Keeper records when asked.",
+  "description": "Kentaur Flow harness capability and benchmark registry. Editable by operators; benchmark scores are intentionally unset until sourced. Leader and Researcher can refresh sourced benchmark notes into Keeper records when asked.",
   "updatedAt": "2026-12-28",
   "harnesses": {
     "dsh": {
@@ -63,71 +63,202 @@
         "notes": "Live session control uses the OpenCode server HTTP API configured with KENTAUR_FLOW_OPENCODE_URL and auth environment variables."
       }
     },
-    "claude-code": {
-      "code": "CLC",
-      "name": "Claude Code",
-      "adapter": "claude-code",
+    "openhands": {
+      "code": "OHD",
+      "name": "OpenHands",
+      "adapter": "openhands",
+      "package": "openhands-kentaur-flow",
       "surfaces": [
+        "desktop",
+        "web",
         "cli"
       ],
       "capabilities": {
         "standardTools": true,
         "ptcMode": false,
-        "browser": false,
+        "browser": true,
         "subagents": true,
         "mcp": true,
-        "modelList": "configured-only",
-        "selectModel": "local-only",
-        "liveSessionList": "local-only",
-        "liveSessionCreate": "local-only",
-        "liveSessionRename": "local-only",
-        "liveSessionPrompt": true,
-        "liveSessionRead": "cli-result"
+        "modelList": "harness-dependent",
+        "selectModel": false,
+        "liveSessionList": false,
+        "liveSessionCreate": false,
+        "liveSessionRename": false,
+        "liveSessionPrompt": false,
+        "liveSessionRead": false
       },
       "benchmark": {
         "source": null,
         "asOf": null,
         "scores": {},
-        "notes": "CLI adapter only; GUI live control and external session attach/rename are not exposed. Sessions tracked by this adapter are local to the running Host process; model catalog comes from KENTAUR_FLOW_CLAUDE_CODE_MODELS."
+        "notes": "Native package openhands-kentaur-flow provides skills, commands/rules and MCP server; live session bridge APIs are not assumed."
       }
     },
-    "codex": {
-      "code": "CDX",
-      "name": "Codex",
-      "adapter": "codex",
+    "openharness": {
+      "code": "OHR",
+      "name": "OpenHarness",
+      "adapter": "openharness",
+      "package": "openharness-kentaur-flow",
       "surfaces": [
-        "cli"
+        "cli",
+        "tui"
       ],
       "capabilities": {
         "standardTools": true,
         "ptcMode": false,
-        "browser": false,
+        "browser": true,
         "subagents": true,
         "mcp": true,
-        "modelList": "configured-only",
-        "selectModel": "local-only",
-        "liveSessionList": "local-only",
-        "liveSessionCreate": "local-only",
-        "liveSessionRename": "local-only",
-        "liveSessionPrompt": true,
-        "liveSessionRead": "cli-result"
+        "modelList": true,
+        "selectModel": "provider-profile",
+        "liveSessionList": false,
+        "liveSessionCreate": false,
+        "liveSessionRename": false,
+        "liveSessionPrompt": false,
+        "liveSessionRead": false
       },
       "benchmark": {
         "source": null,
         "asOf": null,
         "scores": {},
-        "notes": "CLI adapter only; GUI live control and external session attach/rename are not exposed. Sessions tracked by this adapter are local to the running Host process; model catalog comes from KENTAUR_FLOW_CODEX_MODELS."
+        "notes": "Native package openharness-kentaur-flow provides plugin-style agents/commands/hooks/skills and an MCP server."
+      }
+    },
+    "goose": {
+      "code": "GOO",
+      "name": "Goose AI",
+      "adapter": "goose",
+      "package": "goose-kentaur-flow",
+      "surfaces": [
+        "desktop",
+        "cli"
+      ],
+      "capabilities": {
+        "standardTools": true,
+        "ptcMode": false,
+        "browser": true,
+        "subagents": false,
+        "mcp": true,
+        "modelList": true,
+        "selectModel": false,
+        "liveSessionList": false,
+        "liveSessionCreate": false,
+        "liveSessionRename": false,
+        "liveSessionPrompt": false,
+        "liveSessionRead": false
+      },
+      "benchmark": {
+        "source": null,
+        "asOf": null,
+        "scores": {},
+        "notes": "Native package goose-kentaur-flow provides MCP extension, recipes and .goosehints integration."
+      }
+    },
+    "hermesagent": {
+      "code": "HMA",
+      "name": "Hermes Agent",
+      "adapter": "hermesagent",
+      "package": "hermesagent-kentaur-flow",
+      "surfaces": [
+        "cli",
+        "chat"
+      ],
+      "capabilities": {
+        "standardTools": true,
+        "ptcMode": false,
+        "browser": true,
+        "subagents": true,
+        "mcp": true,
+        "modelList": true,
+        "selectModel": true,
+        "liveSessionList": false,
+        "liveSessionCreate": false,
+        "liveSessionRename": false,
+        "liveSessionPrompt": false,
+        "liveSessionRead": false
+      },
+      "benchmark": {
+        "source": null,
+        "asOf": null,
+        "scores": {},
+        "notes": "Native package hermesagent-kentaur-flow provides skills, plugin bundle and MCP integration."
+      }
+    },
+    "openclaw": {
+      "code": "CLW",
+      "name": "OpenClaw",
+      "adapter": "openclaw",
+      "package": "openclaw-kentaur-flow",
+      "surfaces": [
+        "cli",
+        "gateway",
+        "chat"
+      ],
+      "capabilities": {
+        "standardTools": true,
+        "ptcMode": false,
+        "browser": true,
+        "subagents": true,
+        "mcp": true,
+        "modelList": true,
+        "selectModel": false,
+        "liveSessionList": false,
+        "liveSessionCreate": false,
+        "liveSessionRename": false,
+        "liveSessionPrompt": false,
+        "liveSessionRead": false
+      },
+      "benchmark": {
+        "source": null,
+        "asOf": null,
+        "scores": {},
+        "notes": "Native package openclaw-kentaur-flow provides skills, plugin metadata and MCP server integration."
+      }
+    },
+    "cline": {
+      "code": "CLN",
+      "name": "Cline",
+      "adapter": "cline",
+      "package": "cline-kentaur-flow",
+      "surfaces": [
+        "vscode",
+        "jetbrains",
+        "cli",
+        "desktop"
+      ],
+      "capabilities": {
+        "standardTools": true,
+        "ptcMode": false,
+        "browser": true,
+        "subagents": true,
+        "mcp": true,
+        "modelList": true,
+        "selectModel": false,
+        "liveSessionList": false,
+        "liveSessionCreate": false,
+        "liveSessionRename": false,
+        "liveSessionPrompt": false,
+        "liveSessionRead": false
+      },
+      "benchmark": {
+        "source": null,
+        "asOf": null,
+        "scores": {},
+        "notes": "Native package cline-kentaur-flow provides .cline skills/rules, MCP server config and SDK plugin example."
       }
     }
   },
   "roleGuidance": {
-    "leader": "Use live model lists from the target harness and this registry; recommend a model per session and ask the human only as Leader.",
-    "coordinator": "Create and rename role sessions under (Harness Code) - (Project Code): (Role); apply only Leader-approved model changes.",
+    "leader": "Read-only final verifier with full read-only inspection plus web/browser; never modifies code. Asks the human auto vs manual session creation, discovers connected models, recommends free-first then cheapest paid with cited evidence, and enforces $1/1M input+output cap unless free or subscribed.",
+    "coordinator": "Create and rename role sessions under (Harness Code) - (Project Code): (Role); apply only Leader-approved model changes; no code edits.",
     "deep-scan-editor": "Standard Mode focused deep work; Standard tool loop is portable to harnesses without PTC.",
     "wide-scan-editor": "PTC Mode broad repo-wide/multi-file work; prefer harnesses with PTC/Code Mode; use documented fallback when unavailable.",
     "designer": "Use Kentaur AI Studio MCP/UI for visual evidence.",
-    "qa": "EGM Mode Elephant retains EGM memory and Playwright ownership; Tester is its fresh-context Goldfish subagent.",
-    "keeper": "Custodian Mode preset role is Keeper Agent: curates rulebook and compact Keeper memory/research records.",
-    "researcher": "Research Mode preset role is Researcher: sole internet role, saves sourced findings via Keeper kind research."
+    "qa": "EGM Mode Elephant retains EGM memory and Playwright ownership; quality of code execution, codebase and UI/UX; Tester is its fresh-context Goldfish subagent.",
+    "keeper": "Custodian Mode preset role is Keeper Agent: records organized knowledge in .kentaur-flow/keeper/ Markdown in the active project plus compact global records; answers rule questions.",
+    "researcher": "Research Mode preset role is Researcher: dedicated deep research sharing internet access with Leader; saves sourced findings via Keeper kind research.",
+    "research": "Research Mode preset role is Researcher: dedicated deep research role and co-holder of internet access with Leader; saves sourced findings via Keeper kind research.",
+    "cybersecurity": "Cybersecurity Mode preset role is Pentester: read-only security assessor for data exposure, secret leakage, vulnerabilities and hardening; may spawn/terminate its own cybersecurity subagents; no code edits.",
+    "teaching": "Teaching Mode preset role is Trainer: applies Keeper records/rules into versioned role lessons, playbooks and scorecards with human-approved prompt/skill updates."
   }
 }

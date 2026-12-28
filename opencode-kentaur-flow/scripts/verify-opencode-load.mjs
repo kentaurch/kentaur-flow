@@ -24,11 +24,13 @@ const REQUIRED_AGENTS = [
   'kentaur-leader', 'kentaur-coordinator', 'kentaur-designer',
   'kentaur-deep-scan-editor', 'kentaur-wide-scan-editor',
   'kentaur-researcher', 'kentaur-egm', 'kentaur-keeper', 'kentaur-tester',
+  'kentaur-pentester', 'kentaur-trainer',
 ]
 const REQUIRED_SKILLS = [
   'dsh-agent-rules', 'dsh-coordinator', 'dsh-keeper', 'dsh-delivery-contract',
   'dsh-deep-scan-editor', 'dsh-designer', 'dsh-researcher', 'dsh-qa-egm',
   'dsh-leader', 'dsh-taste', 'dsh-tester', 'dsh-ui-audit', 'dsh-wide-scan-editor',
+  'dsh-pentester', 'dsh-trainer',
 ]
 const REQUIRED_COMMANDS = ['kentaur-flow-status', 'kentaur-flow-index', 'kentaur-flow-brief', 'kentaur-flow-roles']
 const REQUIRED_TOOLS = [
@@ -39,6 +41,8 @@ const REQUIRED_TOOLS = [
   'kentaur_flow_rulebook_read', 'kentaur_flow_rulebook_search', 'kentaur_flow_rulebook_add',
   'kentaur_flow_rulebook_update', 'kentaur_flow_qa_evidence_write', 'kentaur_flow_session_list',
   'kentaur_flow_session_inspect', 'kentaur_flow_session_send', 'kentaur_flow_session_context',
+  'kentaur_flow_trainer_lesson_search', 'kentaur_flow_trainer_lesson_add',
+  'kentaur_flow_trainer_proposal_create', 'kentaur_flow_trainer_proposal_approve',
 ]
 
 function sleep(ms) {

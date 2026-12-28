@@ -7,22 +7,23 @@ names, and hosts to the locked scope, and never paste a secret.
 
 ## G0 — Intake and scope lock
 
-**Pass criteria.** `kflow_preflight` returned `permissionPreset: read-only` for the Leader session and all read-only role sessions; one LOCKED SCOPE block exists quoting the human's confirmed values: absolute path, host, account/OS-user boundary, service scope, pipeline mode, UI scope (`active` vs. `N/A`), active dedicated preset, permission/sandbox/approval and model per role (Leader `kflow`, Coordinator `orchestrator`, Deep Scan Editor `deep-scan-editor` and/or Wide Scan Editor `wide-scan-editor` with file scopes and named merge owner, QA `egm` (Elephant with Tester Goldfish subagent), Keeper Agent `custodian`, Researcher `research`, conditional Designer `designer`), harness assignments (DSH/OPD/CLC/CDX), project code for `(Harness Code) - (Project Code): (Role)` titles, rulebook/Designer status, target branch, tracked-file baseline, verified session harness/IDs/titles when visible sessions are used, and any explicit preset-mismatch waiver. The Host run ledger exists via `kflow_run_init` with the scope hash and UTC timestamp.
+**Pass criteria.** `kflow_preflight` returned `permissionPreset: read-only` for the Leader session and all read-only role sessions; one LOCKED SCOPE block exists quoting the human's confirmed values: absolute path, host, account/OS-user boundary, service scope, pipeline mode, UI scope (`active` vs. `N/A`), active dedicated preset, permission/sandbox/approval and model per role (Leader `kflow`, Coordinator `orchestrator`, Deep Scan Editor `deep-scan-editor` and/or Wide Scan Editor `wide-scan-editor` with file scopes and named merge owner, conditional Pentester `cybersecurity`, QA `egm` (Elephant with Tester Goldfish subagent), Keeper Agent `custodian`, Researcher `research`, conditional Designer `designer`, Trainer `teaching` when requested), harness assignments (DSH/OPD/OHD/OHR/GOO/HMA/CLW/CLN), session provisioning mode (automatic via `session_bridge_bootstrap_roles` with one batch approval card, or manual IDs) and model-policy evidence (free first/subscribed/cheapest paid, $1/1M input+output cap unless free/confirmed plan), project code for `(Harness Code) - (Project Code): (Role)` titles, rulebook/Designer status, target branch, tracked-file baseline, verified session harness/IDs/titles when visible sessions are used, and any explicit preset-mismatch waiver. The Host run ledger exists via `kflow_run_init` with the scope hash and UTC timestamp.
 
 **Evidence.**
 
 ```text
 $ kflow_preflight()  → permissionPreset=read-only, sandbox=read-only, approval, model, cwd
-$ session_bridge_inspect({ harness, sessionId: "<role-session>" })  (leader/coordinator/designer/editor/qa/keeper/researcher)
+$ session_bridge_inspect({ harness, sessionId: "<role-session>" })  (leader/coordinator/designer/editor/pentester/qa/keeper/researcher/trainer)
+$ session_bridge_bootstrap_roles(...)  (automatic mode: one batch human approval card; manual mode: human IDs)
 $ designer_preflight()  (when UI active: ok=true, AI Studio target/screenshot capability)
 LOCKED SCOPE  <UTC ISO-8601>
 path:      /abs/repo            host: <host>        account: <user>
 services:  <units|containers|ports|jobs|none>
 mode:      backend/infra | multi-stage/full-stack   ui: active | N/A   project: <ProjectCode>
-permissions: leader=kflow:read-only / coordinator=orchestrator:<...> / editors=deep-scan-editor:<...>|wide-scan-editor:<...> / qa=egm:<...> / designer=designer:<...|N/A> / keeper=custodian:<...> / researcher=research:<...>
-models:    leader=<harness:route>  coordinator=<harness:route>  editors=<harness:route(s)>  qa=<harness:route>  designer=<harness:route|N/A>  keeper=<harness:route>  researcher=<harness:route>  (human-approved per session via Leader; applied by Coordinator)
+permissions: leader=kflow:read-only / coordinator=orchestrator:<...> / editors=deep-scan-editor:<...>|wide-scan-editor:<...> / qa=egm:<...> / designer=designer:<...|N/A> / keeper=custodian:<...> / researcher=research:<...> / pentester=cybersecurity:<...|N/A> / trainer=teaching:<...|N/A>
+models:    leader=<harness:route>  coordinator=<harness:route>  editors=<harness:route(s)>  qa=<harness:route>  designer=<harness:route|N/A>  keeper=<harness:route>  researcher=<harness:route>  pentester=<harness:route|N/A>  trainer=<harness:route|N/A>  (batch-approved via Leader; one free/subscription/paid policy; applied by Coordinator/bootstrap)
 branch:    <branch>             budget baseline: <n> tracked files
-sessions:  leader=<harness:id|title>  coordinator=<harness:id|title>  editors=<harness:id|title>{,<harness:id|title>}  qa=<harness:id|title>  designer=<harness:id|title|N/A>  keeper=<harness:id|title>  researcher=<harness:id|title>
+sessions:  leader=<harness:id|title>  coordinator=<harness:id|title>  editors=<harness:id|title>{,<harness:id|title>}  qa=<harness:id|title>  designer=<harness:id|title|N/A>  keeper=<harness:id|title>  researcher=<harness:id|title>  pentester=<harness:id|title|N/A>  trainer=<harness:id|title|N/A>  provisioning=automatic|manual
 preset exceptions: <none | human-approved waiver quoted>
 run ledger: kflow-runs/<run-id>/ run.json scopeHash=<sha256>
 confirmed by: <human> (quoted confirmation)

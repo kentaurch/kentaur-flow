@@ -1,0 +1,27 @@
+{
+  "name": "openharness-kentaur-flow",
+  "version": "0.1.0",
+  "description": "Kentaur Flow plugin for OpenHarness: agents, commands, skills and MCP bridge.",
+  "skills": [
+    "skills"
+  ],
+  "agents": [
+    "agents"
+  ],
+  "commands": [
+    "commands"
+  ],
+  "mcpServers": {
+    "kentaur-flow": {
+      "command": "node",
+      "args": [
+        "/absolute/path/to/kentaur-flow/openharness-kentaur-flow/mcp/server.mjs",
+        "--workspace",
+        "/absolute/path/to/project"
+      ],
+      "env": {
+        "KENTAUR_FLOW_ROLE": "custodian"
+      }
+    }
+  }
+}

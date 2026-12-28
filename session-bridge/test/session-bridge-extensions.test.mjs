@@ -204,10 +204,10 @@ function eventRecord(type, seq, data) {
 }
 
 describe('extension inventory', () => {
-  it('registers all eleven bridge tools, manager presets and model-approval schema', () => {
+  it('registers all twelve bridge tools, manager presets and model-approval schema', () => {
     const { tools } = makeTools()
     assert.deepEqual(Object.keys(tools).sort(), [...TOOL_NAMES].sort())
-    assert.equal(TOOL_NAMES.length, 11)
+    assert.equal(TOOL_NAMES.length, 12)
     assert.deepEqual([...MANAGER_PRESETS], ['kflow', 'orchestrator'])
     assert.equal(TOOL_NAMES.includes('session_bridge_harnesses'), true)
     assert.deepEqual([...GUARD_DECISIONS], ['Fix first', 'Proceed once', 'Stop'])
@@ -989,7 +989,7 @@ describe('session_bridge_read_evidence', () => {
 function fakeExternalAdapter(overrides = {}) {
   const calls = { list: [], state: [], events: [], prompt: [], create: [], rename: [], applyModelSelection: [], modelCatalog: 0, wait: [] }
   const sessions = new Map([
-    ['opd-target', { sessionId: 'opd-target', title: 'OPD - KT: DS Editor', agentPreset: 'deep-scan-editor', cwd: '/work/project', provider: 'anthropic', model: 'claude-x', reasoningEffort: 'high', running: false }],
+    ['opd-target', { sessionId: 'opd-target', title: 'OPD - KT: DS Editor', agentPreset: 'deep-scan-editor', cwd: '/work/project', provider: 'vendor-a', model: 'model-x', reasoningEffort: 'high', running: false }],
   ])
   const adapter = {
     id: 'opencode',
@@ -1051,16 +1051,16 @@ function fakeExternalAdapter(overrides = {}) {
     async modelCatalog() {
       calls.modelCatalog += 1
       return {
-        defaultProvider: 'anthropic',
-        defaultModel: 'claude-x',
+        defaultProvider: 'vendor-a',
+        defaultModel: 'model-x',
         defaultReasoningEffort: 'high',
         groups: [
           {
-            id: 'anthropic',
-            name: 'Anthropic',
+            id: 'vendor-a',
+            name: 'Vendor A',
             models: [
-              { id: 'claude-x', name: 'Claude X', reasoningEfforts: ['high', 'max'], defaultReasoningEffort: 'high' },
-              { id: 'claude-y', name: 'Claude Y', reasoningEfforts: [], defaultReasoningEffort: null },
+              { id: 'model-x', name: 'Model X', reasoningEfforts: ['high', 'max'], defaultReasoningEffort: 'high' },
+              { id: 'model-y', name: 'Model Y', reasoningEfforts: [], defaultReasoningEffort: null },
             ],
           },
         ],
@@ -1094,11 +1094,9 @@ describe('cross-harness bridge, naming and model governance', () => {
     const byId = Object.fromEntries(result.harnesses.map((h) => [h.id, h]))
     assert.equal(byId.dsh.code, 'DSH')
     assert.equal(byId.opencode.code, 'OPD')
-    assert.equal(byId['claude-code'].code, 'CLC')
-    assert.equal(byId.codex.code, 'CDX')
+    for (const removed of ['legacy-cli', 'other-cli']) assert.equal(removed in byId, false)
     assert.equal(byId.opencode.available, true)
     assert.equal(byId.dsh.benchmark.scores && Object.keys(byId.dsh.benchmark.scores).length, 0)
-    assert.match(byId['claude-code'].benchmark.notes, /local to the running Host process/)
   })
 
   it('lists and inspects external harness sessions with harness fields', async () => {
@@ -1175,13 +1173,13 @@ describe('cross-harness bridge, naming and model governance', () => {
     const fake = fakeExternalAdapter()
     const { tools } = makeTools({ harnesses: { opencode: fake.adapter } })
     const models = await tools.session_bridge_models.execute({ harness: 'opencode' }, SELF_EXEC)
-    assert.equal(models.defaultProvider, 'anthropic')
-    assert.equal(models.defaultModel, 'claude-x')
+    assert.equal(models.defaultProvider, 'vendor-a')
+    assert.equal(models.defaultModel, 'model-x')
     assert.deepEqual(models.groups[0].models[0].reasoningEfforts, ['high', 'max'])
 
     const coordinator = execFor('sess-self', 'orchestrator')
     const selected = await tools.session_bridge_select_model.execute({
-      harness: 'opencode', sessionId: 'opd-target', provider: 'anthropic', model: 'claude-y',
+      harness: 'opencode', sessionId: 'opd-target', provider: 'vendor-a', model: 'model-y',
       approvalRef: 'leader-msg-42', error: 'HTTP 403 on previous route',
     }, coordinator)
     assert.equal(selected.harness, 'opencode')
@@ -1189,26 +1187,26 @@ describe('cross-harness bridge, naming and model governance', () => {
     assert.equal(selected.leaderApproved, true)
     assert.equal(selected.approvalRef, 'leader-msg-42')
     assert.deepEqual(fake.calls.applyModelSelection.at(-1), {
-      sessionId: 'opd-target', selection: { provider: 'anthropic', model: 'claude-y' },
+      sessionId: 'opd-target', selection: { provider: 'vendor-a', model: 'model-y' },
     })
 
     await assert.rejects(
       tools.session_bridge_select_model.execute({
-        harness: 'opencode', sessionId: 'opd-target', provider: 'anthropic', model: 'claude-x', reasoningEffort: 'turbo',
+        harness: 'opencode', sessionId: 'opd-target', provider: 'vendor-a', model: 'model-x', reasoningEffort: 'turbo',
         approvalRef: 'leader-msg-43', error: 'HTTP 403',
       }, coordinator),
       (error) => error instanceof ToolInputError && /not supported/.test(error.message),
     )
     await assert.rejects(
       tools.session_bridge_select_model.execute({
-        harness: 'opencode', sessionId: 'opd-target', provider: 'anthropic', model: 'claude-x',
+        harness: 'opencode', sessionId: 'opd-target', provider: 'vendor-a', model: 'model-x',
         approvalRef: 'leader-msg-43', error: 'HTTP 403',
       }, execFor('sess-self', 'kflow')),
       (error) => error instanceof ToolInputError && /Coordinator/.test(error.message),
     )
     await assert.rejects(
       tools.session_bridge_select_model.execute({
-        harness: 'opencode', sessionId: 'opd-target', provider: 'anthropic', model: 'claude-x',
+        harness: 'opencode', sessionId: 'opd-target', provider: 'vendor-a', model: 'model-x',
       }, coordinator),
       (error) => error instanceof ToolInputError && /approvalRef/.test(error.message),
     )
@@ -1223,7 +1221,7 @@ describe('cross-harness bridge, naming and model governance', () => {
       (error) => error instanceof ToolInputError && /sessionId is required/.test(error.message),
     )
     await assert.rejects(
-      tools.session_bridge_select_model.execute({ harness: 'opencode', provider: 'anthropic', model: 'claude-x', approvalRef: 'r', error: 'e' }, execFor('sess-self', 'orchestrator')),
+      tools.session_bridge_select_model.execute({ harness: 'opencode', provider: 'vendor-a', model: 'model-x', approvalRef: 'r', error: 'e' }, execFor('sess-self', 'orchestrator')),
       (error) => error instanceof ToolInputError && /sessionId is required/.test(error.message),
     )
     const sent = await tools.session_bridge_send.execute({

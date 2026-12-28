@@ -95,7 +95,7 @@ export function createMessagingTools(context) {
       parameters: {
         type: 'object',
         properties: {
-          harness: { type: 'string', description: 'Optional target harness id/code (defaults to dsh): dsh, opencode/opd, claude-code/clc, codex/cdx.' },
+          harness: { type: 'string', description: 'Optional target harness id/code (defaults to dsh): dsh, opencode/opd, openhands/ohd, openharness/ohr, goose/goo, hermesagent/hma, openclaw/clw, cline/cln.' },
           sessionId: {
             type: 'string',
             minLength: 1,

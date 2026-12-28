@@ -220,17 +220,18 @@ describe('opencode-kentaur-flow server plugin', () => {
     const dataDir = path.join(root, 'plugin-data')
     const { ctx, tools, skills, agents, commands, callTool, cleanup, disposals } = await setupPlugin({ options: { dataDir } })
     assert.equal(ctx.toolNamespace.name, 'kentaur_flow')
-    assert.equal(tools.size, 21)
+    assert.equal(tools.size, 25)
     assert.deepEqual([...tools.keys()].sort(), [
       'graph_index', 'graph_neighbors', 'graph_node', 'graph_path', 'graph_query',
       'graph_status', 'graph_summary', 'keeper_add', 'keeper_get', 'keeper_search',
       'memory_brief', 'preflight', 'qa_evidence_write', 'rulebook_add', 'rulebook_read',
       'rulebook_search', 'rulebook_update', 'session_context', 'session_inspect',
-      'session_list', 'session_send',
+      'session_list', 'session_send', 'trainer_lesson_add', 'trainer_lesson_search',
+      'trainer_proposal_approve', 'trainer_proposal_create',
     ])
     for (const tool of tools.values()) assert.equal(tool.options.namespace, 'kentaur_flow')
-    assert.equal(skills.size, 13)
-    for (const id of ['dsh-delivery-contract', 'dsh-keeper', 'dsh-qa-egm', 'dsh-taste', 'dsh-researcher', 'dsh-deep-scan-editor', 'dsh-wide-scan-editor', 'dsh-leader', 'dsh-tester']) {
+    assert.equal(skills.size, 15)
+    for (const id of ['dsh-delivery-contract', 'dsh-keeper', 'dsh-qa-egm', 'dsh-taste', 'dsh-researcher', 'dsh-deep-scan-editor', 'dsh-wide-scan-editor', 'dsh-leader', 'dsh-tester', 'dsh-pentester', 'dsh-trainer']) {
       assert.ok(skills.has(id), `missing skill ${id}`)
       assert.match(skills.get(id).content, /OpenCode adapter:/)
       assert.equal(skills.get(id).autoinvoke, false)
@@ -276,7 +277,13 @@ describe('opencode-kentaur-flow server plugin', () => {
     assert.ok(internet.permissions.some((r) => r.action === 'mcp__playwright__*' && r.effect === 'deny'))
     assert.ok(internet.permissions.some((r) => r.action === 'subagent' && r.resource === 'kentaur-researcher' && r.effect === 'allow'))
     assert.ok(agents.get('kentaur-egm').permissions.some((r) => r.action === 'mcp__playwright__*' && r.effect === 'allow'))
-    assert.ok(agents.get('kentaur-leader').permissions.some((r) => r.action === 'webfetch' && r.effect === 'deny'))
+    assert.ok(agents.get('kentaur-leader').permissions.some((r) => r.action === 'webfetch' && r.effect === 'allow'))
+    assert.ok(agents.get('kentaur-leader').permissions.some((r) => r.action === 'websearch' && r.effect === 'allow'))
+    assert.ok(agents.has('kentaur-pentester'))
+    assert.ok(agents.has('kentaur-trainer'))
+    assert.ok(agents.get('kentaur-pentester').permissions.some((r) => r.action === 'edit' && r.effect === 'deny'))
+    assert.ok(agents.get('kentaur-pentester').permissions.some((r) => r.action === 'subagent' && r.resource === 'kentaur-pentester' && r.effect === 'allow'))
+    assert.ok(agents.get('kentaur-trainer').permissions.some((r) => r.action === 'kentaur_flow_trainer_lesson_add' && r.effect === 'allow'))
     assert.ok(agents.get('kentaur-egm').permissions.some((r) => r.action === 'webfetch' && r.effect === 'deny'))
     assert.deepEqual([...commands.keys()].sort(), [
       'kentaur-flow-brief', 'kentaur-flow-index', 'kentaur-flow-roles', 'kentaur-flow-status',
@@ -518,13 +525,16 @@ describe('opencode-kentaur-flow server plugin', () => {
     const evaluate = permissionHooks[0].callback
     for (const action of ['websearch', 'webfetch', 'browser', 'browser_navigate', 'browser.snapshot']) {
       assert.equal(isInternetOnlyAction(action), true)
-      const denied = { action, agent: 'kentaur-leader', effect: 'allow' }
+      const denied = { action, agent: 'kentaur-designer', effect: 'allow' }
       evaluate(denied)
       assert.equal(denied.effect, 'deny')
-      assert.match(denied.message, /Research Mode \(Researcher\)/)
+      assert.match(denied.message, /Researcher .* and Leader/)
       const allowed = { action, agent: 'kentaur-researcher', effect: 'deny' }
       evaluate(allowed)
       assert.equal(allowed.effect, 'deny')
+      const leaderAllowed = { action, agent: 'kentaur-leader', effect: 'deny' }
+      evaluate(leaderAllowed)
+      assert.equal(leaderAllowed.effect, 'deny')
     }
     const playwrightForEgm = { action: 'mcp__playwright__browser_navigate', agent: 'kentaur-egm', effect: 'allow' }
     evaluate(playwrightForEgm)
@@ -532,7 +542,7 @@ describe('opencode-kentaur-flow server plugin', () => {
     const playwrightForInternet = { action: 'mcp__playwright__browser_navigate', agent: 'kentaur-researcher', effect: 'allow' }
     evaluate(playwrightForInternet)
     assert.equal(playwrightForInternet.effect, 'deny')
-    assert.match(internetActionRefusal('websearch', 'kentaur-egm'), /Research Mode/)
+    assert.match(internetActionRefusal('websearch', 'kentaur-egm'), /Researcher .* and Leader/)
     assert.equal(internetActionRefusal('mcp__playwright__browser_click', 'kentaur-egm'), undefined)
     const graph = await callTool('graph_status', {}, { agent: 'kentaur-keeper' })
     assert.match(graph.content, /indexed=false/)

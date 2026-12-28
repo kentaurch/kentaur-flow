@@ -3,7 +3,7 @@
  *
  * A DeepSeek Harness Cordis plugin that exposes eleven bounded tools so role
  * sessions can visibly coordinate root chat sessions in DSH or an external
- * harness adapter (OpenCode live server HTTP API, Claude Code/Codex CLI):
+ * harness adapter (OpenCode live server HTTP API; registry packages for other harnesses):
  *
  *   - `session_bridge_harnesses`   — adapter availability, capabilities and registry notes
  *   - `session_bridge_list`        — list root sessions across adapters (opt-in subagents)

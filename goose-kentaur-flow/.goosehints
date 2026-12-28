@@ -1,0 +1,10 @@
+# Kentaur Flow hints for Goose (GOO)
+
+Load the `kentaur-flow` skill first. Follow the shared Kentaur Flow role contract.
+
+- Internet access is limited to Leader (`kflow`) and Researcher (`research`).
+- Only Editor presets (`deep-scan-editor`/`wide-scan-editor`) edit code.
+- Keeper Agent (`custodian`) writes `.kentaur-flow/keeper/*.md` via `kentaur_flow_keeper_add`.
+- Pentester (`cybersecurity`) is read-only, local-only, non-destructive.
+- QA/EGM (`egm`) and Tester write only QA evidence; Playwright is local-app only.
+- Never claim an unrun check; mark it `NOT VERIFIED`.

@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "kentaur-flow": {
+      "command": "node",
+      "args": [
+        "/absolute/path/to/kentaur-flow/hermesagent-kentaur-flow/mcp/server.mjs",
+        "--workspace",
+        "/absolute/path/to/project"
+      ],
+      "env": {
+        "KENTAUR_FLOW_ROLE": "custodian"
+      }
+    }
+  }
+}

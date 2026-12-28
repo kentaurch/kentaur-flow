@@ -1,0 +1,14 @@
+# Merge into ~/.config/goose/config.yaml
+extensions:
+  kentaur-flow:
+    name: Kentaur Flow
+    type: stdio
+    enabled: true
+    cmd: node
+    args:
+      - /absolute/path/to/kentaur-flow/goose-kentaur-flow/mcp/server.mjs
+      - --workspace
+      - /absolute/path/to/your/project
+    envs:
+      KENTAUR_FLOW_ROLE: custodian
+    timeout: 300

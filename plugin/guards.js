@@ -12,6 +12,7 @@ import {
   EXTERNAL_SUBAGENT_DENIED_PRESETS,
   EXTERNAL_SUBAGENT_TOOLS,
   GRAPHIFY_COMMAND_NAME,
+  INTERNET_ALLOWED_PRESETS,
   INTERNET_MODE_PRESET,
   INTERNET_ONLY_TOOLS,
   PLAYWRIGHT_DENIED_TOOLS,
@@ -111,6 +112,19 @@ export async function requireKeeperAgent(ctx, exec) {
   return agent
 }
 
+export function requireTrainer(ctx, exec) {
+  const agent = callerAgent(exec)
+  const preset = activePreset(ctx, agent)
+  if (preset !== 'teaching') {
+    throw new ToolInputError(`Trainer tools require the Teaching Mode preset (teaching); active preset: ${preset ?? 'unknown'}`)
+  }
+  const permission = inspectPermission(ctx, agent.session)
+  if (!permission.readOnly) {
+    throw new ToolInputError('Teaching Mode must lock its session read-only with kflow_preflight before writing training records')
+  }
+  return agent
+}
+
 export function requireQaEvidenceRole(ctx, exec) {
   const agent = callerAgent(exec)
   const preset = activePreset(ctx, agent)
@@ -173,8 +187,8 @@ export function isTesterToolAllowed(toolName) {
 export function qaToolRefusal(ctx, toolName, agent, args) {
   if (isInternetOnlyToolName(toolName)) {
     const preset = agent ? activePreset(ctx, agent) : null
-    if (preset !== INTERNET_MODE_PRESET) {
-      return `Internet access tool "${toolName}" is restricted to Researcher (preset "${INTERNET_MODE_PRESET}"); active preset: ${preset ?? 'unknown'}. Other roles must coordinate with Research Mode through the session bridge.`
+    if (!INTERNET_ALLOWED_PRESETS.includes(preset ?? '')) {
+      return `Internet access tool "${toolName}" is restricted to Researcher (preset "research") and Leader (preset "kflow"); active preset: ${preset ?? 'unknown'}. Other roles must coordinate with the session bridge.`
     }
   }
   const browserRefusal = qaBrowserToolRefusal(ctx, toolName, agent)
@@ -258,7 +272,7 @@ export function syncGraphifyCommandGuard(ctx, agent) {
 export function shouldHideGlobalTool(preset, toolName) {
   if (PLAYWRIGHT_DENIED_TOOLS.includes(toolName)) return true
   if (typeof toolName === 'string' && toolName.startsWith(PLAYWRIGHT_TOOL_PREFIX)) return !QA_BROWSER_PRESETS.includes(preset ?? '')
-  if (isInternetOnlyToolName(toolName)) return preset !== INTERNET_MODE_PRESET
+  if (isInternetOnlyToolName(toolName)) return !INTERNET_ALLOWED_PRESETS.includes(preset ?? '')
   if (preset === 'tester' && !isTesterToolAllowed(toolName)) return true
   if (preset !== null && EXTERNAL_SUBAGENT_DENIED_PRESETS.includes(preset) && EXTERNAL_SUBAGENT_TOOLS.includes(toolName)) return true
   return false

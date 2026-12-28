@@ -42,6 +42,7 @@ import {
   EXTERNAL_SUBAGENT_TOOLS,
   GRAPHIFY_COMMAND_NAME,
   GRAPHIFY_QUERY_TOOLS,
+  INTERNET_ALLOWED_PRESETS,
   INTERNET_MODE_PRESET,
   INTERNET_ONLY_TOOLS,
   MAX_EVIDENCE_ITEMS,
@@ -162,6 +163,7 @@ import * as playwrightGuardModule from './playwright-guard.js'
 import { createRunTools } from './tools-run.js'
 import { createRulebookTools } from './tools-rulebook.js'
 import { createPlaywrightTools } from './tools-playwright.js'
+import { buildHostTrainingPrompt, createTrainingTools } from './tools-training.js'
 
 export const name = 'dsh-kflow-ops'
 export const inject = ['tools', 'systemPrompt']
@@ -169,6 +171,7 @@ export const inject = ['tools', 'systemPrompt']
 export { containsSecretShape }
 export {
   START_LOCKED_PRESETS,
+  INTERNET_ALLOWED_PRESETS,
   INTERNET_MODE_PRESET,
   INTERNET_ONLY_TOOLS,
   isInternetOnlyToolName,
@@ -223,6 +226,7 @@ export function createToolDefinitions(ctx) {
     ...createRunTools(context),
     ...createRulebookTools(context),
     ...createPlaywrightTools(context),
+    ...createTrainingTools(ctx),
   ]
 }
 
@@ -246,6 +250,12 @@ export function apply(ctx, config) {
       interpolate: false,
       text: () => buildRulebookPrompt(),
     }), `${name}: universal rulebook prompt`)
+    ctx.effect(() => ctx.systemPrompt.section({
+      name: 'training:approved-lessons',
+      order: 910,
+      interpolate: false,
+      text: () => buildHostTrainingPrompt(),
+    }), `${name}: trainer approved lessons prompt`)
   }
   if (ctx.tools && typeof ctx.tools.guard === 'function') {
     ctx.effect(

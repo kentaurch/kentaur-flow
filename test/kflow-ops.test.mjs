@@ -328,13 +328,15 @@ function aiStudioTools(targetsResult) {
 }
 
 describe('tool surface and apply()', () => {
-  it('registers all thirteen ops tools and the universal rulebook prompt section', () => {
-    assert.equal(TOOL_NAMES.length, 13)
+  it('registers all seventeen ops tools and the universal rulebook prompt section', () => {
+    assert.equal(TOOL_NAMES.length, 17)
     assert.ok(TOOL_NAMES.includes('designer_preflight'))
     assert.ok(!TOOL_NAMES.some((name) => /reviewer/i.test(name)))
     assert.ok(TOOL_NAMES.includes('rulebook_add'))
     assert.ok(TOOL_NAMES.includes('qa_evidence_write'))
     assert.ok(TOOL_NAMES.includes('playwright_target_approve'))
+    assert.ok(TOOL_NAMES.includes('trainer_lesson_add'))
+    assert.ok(TOOL_NAMES.includes('trainer_proposal_approve'))
 
     const registered = []
     const sections = []
@@ -346,11 +348,16 @@ describe('tool surface and apply()', () => {
     }
     apply(ctx, {})
     assert.deepEqual(registered.sort(), [...TOOL_NAMES].sort())
-    assert.equal(sections.length, 1)
-    assert.equal(sections[0].name, 'rulebook:universal-taste-agent')
-    assert.equal(sections[0].order, 900)
-    assert.equal(sections[0].interpolate, false)
-    assert.match(sections[0].text(), /UNIVERSAL TASTE \/ AGENT RULEBOOK/)
+    assert.equal(sections.length, 2)
+    const rulebookSection = sections.find((section) => section.name === 'rulebook:universal-taste-agent')
+    const trainingSection = sections.find((section) => section.name === 'training:approved-lessons')
+    assert.ok(rulebookSection)
+    assert.equal(rulebookSection.order, 900)
+    assert.equal(rulebookSection.interpolate, false)
+    assert.match(rulebookSection.text(), /UNIVERSAL TASTE \/ AGENT RULEBOOK/)
+    assert.ok(trainingSection)
+    assert.equal(trainingSection.order, 910)
+    assert.equal(trainingSection.interpolate, false)
   })
 })
 
@@ -383,21 +390,21 @@ describe('session-start permission lock', () => {
       agents.set(id, agent)
       return agent
     }
-    assert.deepEqual([...START_LOCKED_PRESETS].sort(), ['custodian', 'designer', 'egm', 'kflow', 'orchestrator', 'research', 'tester'])
-    for (const preset of ['kflow', 'orchestrator', 'designer', 'custodian', 'egm', 'tester', 'research']) {
+    assert.deepEqual([...START_LOCKED_PRESETS].sort(), ['custodian', 'cybersecurity', 'designer', 'egm', 'kflow', 'orchestrator', 'research', 'teaching', 'tester'])
+    for (const preset of ['kflow', 'orchestrator', 'designer', 'custodian', 'egm', 'tester', 'research', 'cybersecurity', 'teaching']) {
       listeners.get('agent/created')({ agent: makeAgent(`sess-${preset}`, preset) })
     }
-    assert.deepEqual(locked.map((item) => item.preset), Array(7).fill('read-only'))
+    assert.deepEqual(locked.map((item) => item.preset), Array(9).fill('read-only'))
     for (const preset of ['deep-scan-editor', 'wide-scan-editor', 'standard', 'ptc', 'minimal']) {
       listeners.get('agent/created')({ agent: makeAgent(`sess-${preset}`, preset) })
     }
-    assert.equal(locked.length, 7)
+    assert.equal(locked.length, 9)
     const selected = makeAgent('sess-selected', 'kflow')
     listeners.get('agent-preset/selected')(selected.id, 'kflow')
-    assert.equal(locked.length, 8)
-    assert.deepEqual(locked[7], { sessionId: 'sess-selected', preset: 'read-only' })
+    assert.equal(locked.length, 10)
+    assert.deepEqual(locked[9], { sessionId: 'sess-selected', preset: 'read-only' })
     listeners.get('agent-preset/selected')(selected.id, 'deep-scan-editor')
-    assert.equal(locked.length, 8)
+    assert.equal(locked.length, 10)
   })
 })
 
@@ -416,7 +423,7 @@ describe('kflow_preflight', () => {
   })
 
   it('locks all dedicated read-only role presets read-only', async () => {
-    for (const preset of ['orchestrator', 'designer', 'custodian', 'egm', 'tester', 'research']) {
+    for (const preset of ['orchestrator', 'designer', 'custodian', 'egm', 'tester', 'research', 'cybersecurity', 'teaching']) {
       const h = makeHarness({ preset, permission: 'danger-full-access' })
       const result = await h.tools.kflow_preflight.execute({}, h.exec)
       assert.equal(result.permissionPreset, 'read-only')
@@ -1340,11 +1347,12 @@ describe('QA evidence writer and browser tool guard', () => {
       assert.equal(isInternetOnlyToolName(tool), true)
       assert.equal(qaToolRefusal(ctx, tool, internetAgent), undefined)
       for (const agent of [egmAgent, testerAgent, designerAgent]) {
-        assert.match(qaToolRefusal(ctx, tool, agent), /restricted to Researcher \(preset "research"\)/)
+        assert.match(qaToolRefusal(ctx, tool, agent), /restricted to Researcher .* and Leader/)
       }
-      assert.match(qaToolRefusal(ctx, tool, null), /restricted to Researcher \(preset "research"\)/)
+      assert.match(qaToolRefusal(ctx, tool, null), /restricted to Researcher .* and Leader/)
       assert.equal(shouldHideGlobalTool('research', tool), false)
-      for (const preset of ['kflow', 'orchestrator', 'designer', 'deep-scan-editor', 'wide-scan-editor', 'egm', 'custodian', 'tester', 'standard', 'ptc', null]) {
+      assert.equal(shouldHideGlobalTool('kflow', tool), false)
+      for (const preset of ['orchestrator', 'designer', 'deep-scan-editor', 'wide-scan-editor', 'egm', 'custodian', 'tester', 'cybersecurity', 'teaching', 'standard', 'ptc', null]) {
         assert.equal(shouldHideGlobalTool(preset, tool), true, `${tool} must be hidden for ${preset}`)
       }
     }
@@ -1453,7 +1461,7 @@ describe('QA evidence writer and browser tool guard', () => {
   })
 
   it('keeps external CLI subagent tools only outside no-delegation roles and hides browser tools registered after agent creation', async () => {
-    const external = ['subagent_claude_code', 'subagent_codex', 'subagent_commandcode_review']
+    const external = ['subagent_commandcode_review']
     let guard
     const restricted = []
     const schemaScopes = []
@@ -1517,12 +1525,12 @@ describe('QA evidence writer and browser tool guard', () => {
     listeners.get('agent/created')({ agent: egm.agent })
     assert.equal(restricted.length, 1, 'no denied tools visible yet means no restriction call')
     egm.addTool('mcp__playwright__browser_evaluate')
-    egm.addTool('subagent_codex')
+    egm.addTool('subagent_commandcode_review')
     listeners.get('tools/change')()
     const laterDeny = restricted.slice(1).map((filter) => filter.deny)
-    assert.deepEqual(laterDeny, [['mcp__playwright__browser_evaluate', 'subagent_codex']])
+    assert.deepEqual(laterDeny, [['mcp__playwright__browser_evaluate', 'subagent_commandcode_review']])
     assert.match(guard({ name: 'mcp__playwright__browser_evaluate', agent: egm.agent }), /disabled for QA\/tester safety/)
-    assert.match(guard({ name: 'subagent_codex', agent: egm.agent }), /external subagent delegation/i)
+    assert.match(guard({ name: 'subagent_commandcode_review', agent: egm.agent }), /external subagent delegation/i)
 
     let expectedRestricted = 2
     for (const preset of EDITOR_PRESETS) {
