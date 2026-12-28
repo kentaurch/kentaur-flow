@@ -489,7 +489,7 @@ export function createBridgeContext(deps) {
     code: 'DSH',
     label: 'DeepSeek Harness',
     capabilities: Object.freeze({
-      list: true, state: true, create: true, rename: true, prompt: true, wait: true, read: true,
+      list: true, state: true, create: true, rename: true, archive: true, prompt: true, wait: true, read: true,
       modelList: true, selectModel: true, liveGui: true, standardTools: true, ptcMode: true,
     }),
     availability: () => ({ available: true, reason: null }),
@@ -505,6 +505,20 @@ export function createBridgeContext(deps) {
     async rename(request, signal) {
       if (typeof sessionController.rename !== 'function') throw new ToolInputError('Host sessionController does not expose rename() on this deployment')
       return sessionController.rename(request, signal)
+    },
+    supportsArchive() {
+      const registry = service('workspaceRegistry')
+      return Boolean(registry && typeof registry.archiveSession === 'function')
+    },
+    async archiveSession(sessionId) {
+      const registry = service('workspaceRegistry')
+      if (!registry || typeof registry.archiveSession !== 'function') {
+        const error = new Error('Host workspaceRegistry.archiveSession is unavailable on this deployment')
+        error.code = 'ARCHIVE_UNAVAILABLE'
+        throw error
+      }
+      await registry.archiveSession(sessionId, { stopActivity: true })
+      return { archived: true }
     },
     async modelCatalog() {
       if (typeof sessionController.modelCatalog !== 'function') {

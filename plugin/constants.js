@@ -74,6 +74,7 @@ export class ToolInputError extends Error {
 /** All tool names owned by this plugin. */
 export const TOOL_NAMES = Object.freeze([
   'kflow_preflight',
+  'kflow_workspace_context',
   'designer_preflight',
   'kflow_run_init',
   'kflow_gate_set',

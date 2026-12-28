@@ -118,6 +118,14 @@ export async function verifyPackage() {
   check('cybersecurity preset identity', /id: preset-cybersecurity[\s\S]*?\n\s+id: cybersecurity\n\s+name: Cybersecurity Mode/.test(patch), 'preset-cybersecurity must declare id cybersecurity and name Cybersecurity Mode')
   check('teaching preset identity', /id: preset-teaching[\s\S]*?\n\s+id: teaching\n\s+name: Teaching Mode/.test(patch), 'preset-teaching must declare id teaching and name Teaching Mode')
   check('bootstrap provisioning prompt', kflowBlock.includes('session_bridge_bootstrap_roles'), 'Leader prompt must document session_bridge_bootstrap_roles')
+  const kflowPrompt = await fs.readFile(path.join(ROOT, 'prompts', 'kflow.md'), 'utf8')
+  const startMarker = '## Session start protocol'
+  const startAt = kflowPrompt.indexOf(startMarker)
+  const startSection = startAt >= 0 ? kflowPrompt.slice(startAt) : ''
+  check('workspace startup review prompt', kflowBlock.includes('kflow_workspace_context') && startSection.includes('kflow_workspace_context') && startSection.indexOf('kflow_workspace_context') < startSection.indexOf('session_bridge_bootstrap_roles') && startSection.indexOf('session_bridge_bootstrap_roles') < startSection.indexOf('session_bridge_verify_roles'), 'Leader prompt must order workspace review, role provisioning and role verification')
+  const runToolsSource = await fs.readFile(path.join(ROOT, 'plugin', 'tools-run.js'), 'utf8')
+  const opsConstantsSource = await fs.readFile(path.join(ROOT, 'plugin', 'constants.js'), 'utf8')
+  check('workspace context host tool', runToolsSource.includes("name: 'kflow_workspace_context'") && opsConstantsSource.includes("'kflow_workspace_context'") && runToolsSource.includes('inferProjectCode'), 'Host must expose Leader kflow_workspace_context with project code inference')
   check('pentester prompt skill', patch.includes('dsh-pentester') && patch.includes('Cybersecurity Mode'), 'pentester prompt/skill must be referenced in cordis patch')
   check('trainer prompt skill', patch.includes('dsh-trainer') && patch.includes('Teaching Mode'), 'trainer prompt/skill must be referenced in cordis patch')
   check('keeper markdown doc', patch.includes('.kentaur-flow/keeper/'), 'cordis must document project Keeper Markdown knowledge base')
@@ -145,10 +153,13 @@ export async function verifyPackage() {
   }
   check('capability registry codes', JSON.stringify(registryCodes) === JSON.stringify(['CLN', 'CLW', 'DSH', 'GOO', 'HMA', 'OHD', 'OHR', 'OPD']), 'capabilities/harnesses.json must declare all eight harness codes')
   const bridgeSource = (await Promise.all([
-    'tools.js', 'tool-shared.js', 'bridge-context.js', 'tools-discovery.js', 'tools-messaging.js', 'tools-bootstrap.js', 'model-policy.js',
+    'tools.js', 'tool-shared.js', 'bridge-context.js', 'tools-discovery.js', 'tools-messaging.js', 'tools-bootstrap.js', 'tools-verify.js', 'role-audit.js', 'naming.js', 'model-policy.js',
   ].map((name) => fs.readFile(path.join(ROOT, 'session-bridge', name), 'utf8')))).join('\n')
   check('cross-harness bridge tools', bridgeSource.includes("'session_bridge_harnesses'") && bridgeSource.includes('createExternalAdapters') && bridgeSource.includes('autoCreatedSessions'), 'session bridge must expose harness listing, adapters and auto-created session tracking')
   check('leader bootstrap tool', bridgeSource.includes("'session_bridge_bootstrap_roles'") && bridgeSource.includes('session_bridge_bootstrap_roles'), 'session bridge must expose Leader role bootstrap provisioning')
+  check('role verification and quarantine tool', bridgeSource.includes("'session_bridge_verify_roles'") && bridgeSource.includes('archiveSession') && bridgeSource.includes('workspaceRegistry') && bridgeSource.includes('quarantineMismatches'), 'session bridge must expose Leader role verification with archive/rename quarantine')
+  check('role verification audit ledger', bridgeSource.includes('appendRoleVerificationAudit') && bridgeSource.includes('role-verification-audit.jsonl') && bridgeSource.includes('audit.recorded'), 'session bridge must append durable role-verification/quarantine audit records')
+  check('inferred project code', bridgeSource.includes('inferProjectCode') && bridgeSource.includes("source: 'inferred'"), 'session bridge must infer project code from workspace folder for approval cards')
   check('model cost cap policy', bridgeSource.includes('MODEL_COST_CAP_USD_PER_MILLION = 1') && bridgeSource.includes('pricing evidence missing') && bridgeSource.includes('subscriptionCovered'), 'model policy must enforce $1/1M input+output cap, subscription override and pricing evidence')
   let registry = {}
   try { registry = JSON.parse(await fs.readFile(path.join(ROOT, 'capabilities', 'harnesses.json'), 'utf8')) } catch { registry = {} }

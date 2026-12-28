@@ -136,6 +136,31 @@ export function validateRoleSessionTitle(title, { harness, projectCode, agentPre
   return { ok: true, expected, parsed, reason: null }
 }
 
+/**
+ * Infer a safe uppercase project code from a workspace directory name.
+ * Example: kentaur-flow -> KF; kentaursoft-01 -> KE01.
+ * Returns null when no valid 2-8 character code can be derived.
+ */
+export function inferProjectCode(workspace) {
+  if (typeof workspace !== 'string' || workspace.trim() === '') return null
+  const base = path.basename(path.resolve(workspace.trim()))
+  if (base === '' || base === path.sep) return null
+  const tokens = base.split(/[^A-Za-z0-9]+/u).filter(Boolean)
+  if (tokens.length === 0) return null
+  const alpha = tokens.filter((token) => /[A-Za-z]/u.test(token))
+  const numeric = tokens.filter((token) => /^[0-9]+$/u.test(token))
+  if (alpha.length === 0) return null
+  let letters = ''
+  if (alpha.length === 1) letters = alpha[0].replace(/[^A-Za-z]/gu, '').slice(0, 2).toUpperCase()
+  else letters = alpha.slice(0, 4).map((token) => token.replace(/[^A-Za-z]/gu, '')[0].toUpperCase()).join('')
+  const digits = numeric.join('')
+  let code = `${letters}${digits}`.replace(/[^A-Z0-9]/gu, '').slice(0, 8)
+  if (code === '') return null
+  if (!/^[A-Z]/u.test(code)) code = `K${code}`.slice(0, 8)
+  if (code.length === 1) code = `${code}X`
+  return validateProjectCode(code)
+}
+
 /** Find and read a bounded JSON project config under cwd (never outside it). */
 async function readProjectConfig(cwd, fsImpl = fs) {
   if (typeof cwd !== 'string' || !path.isAbsolute(cwd)) return null

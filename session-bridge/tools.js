@@ -1,5 +1,5 @@
 /**
- * The twelve agent tools owned by dsh-session-bridge (DSH plus cross-harness adapters).
+ * The thirteen agent tools owned by dsh-session-bridge (DSH plus cross-harness adapters).
  *
  * The implementation is split into:
  *   - tool-shared.js      constants, bounds, projection and evidence helpers
@@ -24,6 +24,7 @@ import { createBridgeContext } from './bridge-context.js'
 import { createDiscoveryTools } from './tools-discovery.js'
 import { createMessagingTools } from './tools-messaging.js'
 import { createBootstrapTools } from './tools-bootstrap.js'
+import { createVerifyTools } from './tools-verify.js'
 
 export {
   ToolInputError,
@@ -47,7 +48,7 @@ export {
 } from './tool-shared.js'
 
 /**
- * Build the twelve bounded session bridge tool definitions.
+ * Build the thirteen bounded session bridge tool definitions.
  * @param {object} deps - injected collaborators
  * @returns {Array<object>} tool definitions ready for ctx.tools.register
  */
@@ -66,5 +67,6 @@ export function createToolDefinitions(deps) {
     ...createDiscoveryTools(context),
     ...createMessagingTools(context),
     ...createBootstrapTools(context),
+    ...createVerifyTools(context),
   ]
 }

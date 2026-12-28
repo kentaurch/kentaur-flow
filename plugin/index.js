@@ -26,7 +26,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants as fsConstants, promises as fs, readFileSync } from 'node:fs'
 import path from 'node:path'
 
-import { containsSecretShape } from '../opencode-kentaur-flow/src/secret-patterns.js'
+import { containsSecretShape, redactSecrets } from '../opencode-kentaur-flow/src/secret-patterns.js'
 import {
   PLAYWRIGHT_GUARD_PROXY_HOST,
   PLAYWRIGHT_GUARD_PROXY_PORT,
@@ -210,6 +210,7 @@ export function createToolDefinitions(ctx) {
     randomUUID,
     createHash,
     containsSecretShape,
+    redactSecrets,
     ...constantsModule,
     ...guardsModule,
     ...rulebookModule,

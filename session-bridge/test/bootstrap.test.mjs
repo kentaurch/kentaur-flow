@@ -193,6 +193,39 @@ describe('session_bridge_bootstrap_roles', () => {
     assert.match(h.userQuestions.calls[1].questions[0].question, /\$1 per million input AND output/)
   })
 
+  it('infers a project code from the workspace name and shows it in the batch approval card', async () => {
+    const parent = await fs.mkdtemp(path.join(os.tmpdir(), 'kflow-bootstrap-'))
+    tempDirs.push(parent)
+    const cwd = path.join(parent, 'kentaursoft-01')
+    await fs.mkdir(cwd)
+    const h = makeBootstrapHarness({ leaderCwd: cwd })
+    const result = await h.create({
+      mode: 'automatic',
+      roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'free', model: 'free-model', isFree: true }] }],
+    }, h.execFor())
+    assert.equal(result.projectCode, 'KE01')
+    assert.equal(result.projectCodeSource, 'inferred')
+    assert.equal(result.sessions[0].title, 'DSH - KE01: Coordinator')
+    assert.equal(h.userQuestions.calls.length, 1)
+    assert.match(h.userQuestions.calls[0].questions[0].question, /Project code: KE01 \(inferred\)/)
+  })
+
+  it('returns pending automatic-mode instructions when no role candidates are supplied yet', async () => {
+    const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'kflow-bootstrap-'))
+    tempDirs.push(cwd)
+    await fs.writeFile(path.join(cwd, '.kentaur-flow.json'), JSON.stringify({ projectCode: 'KT' }))
+    const h = makeBootstrapHarness({ leaderCwd: cwd })
+    const result = await h.create({ mode: 'ask' }, h.execFor())
+    assert.equal(result.mode, 'automatic')
+    assert.equal(result.approved, false)
+    assert.deepEqual(result.sessions, [])
+    assert.equal(result.projectCodeSource, '.kentaur-flow.json')
+    assert.match(result.instructions, /Automatic provisioning selected/)
+    assert.match(result.instructions, /free models first/)
+    assert.equal(h.userQuestions.calls.length, 1)
+    assert.equal(h.created.length, 0)
+  })
+
   it('refuses over-cap, missing-pricing and Tester roster entries and applies nothing without approval', async () => {
     const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'kflow-bootstrap-'))
     tempDirs.push(cwd)

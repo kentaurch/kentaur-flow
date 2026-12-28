@@ -328,9 +328,10 @@ function aiStudioTools(targetsResult) {
 }
 
 describe('tool surface and apply()', () => {
-  it('registers all seventeen ops tools and the universal rulebook prompt section', () => {
-    assert.equal(TOOL_NAMES.length, 17)
+  it('registers all eighteen ops tools and the universal rulebook prompt section', () => {
+    assert.equal(TOOL_NAMES.length, 18)
     assert.ok(TOOL_NAMES.includes('designer_preflight'))
+    assert.ok(TOOL_NAMES.includes('kflow_workspace_context'))
     assert.ok(!TOOL_NAMES.some((name) => /reviewer/i.test(name)))
     assert.ok(TOOL_NAMES.includes('rulebook_add'))
     assert.ok(TOOL_NAMES.includes('qa_evidence_write'))
@@ -452,6 +453,69 @@ describe('kflow_preflight', () => {
       )
       assert.deepEqual(generic.calls.set, [])
     }
+  })
+})
+
+describe('kflow_workspace_context', () => {
+  it('auto-detects the active session workspace and scans project metadata without asking for a directory', async () => {
+    const ws = path.join(root, 'kentaur-flow')
+    await fs.mkdir(ws, { recursive: true })
+    await fs.writeFile(path.join(ws, 'package.json'), JSON.stringify({ name: 'fixture', version: '1.0.0' }))
+    await fs.writeFile(path.join(ws, 'README.md'), '# Fixture Project\n\nA deterministic workspace fixture.\n')
+    await fs.writeFile(path.join(ws, '.kentaur-flow.json'), JSON.stringify({ projectCode: 'KS' }))
+    const h = makeHarness({ preset: 'kflow', permission: 'read-only' })
+    h.exec.agent.session.header.cwd = ws
+    const result = await h.tools.kflow_workspace_context.execute({}, h.exec)
+    assert.equal(result.cwd, ws)
+    assert.equal(result.workspaceAvailable, true)
+    assert.equal(result.workspaceName, 'kentaur-flow')
+    assert.equal(result.projectCode, 'KS')
+    assert.equal(result.projectCodeSource, '.kentaur-flow.json')
+    assert.equal(result.inferredProjectCode, 'KF')
+    assert.ok(result.manifests.includes('package.json'))
+    assert.ok(result.manifests.includes('.kentaur-flow.json'))
+    assert.equal(result.readme.path, 'README.md')
+    assert.equal(result.readme.title, 'Fixture Project')
+    assert.match(result.readme.excerpt, /deterministic workspace fixture/)
+    assert.equal(result.flowGraph.indexed, false)
+    assert.equal(typeof result.topLevel.entries, 'number')
+    assert.equal(h.calls.set.length, 0)
+  })
+
+  it('infers project code from the workspace folder when no config exists', async () => {
+    const ws = path.join(root, 'kentaursoft-01')
+    await fs.mkdir(ws, { recursive: true })
+    const h = makeHarness({ preset: 'kflow', permission: 'read-only' })
+    h.exec.agent.session.header.cwd = ws
+    const result = await h.tools.kflow_workspace_context.execute({}, h.exec)
+    assert.equal(result.projectCode, 'KE01')
+    assert.equal(result.projectCodeSource, 'inferred')
+    assert.equal(result.inferredProjectCode, 'KE01')
+  })
+
+  it('requires read-only KFlow and rejects missing/invalid workspace context safely', async () => {
+    const h = makeHarness({ preset: 'kflow', permission: 'danger-full-access' })
+    await assert.rejects(
+      h.tools.kflow_workspace_context.execute({}, h.exec),
+      /read-only permission preset/,
+    )
+    const orchestrator = makeHarness({ preset: 'orchestrator', permission: 'read-only' })
+    await assert.rejects(
+      orchestrator.tools.kflow_workspace_context.execute({}, orchestrator.exec),
+      /KFlow Mode preset/,
+    )
+    const noCwd = makeHarness({ preset: 'kflow', permission: 'read-only' })
+    delete noCwd.exec.agent.session.header.cwd
+    await assert.rejects(
+      noCwd.tools.kflow_workspace_context.execute({}, noCwd.exec),
+      /no workspace cwd/,
+    )
+    const relative = makeHarness({ preset: 'kflow', permission: 'read-only' })
+    relative.exec.agent.session.header.cwd = 'relative/path'
+    await assert.rejects(
+      relative.tools.kflow_workspace_context.execute({}, relative.exec),
+      /absolute path/,
+    )
   })
 })
 

@@ -1,7 +1,7 @@
 /**
  * dsh-session-bridge — Host half.
  *
- * A DeepSeek Harness Cordis plugin that exposes eleven bounded tools so role
+ * A DeepSeek Harness Cordis plugin that exposes thirteen bounded tools so role
  * sessions can visibly coordinate root chat sessions in DSH or an external
  * harness adapter (OpenCode live server HTTP API; registry packages for other harnesses):
  *
@@ -16,6 +16,8 @@
  *   - `session_bridge_wait`        — bounded wait with compact assistant summary
  *   - `session_bridge_read_tail`   — bounded tail read with afterSeq filtering
  *   - `session_bridge_read_evidence`— bounded redacted tool call/result evidence
+ *   - `session_bridge_bootstrap_roles`— Leader model-aware batch role-session provisioning
+ *   - `session_bridge_verify_roles`  — Leader preset/cwd/permission/model verification and quarantine
  *
  * Nothing else is exposed: no shell, no caller-supplied paths, no arbitrary
  * command. DSH state flows through the Host `sessionController` service, so

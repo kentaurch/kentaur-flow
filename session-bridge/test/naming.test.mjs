@@ -7,6 +7,7 @@ import { describe, it } from 'node:test'
 import {
   HARNESS_CODES,
   ROLE_TITLES,
+  inferProjectCode,
   buildRoleSessionTitle,
   harnessCodeFor,
   normalizeHarnessId,
@@ -89,6 +90,16 @@ describe('naming helpers', () => {
     assert.equal(validateRoleSessionTitle('DSH - KT: Designer', { harness: 'dsh', projectCode: 'KT', agentPreset: 'egm' }).ok, false)
     assert.equal(validateRoleSessionTitle('OPD - KT: QA', { harness: 'dsh', projectCode: 'KT', agentPreset: 'egm' }).ok, false)
     assert.equal(validateRoleSessionTitle('DSH - KT: QA', { harness: 'dsh', projectCode: 'bad-code', agentPreset: 'egm' }).ok, false)
+  })
+
+  it('infers safe project codes from workspace directory names', () => {
+    assert.equal(inferProjectCode('/work/kentaur-flow'), 'KF')
+    assert.equal(inferProjectCode('/work/kentaursoft-01'), 'KE01')
+    assert.equal(inferProjectCode('/work/demo'), 'DE')
+    assert.equal(inferProjectCode('/work/9lives'), 'LI')
+    assert.equal(inferProjectCode('/work/a'), 'AX')
+    assert.equal(inferProjectCode('/work/---'), null)
+    assert.equal(inferProjectCode(''), null)
   })
 
   it('resolves project code from explicit input or workspace config with G0 fallback', async () => {

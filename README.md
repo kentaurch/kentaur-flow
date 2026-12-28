@@ -30,7 +30,7 @@ skills/rules/configs plus the shared MCP bridge.
 ```mermaid
 flowchart TD
     H["Human owner"] --> R["Leader<br/>KFlow Mode (kflow)<br/>read-only + internet"]
-    R <-->|"12-tool session bridge"| C["Coordinator<br/>Orchestrator Mode (orchestrator)<br/>read-only"]
+    R <-->|"13-tool session bridge"| C["Coordinator<br/>Orchestrator Mode (orchestrator)<br/>read-only"]
     C --> D["Designer (designer)<br/>read-only, AI Studio evidence"]
     C --> DS["Deep Scan Editor<br/>Standard Mode (deep-scan-editor)"]
     C --> WS["Wide Scan Editor<br/>PTC Mode (wide-scan-editor)"]
@@ -86,7 +86,7 @@ flowchart LR
     KJ --> Trainer
     Trainer --> Override["Versioned approved prompt/skill override store"]
     Tools --> Roles["Role sessions<br/>bounded compact context"]
-    Roles --> Bridge["12-tool session bridge<br/>DSH / OpenCode live; registry for others"]
+    Roles --> Bridge["13-tool session bridge<br/>DSH / OpenCode live; registry for others"]
     Bridge --> Output["Verbatim redacted evidence + gate ledger"]
     Output --> Signoff["Leader PASS / FAIL / BLOCKED"]
 
@@ -158,8 +158,8 @@ The raw machine-readable data is in
 
 | Harness | Local tests | Package checks | Local checks | Skills shipped | MCP bridge | Live session bridge | Host CLI probe |
 |---|---|---|---|---|---|---|---|
-| DeepSeek Harness (`DSH`) | 138 / 138 | 296 / 296 | 436 / 436 `VERIFIED` | 15 | N/A (native plugin) | Implemented (local tests `VERIFIED`) | `dsh 0.2.2-rc.5` detected |
-| OpenCode (`OPD`) | 12 / 12 | 47 / 47 | 61 / 61 `VERIFIED` | 15 | N/A (native plugin) | Implemented (local tests `VERIFIED`) | not installed on this host |
+| DeepSeek Harness (`DSH`) | 148 / 148 | 301 / 301 | 451 / 451 `VERIFIED` | 15 | N/A (native plugin) | Implemented (local tests `VERIFIED`) | `dsh 0.2.2-rc.5` detected |
+| OpenCode (`OPD`) | 12 / 12 | 49 / 49 | 63 / 63 `VERIFIED` | 15 | N/A (native plugin) | Implemented (local tests `VERIFIED`) | not installed on this host |
 | OpenHands (`OHD`) | 1 / 1 | package test `VERIFIED` | 5 / 5 `VERIFIED` | 15 + entry | 13 tools, smoke `VERIFIED` | package/MCP only | not installed on this host |
 | OpenHarness (`OHR`) | 1 / 1 | package test `VERIFIED` | 5 / 5 `VERIFIED` | 15 + entry | 13 tools, smoke `VERIFIED` | package/MCP only | not installed on this host |
 | Goose (`GOO`) | 1 / 1 | package test `VERIFIED` | 5 / 5 `VERIFIED` | 15 + entry | 13 tools, smoke `VERIFIED` | package/MCP only | not installed on this host |
@@ -178,7 +178,7 @@ run independently. Full methodology and caveats are in [docs/benchmarks.md](docs
 
 Reproduce locally with `node scripts/benchmark-flow-graph.mjs` (or `--json`). Measured on the
 deterministic 120-file / 1,200-symbol fixture in this environment (Node `v24.22.3`, `linux-x64`):
-index `984.97 ms`, freshness `191.14 ms`, symbol query `2.2 ms`, memory brief `599.6 ms` (`2,334`
+index `1316.52 ms`, freshness `164.93 ms`, symbol query `2.14 ms`, memory brief `307.95 ms` (`2,334`
 chars, `3.23%` of 72,200 source bytes). Latest run values are stored in
 `docs/data/harness-comparison.json` and documented in [docs/benchmarks.md](docs/benchmarks.md).
 
@@ -219,9 +219,22 @@ chars, `3.23%` of 72,200 source bytes). Latest run values are stored in
 
 ### Leader model and session governance
 
-- Leader asks the human **auto vs manual** session provisioning (`session_bridge_bootstrap_roles`).
-  Auto mode creates sessions under the Leader workspace after one batch approval card; manual mode
-  verifies human-provided session IDs.
+- **Automatic startup:** KFlow Leader calls `kflow_preflight` then `kflow_workspace_context` at the
+  start of a new conversation, scans the active session workspace read-only, presents a summary and
+  asks one workspace confirmation. It never asks for a repository/directory when the session cwd is
+  valid. After confirmation it asks auto vs manual role-session provisioning. Auto mode creates
+  sessions under the Leader workspace after one batch approval card (with project code inferred from
+  the workspace folder and shown for override); manual mode verifies human-provided session IDs.
+- **Verification and quarantine:** `session_bridge_verify_roles` checks every current-roster session
+  for preset, workspace cwd, read-only boundary, approved model/provider/reasoning effort and title.
+  Mismatches are quarantined automatically by renaming to `.` and archiving where supported (DSH
+  archive via `workspaceRegistry`; rename-only fallback elsewhere); the Leader itself and unrelated
+  sessions are never touched and nothing is permanently deleted. Every verification call appends an
+  audit record to `<DSH_HOME>/kflow-runs/role-verification-audit.jsonl`, which Leader cites in G0
+  evidence. Role setup must verify before goal brainstorming and G0 dispatch.
+- **Brainstorm gate:** only after role setup verifies does Leader ask for the goal/task and run
+  scan-informed structured brainstorming with recommendations; human approval precedes G0 and
+  Coordinator dispatch.
 - Model policy: free models first (quality-reviewed), then owner-confirmed subscription/token plans,
   then cheapest paid with cited evidence from artificialanalysis.ai, arena.ai, openrouter.ai or
   benchlm.ai when available. Any model above **$1 per 1M input OR output tokens** is refused unless
@@ -234,6 +247,7 @@ chars, `3.23%` of 72,200 source bytes). Latest run values are stored in
 
 | Tool | Access | Purpose |
 |---|---|---|
+| `kflow_workspace_context` | Leader (`kflow`) only | Read-only workspace review for current session cwd: Git state, manifests, README, Flow Graph status and configured/inferred project code |
 | `flow_graph_status`, `flow_graph_query`, `flow_graph_node`, `flow_graph_neighbors`, `flow_graph_path`, `flow_graph_summary` | All primary roles | Bounded native code graph lookup, relationships and architecture summary |
 | `flow_graph_index` | Deep Scan or Wide Scan Editor only | Build/refresh the workspace graph |
 | `flow_memory_brief` | All primary roles | Compact graph summary plus recent Keeper records |
@@ -244,11 +258,12 @@ chars, `3.23%` of 72,200 source bytes). Latest run values are stored in
 
 ## Cross-harness session bridge
 
-The DSH Host bridge registers 12 bounded tools: `session_bridge_harnesses`,
+The DSH Host bridge registers 13 bounded tools: `session_bridge_harnesses`,
 `session_bridge_list`, `session_bridge_inspect`, `session_bridge_create`,
 `session_bridge_rename`, `session_bridge_models`, `session_bridge_select_model`,
 `session_bridge_send`, `session_bridge_wait`, `session_bridge_read_tail`,
-`session_bridge_read_evidence` and `session_bridge_bootstrap_roles`.
+`session_bridge_read_evidence`, `session_bridge_bootstrap_roles` and
+`session_bridge_verify_roles`.
 
 - Live session adapters exist for **DSH** and **OpenCode** (HTTP API via
   `KENTAUR_FLOW_OPENCODE_URL` + auth environment).

@@ -1,4 +1,138 @@
 /** Tool definitions for Kestrel Flow run operations. */
+import { spawnSync } from 'node:child_process'
+
+import { graphStatus } from '../flow-graph/engine.js'
+import { inferProjectCode, resolveProjectCode } from '../session-bridge/naming.js'
+
+const WORKSPACE_MANIFESTS = Object.freeze([
+  'package.json', 'pnpm-workspace.yaml', 'yarn.lock', 'package-lock.json', 'pyproject.toml',
+  'requirements.txt', 'Cargo.toml', 'go.mod', 'pom.xml', 'build.gradle', 'Gemfile', 'composer.json',
+  'Dockerfile', 'docker-compose.yml', 'compose.yml', 'Makefile', '.kentaur-flow.json',
+])
+const WORKSPACE_README_CANDIDATES = Object.freeze(['README.md', 'README', 'readme.md', 'readme.markdown'])
+
+function gitReadOnly(cwd, args) {
+  const result = spawnSync('git', ['-C', cwd, ...args], {
+    encoding: 'utf8',
+    timeout: 5000,
+    maxBuffer: 4 * 1024 * 1024,
+  })
+  if (result.status !== 0) return { ok: false, output: '', error: (result.stderr || result.error?.message || 'git failed').trim().slice(0, 300) }
+  return { ok: true, output: result.stdout ?? '', error: null }
+}
+
+async function workspaceContextFor(cwd, { fs, path, redactSecrets }) {
+  const resolved = path.resolve(cwd)
+  const base = {
+    cwd: resolved,
+    workspaceAvailable: false,
+    workspaceName: path.basename(resolved) || resolved,
+    git: { isRepository: false, branch: null, trackedFiles: null, dirty: null, root: null, error: null },
+    projectCode: null,
+    projectCodeSource: null,
+    inferredProjectCode: inferProjectCode(resolved),
+    manifests: [],
+    readme: { path: null, title: null, excerpt: null },
+    topLevel: { entries: 0, directories: 0, files: 0, sample: [] },
+    flowGraph: null,
+    warnings: [],
+  }
+  let stat
+  try {
+    stat = await fs.stat(resolved)
+  } catch {
+    base.warnings.push('workspace directory is not readable')
+    return base
+  }
+  if (!stat.isDirectory()) {
+    base.warnings.push('workspace path is not a directory')
+    return base
+  }
+  base.workspaceAvailable = true
+  try { await fs.realpath(resolved) } catch { base.warnings.push('workspace realpath could not be resolved') }
+  try {
+    const entries = await fs.readdir(resolved, { withFileTypes: true })
+    const names = entries.map((entry) => entry.name).sort()
+    const dirs = entries.filter((entry) => entry.isDirectory())
+    const files = entries.filter((entry) => entry.isFile())
+    base.topLevel = {
+      entries: entries.length,
+      directories: dirs.length,
+      files: files.length,
+      sample: names.slice(0, 20),
+    }
+    for (const manifest of WORKSPACE_MANIFESTS) {
+      if (names.includes(manifest)) base.manifests.push(manifest)
+    }
+    const readmeName = WORKSPACE_README_CANDIDATES.find((name) => files.some((entry) => entry.name === name))
+    if (readmeName) {
+      try {
+        const readmePath = path.join(resolved, readmeName)
+        const info = await fs.lstat(readmePath)
+        if (info.isFile() && !info.isSymbolicLink() && info.size <= 262144) {
+          const text = await fs.readFile(readmePath, 'utf8')
+          const firstHeading = /^#{1,3}\s+(.+)$/mu.exec(text)
+          const plain = text.replace(/```[\s\S]*?```/gu, ' ').replace(/[#>*_`\-]/gu, ' ').replace(/\s+/gu, ' ').trim()
+          base.readme = {
+            path: readmeName,
+            title: firstHeading ? redactSecrets(firstHeading[1].trim()).slice(0, 160) : null,
+            excerpt: redactSecrets(plain).slice(0, 240) || null,
+          }
+        }
+      } catch {
+        base.warnings.push('README could not be read')
+      }
+    } else {
+      base.warnings.push('no README found at workspace root')
+    }
+  } catch {
+    base.warnings.push('workspace top-level scan failed')
+  }
+  const gitRoot = gitReadOnly(resolved, ['rev-parse', '--show-toplevel'])
+  if (gitRoot.ok) {
+    base.git.isRepository = true
+    base.git.root = path.resolve(gitRoot.output.trim())
+    const branch = gitReadOnly(resolved, ['symbolic-ref', '--short', '-q', 'HEAD'])
+    if (branch.ok && branch.output.trim() !== '') base.git.branch = branch.output.trim()
+    else {
+      const detached = gitReadOnly(resolved, ['rev-parse', '--short', 'HEAD'])
+      if (detached.ok) base.git.branch = `detached:${detached.output.trim()}`
+    }
+    const tracked = gitReadOnly(resolved, ['ls-files'])
+    if (tracked.ok) base.git.trackedFiles = tracked.output === '' ? 0 : tracked.output.split(/\r?\n/u).filter(Boolean).length
+    else base.git.error = tracked.error
+    const dirty = gitReadOnly(resolved, ['status', '--porcelain', '--untracked-files=no'])
+    if (dirty.ok) base.git.dirty = dirty.output.trim() !== ''
+  } else if (gitRoot.error && !/not a git repository/i.test(gitRoot.error)) {
+    base.git.error = gitRoot.error
+  }
+  try {
+    const project = await resolveProjectCode(resolved)
+    if (project) {
+      base.projectCode = project.code
+      base.projectCodeSource = project.source
+    }
+  } catch { /* invalid project config falls back to inference */ }
+  try {
+    const status = await graphStatus(resolved, { checkFreshness: true })
+    base.flowGraph = {
+      indexed: status.indexed === true,
+      fresh: status.fresh === true,
+      stats: status.stats ?? { files: 0, symbols: 0, modules: 0, edges: 0, byLanguage: {} },
+      generatedAt: typeof status.generatedAt === 'string' ? status.generatedAt : '',
+      message: typeof status.message === 'string' ? status.message : '',
+    }
+    if (!base.flowGraph.indexed) base.warnings.push('Flow Graph index not built yet (Codebase Editors can build it)')
+    else if (!base.flowGraph.fresh) base.warnings.push('Flow Graph index is stale')
+  } catch {
+    base.warnings.push('Flow Graph status unavailable')
+  }
+  if (base.projectCode === null && base.inferredProjectCode !== null) {
+    base.projectCode = base.inferredProjectCode
+    base.projectCodeSource = 'inferred'
+  }
+  return base
+}
 export function createRunTools(context) {
   const {
     DEFAULT_PLAYWRIGHT_APPROVAL_TTL_MS,
@@ -253,6 +387,126 @@ export function createRunTools(context) {
           model: typeof selection?.model === 'string' ? selection.model : null,
           reasoningEffort: typeof selection?.reasoningEffort === 'string' ? selection.reasoningEffort : null,
         }
+      },
+    },
+    {
+      name: 'kflow_workspace_context',
+      description:
+        'Leader (kflow) read-only workspace review for the current session workspace. Returns resolved cwd, workspace name, ' +
+        'Git branch/tracked-file/dirty state when present, manifests, README title/excerpt, top-level sample, configured or ' +
+        'inferred project code and native Flow Graph freshness. Call immediately after kflow_preflight before asking the human ' +
+        'for a repository or directory; do not ask for a target path when the session already has a valid cwd.',
+      parameters: {
+        type: 'object',
+        properties: {
+          cwd: { type: 'string', description: 'Optional absolute workspace override; defaults to the current session cwd.' },
+        },
+        required: [],
+        additionalProperties: false,
+      },
+      timeoutMs: 30000,
+      output: {
+        schema: {
+          type: 'object',
+          properties: {
+            sessionId: { type: 'string' },
+            cwd: { type: 'string' },
+            workspaceAvailable: { type: 'boolean' },
+            workspaceName: { type: 'string' },
+            git: {
+              type: 'object',
+              properties: {
+                isRepository: { type: 'boolean' },
+                branch: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                trackedFiles: { oneOf: [{ type: 'integer' }, { type: 'null' }] },
+                dirty: { oneOf: [{ type: 'boolean' }, { type: 'null' }] },
+                root: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                error: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+              },
+              required: ['isRepository', 'branch', 'trackedFiles', 'dirty', 'root', 'error'],
+              additionalProperties: false,
+            },
+            projectCode: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+            projectCodeSource: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+            inferredProjectCode: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+            manifests: { type: 'array', items: { type: 'string' } },
+            readme: {
+              type: 'object',
+              properties: {
+                path: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                title: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                excerpt: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+              },
+              required: ['path', 'title', 'excerpt'],
+              additionalProperties: false,
+            },
+            topLevel: {
+              type: 'object',
+              properties: {
+                entries: { type: 'integer' },
+                directories: { type: 'integer' },
+                files: { type: 'integer' },
+                sample: { type: 'array', items: { type: 'string' } },
+              },
+              required: ['entries', 'directories', 'files', 'sample'],
+              additionalProperties: false,
+            },
+            flowGraph: {
+              oneOf: [
+                {
+                  type: 'object',
+                  properties: {
+                    indexed: { type: 'boolean' },
+                    fresh: { type: 'boolean' },
+                    stats: { type: 'object', additionalProperties: true },
+                    generatedAt: { type: 'string' },
+                    message: { type: 'string' },
+                  },
+                  required: ['indexed', 'fresh', 'stats', 'generatedAt', 'message'],
+                  additionalProperties: false,
+                },
+                { type: 'null' },
+              ],
+            },
+            warnings: { type: 'array', items: { type: 'string' } },
+          },
+          required: ['sessionId', 'cwd', 'workspaceAvailable', 'workspaceName', 'git', 'projectCode', 'projectCodeSource', 'inferredProjectCode', 'manifests', 'readme', 'topLevel', 'flowGraph', 'warnings'],
+          additionalProperties: false,
+        },
+        render(_args, value) {
+          const lines = [
+            `kflow_workspace_context(${value.sessionId}): cwd=${value.cwd} name=${value.workspaceName} available=${value.workspaceAvailable}`,
+            `projectCode=${value.projectCode ?? 'unknown'} (${value.projectCodeSource ?? 'none'}); inferred=${value.inferredProjectCode ?? 'none'}`,
+            `git=${value.git.isRepository ? `yes branch=${value.git.branch ?? 'unknown'} tracked=${value.git.trackedFiles ?? 'unknown'} dirty=${value.git.dirty ?? 'unknown'}` : 'no'}`,
+            `manifests=[${value.manifests.join(', ')}]; readme=${value.readme.path ? `${value.readme.path} title=${JSON.stringify(value.readme.title)}` : 'none'}`,
+            `flowGraph=${value.flowGraph ? `indexed=${value.flowGraph.indexed} fresh=${value.flowGraph.fresh}` : 'unavailable'}`,
+            `warnings=${value.warnings.length ? value.warnings.join('; ') : 'none'}`,
+          ]
+          return [{ type: 'text', text: lines.join('\n') }]
+        },
+      },
+      async execute(args, exec) {
+        const agent = callerAgent(exec)
+        requireKFlow(ctx, exec)
+        const permission = inspectPermission(ctx, agent.session)
+        if (!permission.readOnly) {
+          throw new ToolInputError(`kflow_workspace_context requires the read-only permission preset (current: ${permission.permissionPreset}); call kflow_preflight first`)
+        }
+        let sessionCwd = null
+        try {
+          sessionCwd = typeof agent.session?.header?.cwd === 'string' && agent.session.header.cwd.trim() !== ''
+            ? agent.session.header.cwd.trim()
+            : null
+        } catch {
+          sessionCwd = null
+        }
+        const requested = args?.cwd === undefined || args.cwd === null || args.cwd === ''
+          ? sessionCwd
+          : requireNonEmptyString(args.cwd, 'cwd', 4096)
+        if (requested === null) throw new ToolInputError('current session has no workspace cwd; ask the human for the target directory')
+        if (!path.isAbsolute(requested)) throw new ToolInputError('workspace cwd must be an absolute path')
+        const contextInfo = await workspaceContextFor(requested, { fs, path, redactSecrets })
+        return { sessionId: agent.session.id, ...contextInfo }
       },
     },
     {

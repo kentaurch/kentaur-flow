@@ -35,18 +35,29 @@ Role labels: `Leader`, `Coordinator`, `Designer`, `DS Editor`, `WS Editor`, `Pen
 
 Project codes: `KT` = Kentaur Trade, `KS` = Kentaur Soft, `KF` = Kentaur Flow; accept future
 uppercase 2-8 character codes. Resolve from explicit input or workspace `.kentaur-flow.json`
-(`{"projectCode":"KT"}`), `.kentaur-flow/project.json`, or `.kentaur-flow/config.json`; if absent,
-ask Leader/human at G0. Coordinator may create/rename sessions it created under this convention
-without permission; unrelated existing-session renames need fresh human Yes.
+(`{"projectCode":"KT"}`), `.kentaur-flow/project.json`, or `.kentaur-flow/config.json`. When absent,
+Leader bootstrap infers a safe code from the workspace folder name (for example `kentaursoft-01` ->
+`KE01`, `kentaur-flow` -> `KF`) and shows it as `inferred` in the workspace/roster approval card for
+human override. Coordinator may create/rename sessions it created under this convention without
+permission; unrelated existing-session renames need fresh human Yes.
 
-## Leader bootstrap and model governance
+## Session start, Leader bootstrap, verification and model governance
 
-1. At G0 **Leader** (`kflow`) asks the human whether to create needed role sessions automatically
-   under the Leader's current workspace/project or to provide existing chat session IDs manually.
-   `session_bridge_bootstrap_roles` implements this choice. Only Leader may call it; it never
-   creates Tester root sessions.
-2. Automatic mode creates sessions under the Leader workspace (or a subfolder) and uses one batch
-   human approval card for the full role roster, sessions and models.
+0. **Automatic workspace first:** On a new conversation Leader calls `kflow_preflight` then
+   `kflow_workspace_context` before asking the human anything. It uses the session cwd automatically
+   (read-only scan: path, Git branch/tracked files/dirty, manifests, README, Flow Graph status and
+   configured/inferred project code), presents the review summary, and asks one workspace
+   confirmation question. It never asks for a repo/directory when cwd is valid.
+1. After workspace confirmation **Leader** (`kflow`) asks whether to create needed role sessions
+   automatically under the Leader's current workspace/project or to provide existing chat session
+   IDs manually. `session_bridge_bootstrap_roles` implements this choice. Only Leader may call it;
+   it never creates Tester root sessions. Calling `mode: "ask"` without roles returns pending
+   automatic-mode instructions after the human chooses automatic so Leader can collect model
+   choices first.
+2. Automatic mode creates sessions under the Leader workspace (or a subfolder) after one batch
+   human approval card for the full role roster, sessions, models, tiers and pricing evidence.
+   Project code is resolved from workspace config or inferred from the folder and displayed with
+   its source in the card.
 3. **Model selection policy** (Leader only asks the human):
    - prefer currently free models, after reviewing quality/benchmarks;
    - otherwise models covered by an explicitly human-confirmed subscription/token plan;
@@ -61,6 +72,22 @@ without permission; unrelated existing-session renames need fresh human Yes.
    selection back. Changes are session-local and never alter global defaults.
 5. `session_bridge_models({ harness })` lists selectable models/effort values. Reasoning defaults
    to `"default"` unless a supported level is explicitly selected.
+6. **Verify and quarantine current roster:** Immediately after automatic bootstrap or manual IDs,
+   Leader calls `session_bridge_verify_roles({ cwd, projectCode, roles: [{ agentPreset, sessionId,
+   provider, model, reasoningEffort?, expectedPermission }] })`. It checks agent preset, matching
+   cwd, read-only boundary for read-only roles, approved provider/model/effort and exact naming
+   title; current-roster mismatches are auto-quarantined by renaming the title to `.` and archiving
+   where the adapter supports it (DSH uses `workspaceRegistry.archiveSession({ stopActivity: true })`;
+   adapters without archive report the limitation and still rename `.`). The tool never deletes
+   sessions permanently and never touches the Leader itself or unrelated sessions outside the supplied
+   current roster. Missing/quarantined sessions must be replaced by the human or re-provisioned until
+   `allVerified: true`. Every call appends one JSONL audit record (including failures and quarantine
+   outcomes) to `<DSH_HOME>/kflow-runs/role-verification-audit.jsonl` (or under `DSH_KFLOW_RUNS_DIR`);
+   the result includes `audit.recorded`, `audit.path` and `audit.error`. Leader must cite the audit
+   path/status and quarantined/missing roles in G0 evidence and the LOCKED SCOPE.
+7. Only after role setup verifies does Leader ask the goal/task and run scan-informed brainstorming
+   (options with recommendation, why and trade-offs); human approves the brainstorm plan before G0
+   lock and Coordinator dispatch.
 
 ## Keeper project Markdown knowledge base
 

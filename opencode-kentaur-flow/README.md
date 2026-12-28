@@ -48,7 +48,7 @@ slash commands and optional Playwright MCP for QA.
 
 | Agent | Mode | Boundary |
 |---|---|---|
-| `kentaur-leader` | primary | Read-only final verifier/leader; full read-only project tools + internet (`websearch`, `webfetch`, browser); asks human auto/manual session provisioning and model choices; never edits code; never spawns subagents |
+| `kentaur-leader` | primary | Read-only final verifier/leader; full read-only project tools + internet (`websearch`, `webfetch`, browser); on startup auto-detects/reviews the active workspace and asks one confirmation, asks auto/manual provisioning and free-first model choices with approval before creation, verifies role sessions and reports missing archive/quarantine tooling, then asks the goal and scan-informed brainstorm before dispatch; never edits code; never spawns subagents |
 | `kentaur-coordinator` | primary | Read-only coordination and evidence audit; no writes, no subagents |
 | `kentaur-designer` | primary | Read-only UI/layout specialist; no shell/web/browser; AI Studio screenshot tooling is not ported (configure AI Studio MCP or report `BLOCKED`) |
 | `kentaur-deep-scan-editor` | primary | **Deep Scan Editor — Standard Mode**: focused deep file/module writer; graph indexing + Keeper writes; same-agent subagents only |
@@ -110,11 +110,12 @@ Commands: `/kentaur-flow-status`, `/kentaur-flow-brief`, `/kentaur-flow-index`,
 | `KENTAUR_FLOW_PLAYWRIGHT_MCP_*` | unset | Optional Playwright MCP config |
 
 Not ported in this adapter (report `BLOCKED`/unavailable honestly or coordinate through a DSH
-Coordinator): session create/rename/model-selection UI and wait/raw evidence tools, DSH ledger
-(`kflow_run_*`), `designer_preflight`, native Kentaur AI Studio tools, `playwright_target_approve`
-and the DSH session bridge bootstrap. OpenCode agent rules enforce read-only/role boundaries at
-the permission layer; verify each session's actual agent/permissions with
-`kentaur_flow_session_inspect`.
+Coordinator): session create/rename/model-selection UI, session archive/quarantine and the role-verification audit ledger, wait/raw evidence tools, DSH ledger (`kflow_run_*`), `designer_preflight`, native Kentaur AI Studio tools,
+`playwright_target_approve` and the DSH session bridge bootstrap. OpenCode agent rules enforce
+read-only/role boundaries at the permission layer; verify each session's actual
+agent/permissions/model/title with `kentaur_flow_session_inspect`, report that sessions cannot be
+archived here, and never use an invalid session. Only after role setup is verified should Leader
+ask for the goal and propose scan-informed brainstorm options before G0/dispatch.
 
 ## Test and verify
 

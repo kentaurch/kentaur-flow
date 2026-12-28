@@ -13,7 +13,7 @@ export class ToolInputError extends Error {
   }
 }
 
-/** Tool names owned by this plugin. Exactly twelve, all bounded. */
+/** Tool names owned by this plugin. Exactly thirteen, all bounded. */
 export const TOOL_NAMES = Object.freeze([
   'session_bridge_harnesses',
   'session_bridge_list',
@@ -27,6 +27,7 @@ export const TOOL_NAMES = Object.freeze([
   'session_bridge_read_tail',
   'session_bridge_read_evidence',
   'session_bridge_bootstrap_roles',
+  'session_bridge_verify_roles',
 ])
 
 /** Presets allowed to manage other root sessions (Leader asks; Coordinator applies changes). */

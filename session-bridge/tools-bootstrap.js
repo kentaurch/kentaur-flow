@@ -3,7 +3,7 @@
 import { isAbsolute } from 'node:path'
 
 import { chooseModelCandidate } from './model-policy.js'
-import { resolveProjectCode, roleTitleForPreset, buildRoleSessionTitle } from './naming.js'
+import { inferProjectCode, resolveProjectCode, roleTitleForPreset, buildRoleSessionTitle } from './naming.js'
 import { ROLE_LABELS, ToolInputError, requireNonEmptyString } from './tool-shared.js'
 
 const AUTO_LABEL = 'Create automatically under workspace (Recommended)'
@@ -75,7 +75,7 @@ export function createBootstrapTools(context) {
             },
           },
         },
-        required: ['roles'],
+        required: [],
         additionalProperties: false,
       },
       timeoutMs: 120000,
@@ -89,6 +89,7 @@ export function createBootstrapTools(context) {
             harnessCode: { type: 'string' },
             cwd: { type: 'string' },
             projectCode: { type: 'string' },
+            projectCodeSource: { type: 'string' },
             sessions: {
               type: 'array',
               items: {
@@ -109,12 +110,12 @@ export function createBootstrapTools(context) {
             },
             instructions: { type: 'string' },
           },
-          required: ['mode', 'approved', 'harness', 'harnessCode', 'cwd', 'projectCode', 'sessions', 'instructions'],
+          required: ['mode', 'approved', 'harness', 'harnessCode', 'cwd', 'projectCode', 'projectCodeSource', 'sessions', 'instructions'],
           additionalProperties: false,
         },
         render(_args, value) {
           const lines = [
-            `session_bridge_bootstrap_roles: mode=${value.mode} approved=${value.approved} harness=${value.harnessCode} cwd=${value.cwd} project=${value.projectCode}`,
+            `session_bridge_bootstrap_roles: mode=${value.mode} approved=${value.approved} harness=${value.harnessCode} cwd=${value.cwd} project=${value.projectCode} (${value.projectCodeSource})`,
           ]
           for (const session of value.sessions) {
             lines.push(`- ${session.agentPreset}: ${session.sessionId} ${JSON.stringify(session.title)} model=${session.provider ?? '?'}/${session.model ?? '?'}${session.reasoningEffort ? `:${session.reasoningEffort}` : ''} tier=${session.tier} (${session.policyReason})`)
@@ -150,10 +151,11 @@ export function createBootstrapTools(context) {
           throw new ToolInputError(error instanceof Error ? error.message : String(error))
         }
         if (!project) {
-          throw new ToolInputError('project code missing: pass projectCode or configure {"projectCode":"KT"} in .kentaur-flow.json')
+          const inferred = inferProjectCode(cwd)
+          if (inferred !== null) project = { code: inferred, source: 'inferred' }
         }
-        if (!Array.isArray(args?.roles) || args.roles.length === 0) {
-          throw new ToolInputError('roles must be a non-empty array of { agentPreset, modelCandidates }')
+        if (!project) {
+          throw new ToolInputError('project code missing: pass projectCode or configure {"projectCode":"KT"} in .kentaur-flow.json')
         }
 
         let mode = typeof args?.mode === 'string' ? args.mode : 'ask'
@@ -179,11 +181,24 @@ export function createBootstrapTools(context) {
             harnessCode: adapter.code,
             cwd,
             projectCode: project.code,
+            projectCodeSource: project.source,
             sessions: [],
-            instructions: 'Ask the human for existing root chat session IDs per role, then verify each with session_bridge_inspect (cwd, preset, permission, model) before G0. No sessions were created.',
+            instructions: 'Ask the human for existing root chat session IDs and the approved provider/model per role, then verify/quarantine with session_bridge_verify_roles (preset, cwd, permission, model, title) before G0. No sessions were created.',
           }
         }
-
+        if (!Array.isArray(args?.roles) || args.roles.length === 0) {
+          return {
+            mode: 'automatic',
+            approved: false,
+            harness: adapter.id,
+            harnessCode: adapter.code,
+            cwd,
+            projectCode: project.code,
+            projectCodeSource: project.source,
+            sessions: [],
+            instructions: 'Automatic provisioning selected. Ask the human which provider/model to use per role (recommend free models first with quality review, then owner-confirmed subscription/token plans, then cheapest paid within the $1/1M input-or-output cap with cited evidence), then call session_bridge_bootstrap_roles again with mode "automatic" and roles [{ agentPreset, modelCandidates: [...] }] for one batch approval card. No sessions were created.',
+          }
+        }
         const normalizedRoles = args.roles.map(normalizeRoleCandidate)
         const seen = new Set()
         const selections = []
@@ -220,7 +235,7 @@ export function createBootstrapTools(context) {
           '',
           `Harness: ${adapter.label} (${adapter.code})`,
           `Workspace: ${cwd}`,
-          `Project code: ${project.code}`,
+          `Project code: ${project.code} (${project.source})`,
           '',
           ...selections.map((item) => `- ${item.agentPreset} → ${item.title}: ${item.selected.provider}/${item.selected.model}${item.selected.reasoningEffort ? `:${item.selected.reasoningEffort}` : ''} [${item.tier}] — ${item.policyReason}${item.selected.sourceUrl ? ` (${item.selected.sourceUrl})` : ''}`),
           '',
@@ -287,8 +302,9 @@ export function createBootstrapTools(context) {
           harnessCode: adapter.code,
           cwd,
           projectCode: project.code,
+          projectCodeSource: project.source,
           sessions,
-          instructions: 'Verify each created session with session_bridge_inspect and record the approved roster/models/pricing evidence in the Leader ledger. For read-only roles, have each session call kflow_preflight. Models remain session-local and never change global defaults.',
+          instructions: 'Immediately call session_bridge_verify_roles with this cwd, projectCode and the approved roster (sessionId, agentPreset, provider, model, reasoningEffort, expectedPermission). It verifies preset, cwd, permission, model and title and quarantines current-roster mismatches (rename to "." plus archive where supported). Ask the human for replacements for quarantined/missing roles, and record the approved roster/models/pricing evidence in the Leader ledger. For read-only roles, have each session call kflow_preflight. Models remain session-local and never change global defaults.',
         }
       },
     },

@@ -60,6 +60,14 @@ defaults to `custodian`), `KENTAUR_FLOW_WORKSPACE` (workspace override).
 
 ## Role and capability limits
 
+- Session startup order: Leader auto-detects and reviews the active workspace (never asks for a
+  directory when the workspace is known), asks one confirmation, asks auto vs manual role-session
+  provisioning, recommends free-first models within the $1/1M input-or-output cap with cited
+  evidence and requires human approval before creating sessions, verifies each role session's
+  preset/cwd/permission/model/title, then asks the goal and approved scan-informed brainstorm
+  before G0/dispatch. This MCP bridge has no live session create/rename/archive/quarantine API or
+  role-verification audit ledger: report that limitation honestly and never use an unverified
+  session.
 - Internet access: only Leader (`kflow`) and Researcher (`research`). An MCP bridge cannot grant
   internet tools; configure your harness accordingly.
 - Only `deep-scan-editor`/`wide-scan-editor` may edit project code. `kentaur_flow_graph_index` in

@@ -80,6 +80,8 @@ export async function verifyPackage() {
   check('README model policy', readme.includes('auto/manual') && readme.includes('model choices'), 'README must document Leader bootstrap/model authority')
 
   const source = await fs.readFile(path.join(ROOT, 'src', 'index.js'), 'utf8')
+  check('README startup workflow', readme.includes('auto-detects') && readme.includes('workspace') && readme.includes('quarantine') && readme.includes('brainstorm'), 'README must document workspace startup, role verification/quarantine limits and brainstorm order')
+  check('leader startup prompt', source.includes('automatically use the current session workspace') && source.includes('quarantine') && source.includes('brainstorm'), 'Leader role prompt must document automatic workspace startup, quarantine limits and brainstorm approval order')
   check('native tools registered', ['preflight', 'graph_index', 'graph_query', 'memory_brief', 'keeper_add', 'keeper_search', 'keeper_get', 'rulebook_add', 'qa_evidence_write', 'session_send', 'trainer_lesson_search', 'trainer_lesson_add', 'trainer_proposal_create', 'trainer_proposal_approve'].every((name) => source.includes(`'${name}'`)), 'missing tool definition')
   check('role agents defined', ['kentaur-leader', 'kentaur-coordinator', 'kentaur-designer', 'kentaur-deep-scan-editor', 'kentaur-wide-scan-editor', 'kentaur-researcher', 'kentaur-egm', 'kentaur-keeper', 'kentaur-tester', 'kentaur-pentester', 'kentaur-trainer'].every((id) => source.includes(`'${id}'`)), 'missing role agent')
   check('no legacy role agents', !source.includes("'kentaur-reviewer'") && !source.includes("'kentaur-custodian'") && !source.includes("'kentaur-editor'") && !source.includes("'kentaur-ptc'"), 'legacy role agents still registered')

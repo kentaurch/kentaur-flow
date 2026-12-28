@@ -204,10 +204,10 @@ function eventRecord(type, seq, data) {
 }
 
 describe('extension inventory', () => {
-  it('registers all twelve bridge tools, manager presets and model-approval schema', () => {
+  it('registers all thirteen bridge tools, manager presets and model-approval schema', () => {
     const { tools } = makeTools()
     assert.deepEqual(Object.keys(tools).sort(), [...TOOL_NAMES].sort())
-    assert.equal(TOOL_NAMES.length, 12)
+    assert.equal(TOOL_NAMES.length, 13)
     assert.deepEqual([...MANAGER_PRESETS], ['kflow', 'orchestrator'])
     assert.equal(TOOL_NAMES.includes('session_bridge_harnesses'), true)
     assert.deepEqual([...GUARD_DECISIONS], ['Fix first', 'Proceed once', 'Stop'])

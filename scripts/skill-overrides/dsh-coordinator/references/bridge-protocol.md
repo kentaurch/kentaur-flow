@@ -1,4 +1,4 @@
-> **OpenCode adapter:** This file documents the OpenCode server plugin's session coordination surface only. DSH-only tools (`session_bridge_harnesses`, `session_bridge_list`, `session_bridge_create`, `session_bridge_rename`, `session_bridge_models`, `session_bridge_select_model`, `session_bridge_send`, `session_bridge_wait`, `session_bridge_read_tail`, `session_bridge_read_evidence`, `session_bridge_bootstrap_roles`, `designer_preflight`, `kflow_run_*`, `kentaur_ai_studio_*`, `playwright_target_approve`) are not provided by this adapter; report them unavailable/BLOCKED honestly or coordinate through a DSH Coordinator when available.
+> **OpenCode adapter:** This file documents the OpenCode server plugin's session coordination surface only. DSH-only tools (`session_bridge_harnesses`, `session_bridge_list`, `session_bridge_create`, `session_bridge_rename`, `session_bridge_models`, `session_bridge_select_model`, `session_bridge_send`, `session_bridge_wait`, `session_bridge_read_tail`, `session_bridge_read_evidence`, `session_bridge_bootstrap_roles`, `session_bridge_verify_roles`, `designer_preflight`, `kflow_run_*`, `kentaur_ai_studio_*`, `playwright_target_approve`) are not provided by this adapter; report them unavailable/BLOCKED honestly or coordinate through a DSH Coordinator when available.
 
 # OpenCode session coordination protocol
 
@@ -44,6 +44,7 @@ kentaur_flow_session_context({ sessionId, maxMessages? })
   where the host supports it; project code comes from G0 or workspace `.kentaur-flow.json`. This
   adapter cannot create/rename sessions or select models; report that limitation and relay approved
   choices to a DSH Coordinator/bridge when available.
+* **Startup order (shared contract):** auto-detect the session workspace (never ask for directory when cwd is valid), confirm workspace review, ask auto vs manual role-session provisioning, approve models (free first/subscribed/paid cap) before creating sessions, verify role sessions against expected preset/cwd/permission/model/title and quarantine current-roster mismatches (rename `.` + archive where supported; this adapter exposes rename/model inspection only), then ask goal and approve scan-informed brainstorming before G0/Coordination. Report unavailable DSH-only workspace-context/quarantine tools honestly.
 * Only **Leader** (`kentaur-leader`, KFlow Mode) asks the human which model each chat session
   should use. Policy: free models first (quality-reviewed), then owner-confirmed subscription/token
   plans, then cheapest paid with cited evidence (artificialanalysis.ai / arena.ai / openrouter.ai /

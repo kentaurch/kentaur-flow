@@ -5,7 +5,7 @@
 [Back to Kentaur Flow overview](../../README.md) · [All harness guides](../harnesses.md)
 
 Kentaur Flow runs as a native bundle for **DeepSeek Harness (DSH)** (`DSH`). It adds the complete
-multi-role workflow: 11 read-only/editor presets, Flow Graph/Keeper tools, the 12-tool session
+multi-role workflow: 11 read-only/editor presets, Flow Graph/Keeper tools, the 13-tool session
 bridge, universal rulebook, run ledger, role guards and Skill bundle.
 
 ## Requirements
@@ -60,18 +60,27 @@ The installer records its changes in `$DSH_HOME/.kentaur-flow-install.json`.
 DSH_HOME="$HOME/.dsh" node ./kentaur-flow/bin/uninstall.mjs --profile web
 ```
 
+## Startup workflow
+
+New KFlow conversations call `kflow_preflight` and `kflow_workspace_context` automatically, review
+and confirm the detected workspace, provision role sessions with human approval, verify/quarantine
+current-roster mismatches (rename `.` + DSH workspace archive where available), write a durable audit
+record under `kflow-runs/role-verification-audit.jsonl`, then ask the goal and run the approved
+scan-informed brainstorm before G0 and Coordinator dispatch.
+
 ## DSH-specific capabilities
 
 - **Native presets:** Leader `kflow`, Coordinator `orchestrator`, Designer `designer`, Deep Scan
   Editor `deep-scan-editor`, Wide Scan Editor `wide-scan-editor`, Researcher `research`, Pentester
   `cybersecurity`, QA/EGM `egm`, Tester `tester` subagent, Keeper Agent `custodian`, Trainer
   `teaching`.
-- **Host tools:** 17 KFlow operations tools, 11 native Flow Graph/Keeper tools and 12 bounded
-  session-bridge tools (`session_bridge_harnesses`, `session_bridge_list`,
-  `session_bridge_inspect`, `session_bridge_create`, `session_bridge_rename`,
-  `session_bridge_models`, `session_bridge_select_model`, `session_bridge_send`,
-  `session_bridge_wait`, `session_bridge_read_tail`, `session_bridge_read_evidence`,
-  `session_bridge_bootstrap_roles`).
+- **Host tools:** 18 KFlow operations tools (including `kflow_workspace_context` for automatic
+  workspace detection/review), 11 native Flow Graph/Keeper tools and 13 bounded session-bridge tools
+  (`session_bridge_harnesses`, `session_bridge_list`, `session_bridge_inspect`,
+  `session_bridge_create`, `session_bridge_rename`, `session_bridge_models`,
+  `session_bridge_select_model`, `session_bridge_send`, `session_bridge_wait`,
+  `session_bridge_read_tail`, `session_bridge_read_evidence`, `session_bridge_bootstrap_roles`,
+  `session_bridge_verify_roles`).
 - **Role boundary enforcement:** read-only lock at session start, internet allowlist for Leader
   and Researcher only, Playwright local-target guard for QA/Tester and fail-closed validation in
   `plugin/guards.js`.
