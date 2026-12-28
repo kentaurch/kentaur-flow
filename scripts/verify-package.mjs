@@ -141,7 +141,8 @@ export async function verifyPackage() {
   check('README flowchart', /```mermaid\b/.test(readme), 'README must include a Mermaid flowchart')
   check('README native graph', readme.includes('flow_graph_index') && readme.includes('flow_keeper_add'), 'README must document native Flow Graph/Keeper tools')
   check('README AI Studio repo', readme.includes('https://github.com/kentaurch/kentaur-ai-studio'), 'README must link kentaur-ai-studio repository')
-  check('README OpenCode plugin repo', readme.includes('https://github.com/kentaurch/opencode-kentaur-flow'), 'README must link opencode-kentaur-flow repository')
+  check('README OpenCode plugin location', readme.includes('https://github.com/kentaurch/kentaur-flow/tree/main/opencode-kentaur-flow'), 'README must link opencode-kentaur-flow inside kentaur-flow repository')
+  check('README no separate OpenCode repo link', !readme.includes('github.com/kentaurch/opencode-kentaur-flow'), 'README must not link a separate opencode-kentaur-flow repository')
   check('README roles', readme.includes('Internet Mode') && readme.includes('Researcher') && readme.includes('Keeper Agent'), 'README must document Internet Mode/Researcher and Keeper Agent')
   check('README cross-harness', readme.includes('GUI') && readme.includes('CLI') && readme.includes('Claude Code') && readme.includes('Codex'), 'README must document cross-harness support and badges')
   for (const client of ['DeepSeek Harness', 'Claude Code', 'ChatGPT', 'OpenCode', 'Goose', 'Cline']) {

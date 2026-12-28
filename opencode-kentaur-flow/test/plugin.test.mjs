@@ -1,0 +1,486 @@
+import assert from 'node:assert/strict'
+import { promises as fs } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, it } from 'node:test'
+
+import {
+  PLUGIN_ID,
+  PLUGIN_VERSION,
+  ROLE_AGENT_IDS,
+  createKentaurFlowPlugin,
+  internetActionRefusal,
+  isInternetOnlyAction,
+} from '../src/index.js'
+import { setDataRoot } from '../src/engine.js'
+
+const ENV_KEYS = [
+  'KENTAUR_FLOW_DATA_DIR',
+  'KENTAUR_FLOW_GRAPH_DIR',
+  'KENTAUR_FLOW_KEEPER_DIR',
+  'KENTAUR_FLOW_RECORDS_DIR',
+  'KENTAUR_FLOW_RULEBOOK_DIR',
+  'KENTAUR_FLOW_QA_EVIDENCE_DIR',
+  'KENTAUR_FLOW_LOG_FILE',
+  'XDG_DATA_HOME',
+]
+
+let root
+let ws
+let envBackup
+
+beforeEach(async () => {
+  root = await fs.mkdtemp(path.join(os.tmpdir(), 'opencode-kentaur-flow-plugin-test-'))
+  ws = path.join(root, 'project')
+  await fs.mkdir(path.join(ws, 'src'), { recursive: true })
+  await fs.writeFile(path.join(ws, 'src', 'app.js'), [
+    'export function helper(value) {',
+    '  return value + 1',
+    '}',
+    '',
+    'export function main() {',
+    '  return helper(2)',
+    '}',
+    '',
+  ].join('\n'))
+  await fs.writeFile(path.join(ws, 'README.md'), '# Fixture\n\n## Usage\n\nCall main.\n')
+  envBackup = {}
+  for (const key of ENV_KEYS) {
+    envBackup[key] = process.env[key]
+    delete process.env[key]
+  }
+  setDataRoot(null)
+})
+
+afterEach(async () => {
+  setDataRoot(null)
+  for (const key of ENV_KEYS) {
+    if (envBackup[key] === undefined) delete process.env[key]
+    else process.env[key] = envBackup[key]
+  }
+  await fs.rm(root, { recursive: true, force: true })
+})
+
+function makeSession(id, overrides = {}) {
+  return {
+    id,
+    title: `Session ${id}`,
+    agent: 'kentaur-editor',
+    model: { providerID: 'opencode', id: 'mimo-v2.6-flash-free' },
+    parentID: undefined,
+    projectID: 'project-1',
+    location: { directory: ws },
+    time: { created: 1, updated: 2 },
+    permissions: [],
+    ...overrides,
+  }
+}
+
+function makeMockContext({ options = {}, assertImpl } = {}) {
+  const tools = new Map()
+  const skills = new Map()
+  const agents = new Map()
+  const commands = new Map()
+  const disposals = []
+  const prompts = []
+  const permissions = []
+  const mcpConfigs = new Map()
+  const permissionHooks = []
+  const sessions = new Map([
+    ['root-1', makeSession('root-1', { title: 'Reviewer', agent: 'kentaur-reviewer' })],
+    ['root-2', makeSession('root-2', { title: 'Coordinator', agent: 'kentaur-coordinator' })],
+    ['child-1', makeSession('child-1', { title: 'Child', parentID: 'root-2', agent: 'kentaur-egm' })],
+  ])
+
+  const ctx = {
+    app: { name: 'cli', version: '2.3.2' },
+    location: { directory: ws, project: { id: 'project-1', directory: ws, canonical: ws } },
+    options,
+    tool: {
+      async transform(callback) {
+        const editor = {
+          namespace(namespace) {
+            ctx.toolNamespace = namespace
+          },
+          add(definition) {
+            tools.set(definition.name, definition)
+          },
+        }
+        callback(editor)
+        return { dispose: async () => disposals.push('tools') }
+      },
+    },
+    skill: {
+      async transform(callback) {
+        const editor = {
+          add(skill) {
+            skills.set(skill.id, skill)
+          },
+        }
+        callback(editor)
+        return { dispose: async () => disposals.push('skills') }
+      },
+    },
+    agent: {
+      async transform(callback) {
+        const editor = {
+          update(id, update) {
+            const current = agents.get(id) ?? {
+              id,
+              name: id,
+              request: { settings: {}, headers: {}, body: {} },
+              mode: 'primary',
+              hidden: false,
+              permissions: [{ action: '*', resource: '*', effect: 'allow' }],
+            }
+            update(current)
+            agents.set(id, current)
+          },
+        }
+        callback(editor)
+        return { dispose: async () => disposals.push('agents') }
+      },
+    },
+    command: {
+      async transform(callback) {
+        const editor = {
+          add(command) {
+            commands.set(command.name, command)
+          },
+        }
+        callback(editor)
+        return { dispose: async () => disposals.push('commands') }
+      },
+    },
+    mcp: {
+      async transform(callback) {
+        const editor = { set(name, config) { mcpConfigs.set(name, config) } }
+        callback(editor)
+        return { dispose: async () => disposals.push('mcp') }
+      },
+    },
+    permission: {
+      async assert(input) {
+        permissions.push(input)
+        if (assertImpl) return assertImpl(input)
+      },
+      async hook(name, callback) {
+        permissionHooks.push({ name, callback })
+        return { dispose: async () => disposals.push('permission-hook') }
+      },
+    },
+    session: {
+      async get({ sessionID }) {
+        if (!sessions.has(sessionID)) throw new Error(`missing session ${sessionID}`)
+        return sessions.get(sessionID)
+      },
+      async list() {
+        return { data: [...sessions.values()], cursor: { previous: null, next: null } }
+      },
+      async prompt(input) {
+        prompts.push(input)
+        return { id: 'msg-1', sessionID: input.sessionID, type: 'user' }
+      },
+      async context({ sessionID }) {
+        if (sessionID !== 'root-2') return []
+        return [
+          { role: 'user', content: [{ type: 'text', text: `Please review with key ${['sk', 'testsecretvalue1234567890'].join('-')}` }] },
+          { role: 'assistant', content: [{ type: 'text', text: 'Coordinator reply is ready.' }] },
+        ]
+      },
+    },
+  }
+  return { ctx, tools, skills, agents, commands, disposals, prompts, permissions, sessions, mcpConfigs, permissionHooks }
+}
+
+async function setupPlugin(opts = {}) {
+  const mock = makeMockContext(opts)
+  const plugin = createKentaurFlowPlugin()
+  assert.equal(plugin.id, PLUGIN_ID)
+  const cleanup = await plugin.setup(mock.ctx)
+  const callTool = async (name, input, contextOverrides = {}) => {
+    const definition = mock.tools.get(name)
+    assert.ok(definition, `missing tool ${name}`)
+    const context = {
+      sessionID: 'root-1',
+      agent: 'kentaur-editor',
+      messageID: 'message-1',
+      id: 'call-1',
+      signal: new AbortController().signal,
+      progress: async () => {},
+      ...contextOverrides,
+    }
+    return definition.execute(input ?? {}, context)
+  }
+  return { ...mock, plugin, cleanup, callTool }
+}
+
+describe('opencode-kentaur-flow server plugin', () => {
+  it('registers namespaced tools, skills, role agents and commands', async () => {
+    const dataDir = path.join(root, 'plugin-data')
+    const { ctx, tools, skills, agents, commands, callTool, cleanup, disposals } = await setupPlugin({ options: { dataDir } })
+    assert.equal(ctx.toolNamespace.name, 'kentaur_flow')
+    assert.equal(tools.size, 21)
+    assert.deepEqual([...tools.keys()].sort(), [
+      'graph_index', 'graph_neighbors', 'graph_node', 'graph_path', 'graph_query',
+      'graph_status', 'graph_summary', 'keeper_add', 'keeper_get', 'keeper_search',
+      'memory_brief', 'preflight', 'qa_evidence_write', 'rulebook_add', 'rulebook_read',
+      'rulebook_search', 'rulebook_update', 'session_context', 'session_inspect',
+      'session_list', 'session_send',
+    ])
+    for (const tool of tools.values()) assert.equal(tool.options.namespace, 'kentaur_flow')
+    assert.equal(skills.size, 11)
+    for (const id of ['dsh-delivery-contract', 'dsh-custodian', 'dsh-qa-egm', 'dsh-taste', 'dsh-internet-mode']) {
+      assert.ok(skills.has(id), `missing skill ${id}`)
+      assert.match(skills.get(id).content, /OpenCode adapter:/)
+      assert.equal(skills.get(id).autoinvoke, false)
+    }
+    assert.deepEqual([...agents.keys()].sort(), [...ROLE_AGENT_IDS].sort())
+    assert.equal(agents.has(['kentaur', 'egm', 'reviewer'].join('-')), false)
+    assert.ok(agents.get('kentaur-reviewer').permissions.some((r) => r.action === 'edit' && r.effect === 'deny'))
+    assert.ok(agents.get('kentaur-editor').permissions.some((r) => r.action === 'edit' && r.effect === 'allow'))
+    assert.ok(agents.get('kentaur-custodian').permissions.some((r) => r.action === 'kentaur_flow_rulebook_write' && r.effect === 'ask'))
+    const internet = agents.get('internet-mode')
+    assert.equal(internet.mode, 'all')
+    assert.equal(internet.hidden, false)
+    assert.ok(internet.permissions.some((r) => r.action === 'webfetch' && r.effect === 'allow'))
+    assert.ok(internet.permissions.some((r) => r.action === 'websearch' && r.effect === 'allow'))
+    assert.ok(internet.permissions.some((r) => r.action === 'browser' && r.effect === 'allow'))
+    assert.ok(internet.permissions.some((r) => r.action === 'mcp__playwright__*' && r.effect === 'deny'))
+    assert.ok(internet.permissions.some((r) => r.action === 'subagent' && r.resource === 'internet-mode' && r.effect === 'allow'))
+    assert.ok(agents.get('kentaur-egm').permissions.some((r) => r.action === 'mcp__playwright__*' && r.effect === 'allow'))
+    assert.ok(agents.get('kentaur-reviewer').permissions.some((r) => r.action === 'webfetch' && r.effect === 'deny'))
+    assert.ok(agents.get('kentaur-egm').permissions.some((r) => r.action === 'webfetch' && r.effect === 'deny'))
+    assert.deepEqual([...commands.keys()].sort(), [
+      'kentaur-flow-brief', 'kentaur-flow-index', 'kentaur-flow-roles', 'kentaur-flow-status',
+    ])
+    const preflight = await callTool('preflight', {}, { agent: 'kentaur-reviewer' })
+    const report = JSON.parse(preflight.content)
+    assert.equal(report.plugin, PLUGIN_ID)
+    assert.equal(report.version, PLUGIN_VERSION)
+    assert.equal(report.agent, 'kentaur-reviewer')
+    assert.equal(report.location, ws)
+    assert.equal(report.rulebook.taste.startsWith(path.join(dataDir, 'rulebook')), true)
+    await cleanup()
+    assert.deepEqual(disposals.sort(), ['agents', 'commands', 'permission-hook', 'skills', 'tools'])
+  })
+
+  it('indexes and queries the native Flow Graph with role and permission guards', async () => {
+    const dataDir = path.join(root, 'plugin-data-graph')
+    const { callTool, permissions } = await setupPlugin({ options: { dataDir } })
+    const missing = await callTool('graph_status', {})
+    assert.match(missing.content, /indexed=false/)
+    await assert.rejects(
+      callTool('graph_index', {}, { agent: 'kentaur-reviewer' }),
+      /requires one of/,
+    )
+    await assert.rejects(
+      callTool('graph_index', {}, { agent: 'internet-mode' }),
+      /requires one of/,
+    )
+    const indexed = await callTool('graph_index', {})
+    assert.match(indexed.content, /indexed 2 files/)
+    assert.equal(permissions.some((p) => p.action === 'kentaur_flow_graph_index' && p.resources[0] === ws), true)
+    const status = await callTool('graph_status', {})
+    assert.match(status.content, /indexed=true fresh=true/)
+    const query = await callTool('graph_query', { query: 'main', kind: 'function' })
+    assert.match(query.content, /function\] main/)
+    const main = (await callTool('graph_query', { query: 'main', kind: 'function' })).content
+    const mainId = main.match(/(sym:[^\s]+)/u)?.[1]
+    assert.ok(mainId)
+    const node = await callTool('graph_node', { id: mainId })
+    assert.match(node.content, /outgoing=/)
+    const neighbors = await callTool('graph_neighbors', { id: mainId })
+    assert.match(neighbors.content, /matching relationships/)
+    const helperId = (await callTool('graph_query', { query: 'helper', kind: 'function' })).content.match(/(sym:[^\s]+)/u)?.[1]
+    const pathResult = await callTool('graph_path', { from: mainId, to: helperId })
+    assert.match(pathResult.content, /calls/)
+    const summary = await callTool('graph_summary', { maxChars: 600 })
+    assert.match(summary.content, /FLOW GRAPH SUMMARY/)
+    assert.ok(summary.content.length <= 600)
+    const brief = await callTool('memory_brief', { maxChars: 1200 })
+    assert.match(brief.content, /KENTAUR FLOW MEMORY BRIEF/)
+    assert.equal((await callTool('keeper_search', { kind: 'graph-index' })).metadata.total, 1)
+  })
+
+  it('supports Keeper Agent writes, research records, rulebook lifecycle and QA evidence', async () => {
+    const dataDir = path.join(root, 'plugin-data-memory')
+    const { callTool, permissions } = await setupPlugin({ options: { dataDir } })
+    await assert.rejects(
+      callTool('keeper_add', { title: 'Nope', summary: 'not allowed' }, { agent: 'kentaur-reviewer' }),
+      /requires one of/,
+    )
+    const added = await callTool('keeper_add', {
+      kind: 'decision',
+      title: 'Use native graph',
+      summary: 'Query compact graph before reading whole files',
+      tags: ['perf'],
+    }, { agent: 'kentaur-custodian' })
+    const id = added.metadata.id
+    assert.match(id, /^keep-/)
+    assert.equal((await callTool('keeper_search', { query: 'native graph' })).metadata.total, 1)
+    assert.match((await callTool('keeper_get', { id })).content, /Use native graph/)
+    const research = await callTool('keeper_add', {
+      kind: 'research',
+      title: 'OpenCode permission docs',
+      summary: 'websearch and webfetch are restricted to Internet Mode.',
+      tags: ['research'],
+      refs: ['https://opencode.ai/docs/permissions/'],
+    }, { agent: 'internet-mode' })
+    assert.equal(research.metadata.kind, 'research')
+    assert.equal((await callTool('keeper_search', { kind: 'research' })).metadata.total, 1)
+    await assert.rejects(
+      callTool('keeper_add', { title: 'Bad', summary: ['api', '_key=', 'abcdefghijklmnopqrstuvwx'].join('') }, { agent: 'kentaur-editor' }),
+      /secret-shaped/,
+    )
+
+    const initial = await callTool('rulebook_read', { file: 'taste' })
+    assert.match(initial.content, /# Taste Rules/)
+    await assert.rejects(
+      callTool('rulebook_add', { file: 'taste', section: 'Never Do', rule: 'No emoji' }, { agent: 'kentaur-editor' }),
+      /requires one of/,
+    )
+    const rule = await callTool('rulebook_add', {
+      file: 'taste', section: 'Never Do', rule: 'Never use emoji in UI.', scope: 'global', severity: 'hard', reason: 'Brand rule',
+    }, { agent: 'kentaur-custodian' })
+    assert.equal(rule.metadata.id, 'T-0001')
+    assert.equal(permissions.some((p) => p.action === 'kentaur_flow_rulebook_write' && p.resources[0] === 'taste'), true)
+    assert.match((await callTool('rulebook_search', { query: 'emoji' })).content, /T-0001/)
+    const updated = await callTool('rulebook_update', {
+      file: 'taste', id: 'T-0001', rule: 'Never use emoji in rendered UI.', reason: 'clarified',
+    }, { agent: 'kentaur-custodian' })
+    assert.match(updated.content, /Never use emoji in rendered UI/)
+    const content = await fs.readFile(path.join(dataDir, 'rulebook', 'taste.md'), 'utf8')
+    assert.match(content, /\[T-0001\]/)
+    assert.match(content, /changed|updated \[T-0001\]/i)
+    await assert.rejects(
+      callTool('rulebook_add', { file: 'taste', section: 'Never Do', rule: ['api', '_key=', 'abcdefghijklmnopqrstuvwx'].join('') }, { agent: 'kentaur-custodian' }),
+      /secret-shaped/,
+    )
+
+    await assert.rejects(
+      callTool('qa_evidence_write', { filename: 'report.md', content: 'evidence' }, { agent: 'kentaur-reviewer' }),
+      /requires one of/,
+    )
+    const evidence = await callTool('qa_evidence_write', { filename: 'run/report.md', content: '# QA evidence\n' }, { agent: 'kentaur-egm' })
+    assert.match(evidence.content, /qa_evidence_write: run\/report\.md/)
+    assert.equal(await fs.readFile(path.join(dataDir, 'qa-evidence', 'run', 'report.md'), 'utf8'), '# QA evidence\n')
+    await assert.rejects(
+      callTool('qa_evidence_write', { filename: '../escape.md', content: 'no' }, { agent: 'kentaur-egm' }),
+      /relative path/,
+    )
+    await assert.rejects(
+      callTool('qa_evidence_write', { filename: 'secret.md', content: ['api', '_key=', 'abcdefghijklmnopqrstuvwx'].join('') }, { agent: 'kentaur-egm' }),
+      /secret-shaped/,
+    )
+  })
+
+  it('supports guarded session list/inspect/send/context and slash commands', async () => {
+    const dataDir = path.join(root, 'plugin-data-session')
+    const { callTool, prompts, permissions, commands } = await setupPlugin({ options: { dataDir } })
+    const list = await callTool('session_list', {}, { agent: 'kentaur-reviewer' })
+    assert.match(list.content, /root-1/)
+    assert.match(list.content, /root-2/)
+    assert.equal(list.content.includes('child-1'), false)
+    const listed = await callTool('session_list', { query: 'coordinator' }, { agent: 'kentaur-reviewer' })
+    assert.match(listed.content, /root-2/)
+    assert.equal(listed.content.includes('root-1'), false)
+    const inspected = await callTool('session_inspect', { sessionId: 'child-1' }, { agent: 'kentaur-reviewer' })
+    assert.equal(JSON.parse(inspected.content).parentId, 'root-2')
+
+    await assert.rejects(
+      callTool('session_send', { sessionId: 'root-2', text: 'hello' }, { agent: 'custom-agent' }),
+      /requires one of/,
+    )
+    const researchRequest = await callTool('session_send', {
+      sessionId: 'root-2', text: 'Please ask Researcher for current docs.', expectedAgent: 'kentaur-coordinator',
+    }, { agent: 'kentaur-designer' })
+    assert.match(researchRequest.content, /queued prompt/)
+    await assert.rejects(
+      callTool('session_send', { sessionId: 'root-1', text: 'hello' }, { agent: 'kentaur-reviewer' }),
+      /self-loop/,
+    )
+    await assert.rejects(
+      callTool('session_send', { sessionId: 'root-2', text: 'hello', expectedTitle: 'Wrong' }, { agent: 'kentaur-reviewer' }),
+      /title mismatch/,
+    )
+    await assert.rejects(
+      callTool('session_send', { sessionId: 'root-2', text: 'hello', expectedAgent: 'kentaur-editor' }, { agent: 'kentaur-reviewer' }),
+      /agent mismatch/,
+    )
+    const sent = await callTool('session_send', {
+      sessionId: 'root-2', text: 'Please verify completeness.', expectedTitle: 'Coordinator', expectedAgent: 'kentaur-coordinator', expectedDirectory: ws,
+    }, { agent: 'kentaur-reviewer' })
+    assert.match(sent.content, /queued prompt/)
+    assert.equal(prompts.at(-1).sessionID, 'root-2')
+    assert.equal(prompts.at(-1).delivery, 'queue')
+    assert.equal(permissions.some((p) => p.action === 'kentaur_flow_session_send' && p.resources[0] === 'root-2'), true)
+
+    const context = await callTool('session_context', { sessionId: 'root-2' }, { agent: 'kentaur-reviewer' })
+    assert.match(context.content, /Coordinator reply is ready/)
+    assert.match(context.content, /\[REDACTED\]/)
+    assert.equal(context.content.includes('testsecretvalue1234567890'), false)
+
+    const statusCommand = commands.get('kentaur-flow-status')
+    await statusCommand.execute({
+      sessionID: 'root-1',
+      prompt: { text: 'extra context', files: [] },
+      delivery: 'queue',
+    })
+    assert.equal(prompts.at(-1).sessionID, 'root-1')
+    assert.equal(prompts.at(-1).delivery, 'queue')
+    assert.match(prompts.at(-1).text, /kentaur_flow_preflight/)
+    assert.match(prompts.at(-1).text, /extra context/)
+    const briefCommand = commands.get('kentaur-flow-brief')
+    await briefCommand.execute({ sessionID: 'root-1', prompt: {}, delivery: 'steer' })
+    assert.match(prompts.at(-1).text, /kentaur_flow_memory_brief/)
+    const indexCommand = commands.get('kentaur-flow-index')
+    await indexCommand.execute({ sessionID: 'root-1', prompt: {}, delivery: 'steer' })
+    assert.match(prompts.at(-1).text, /kentaur_flow_graph_index/)
+    const rolesCommand = commands.get('kentaur-flow-roles')
+    await rolesCommand.execute({ sessionID: 'root-1', prompt: {}, delivery: 'steer' })
+    assert.match(prompts.at(-1).text, /internet-mode/)
+    assert.match(prompts.at(-1).text, /Keeper Agent/)
+  })
+
+  it('registers optional Playwright MCP and enforces the Internet Mode web boundary', async () => {
+    const { callTool, mcpConfigs, permissionHooks, cleanup, disposals } = await setupPlugin({
+      options: {
+        dataDir: path.join(root, 'plugin-data-playwright'),
+        playwrightMcp: { command: ['npx', '-y', '@playwright/mcp@latest'], args: ['--headless'], cwd: ws },
+      },
+    })
+    assert.equal(mcpConfigs.has('playwright'), true)
+    const config = mcpConfigs.get('playwright')
+    assert.equal(config.type, 'local')
+    assert.deepEqual(config.command.slice(0, 4), ['npx', '-y', '@playwright/mcp@latest', '--headless'])
+    assert.equal(config.cwd, ws)
+    assert.equal(config.codemode, true)
+    assert.equal(permissionHooks.length, 1)
+    assert.equal(permissionHooks[0].name, 'evaluate')
+    const evaluate = permissionHooks[0].callback
+    for (const action of ['websearch', 'webfetch', 'browser', 'browser_navigate', 'browser.snapshot']) {
+      assert.equal(isInternetOnlyAction(action), true)
+      const denied = { action, agent: 'kentaur-reviewer', effect: 'allow' }
+      evaluate(denied)
+      assert.equal(denied.effect, 'deny')
+      assert.match(denied.message, /Internet Mode \(Researcher\)/)
+      const allowed = { action, agent: 'internet-mode', effect: 'deny' }
+      evaluate(allowed)
+      assert.equal(allowed.effect, 'deny')
+    }
+    const playwrightForEgm = { action: 'mcp__playwright__browser_navigate', agent: 'kentaur-egm', effect: 'allow' }
+    evaluate(playwrightForEgm)
+    assert.equal(playwrightForEgm.effect, 'allow')
+    const playwrightForInternet = { action: 'mcp__playwright__browser_navigate', agent: 'internet-mode', effect: 'allow' }
+    evaluate(playwrightForInternet)
+    assert.equal(playwrightForInternet.effect, 'deny')
+    assert.match(internetActionRefusal('websearch', 'kentaur-egm'), /Internet Mode/)
+    assert.equal(internetActionRefusal('mcp__playwright__browser_click', 'kentaur-egm'), undefined)
+    const graph = await callTool('graph_status', {}, { agent: 'kentaur-custodian' })
+    assert.match(graph.content, /indexed=false/)
+    await cleanup()
+    assert.ok(disposals.includes('mcp'))
+    assert.ok(disposals.includes('permission-hook'))
+  })
+})

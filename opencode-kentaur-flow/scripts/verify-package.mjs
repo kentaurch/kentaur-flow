@@ -1,0 +1,121 @@
+#!/usr/bin/env node
+/**
+ * Offline package validator for opencode-kentaur-flow.
+ * Checks package metadata, required modules/skills/docs, and scans for secrets
+ * and personal host paths. No live OpenCode state or credentials are used.
+ */
+
+import { promises as fs } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
+const SECRET_PATTERNS = [
+  ['github classic token', /\bghp_[A-Za-z0-9]{20,}/],
+  ['github fine-grained token', /\bgithub_pat_[A-Za-z0-9_]{20,}/],
+  ['openai-shaped key', /\bsk-[A-Za-z0-9_-]{16,}/],
+  ['aws access key', /\bAKIA[0-9A-Z]{16}\b/],
+  ['slack token', /\bxox[baprs]-[A-Za-z0-9-]{10,}/],
+  ['private key block', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
+  ['jwt-like token', /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/],
+  ['bearer token assignment', /\bBearer\s+[A-Za-z0-9_\-.]{20,}/],
+  ['credential assignment', /\b(?:api[_-]?key|secret|password|passwd|token)\s*[:=]\s*["']?[A-Za-z0-9_\-/.+=]{20,}/i],
+]
+const FORBIDDEN_PATTERNS = [
+  ['personal home absolute path', /\/home\/[A-Za-z0-9._-]+\//],
+  ['var-lib absolute path', /\/var\/lib\/[A-Za-z0-9._-]+\//],
+  ['session identifier', /\bsession-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/],
+]
+const REQUIRED_SKILLS = [
+  'dsh-agent-rules', 'dsh-coordinator', 'dsh-custodian', 'dsh-delivery-contract',
+  'dsh-designer', 'dsh-editor-implementer', 'dsh-internet-mode', 'dsh-qa-egm',
+  'dsh-reviewer', 'dsh-taste', 'dsh-ui-audit',
+]
+
+async function walk(dir, skip = new Set()) {
+  const files = []
+  for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+    if (skip.has(entry.name)) continue
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) files.push(...await walk(full, skip))
+    else if (entry.isFile()) files.push(full)
+  }
+  return files
+}
+
+export async function verifyPackage() {
+  const problems = []
+  const passes = []
+  const check = (label, condition, detail) => {
+    if (condition) passes.push(label)
+    else problems.push(`${label}: ${detail}`)
+  }
+
+  let pkg
+  try {
+    pkg = JSON.parse(await fs.readFile(path.join(ROOT, 'package.json'), 'utf8'))
+  } catch (error) {
+    return { passes, problems: [`package.json unreadable: ${error.message}`] }
+  }
+  check('package metadata', pkg.name === 'opencode-kentaur-flow' && pkg.license === 'MIT' && pkg.type === 'module', 'expected opencode-kentaur-flow, MIT, module')
+  check('server export', pkg.exports?.['.'] === './src/index.js', 'missing server export')
+  check('runtime dependency free', !pkg.dependencies || Object.keys(pkg.dependencies).length === 0, 'unexpected runtime dependencies')
+  for (const file of ['src/index.js', 'src/engine.js', 'src/rulebook.js', 'LICENSE', 'README.md', 'THIRD_PARTY_NOTICES.md', 'scripts/verify-opencode-load.mjs']) {
+    check(`file ${file}`, await fs.stat(path.join(ROOT, file)).then(() => true, () => false), 'missing')
+  }
+  const license = await fs.readFile(path.join(ROOT, 'LICENSE'), 'utf8')
+  check('MIT license text', license.startsWith('MIT License'), 'LICENSE must start with MIT License')
+
+  for (const name of REQUIRED_SKILLS) {
+    const skillFile = path.join(ROOT, 'skills', name, 'SKILL.md')
+    try {
+      const text = await fs.readFile(skillFile, 'utf8')
+      check(`skill ${name}`, text.startsWith('---\n') && text.includes(`name: ${name}`) && text.includes('OpenCode adapter:'), 'missing frontmatter/name/adapter note')
+    } catch {
+      check(`skill ${name}`, false, 'missing SKILL.md')
+    }
+  }
+
+  const readme = await fs.readFile(path.join(ROOT, 'README.md'), 'utf8')
+  check('README OpenCode Desktop', readme.includes('OpenCode Desktop') && readme.includes('kentaur_flow_'), 'README must document Desktop and tool namespace')
+  check('README install config', readme.includes('opencode.jsonc') && readme.includes('"plugins"'), 'README missing plugin config')
+  check('README scope limits', readme.includes('not ported') && readme.includes('Internet Mode') && readme.includes('Researcher'), 'README must state ported scope/limits and Internet Mode/Researcher')
+  check('README Keeper Agent', readme.includes('Keeper Agent') && readme.includes('kentaur_flow_keeper_add'), 'README must document Keeper Agent and keeper tools')
+
+  const source = await fs.readFile(path.join(ROOT, 'src', 'index.js'), 'utf8')
+  check('native tools registered', ['preflight', 'graph_index', 'graph_query', 'memory_brief', 'keeper_add', 'keeper_search', 'keeper_get', 'rulebook_add', 'qa_evidence_write', 'session_send'].every((name) => source.includes(`'${name}'`)), 'missing tool definition')
+  check('role agents defined', ['kentaur-reviewer', 'kentaur-coordinator', 'kentaur-designer', 'kentaur-editor', 'internet-mode', 'kentaur-egm', 'kentaur-custodian'].every((id) => source.includes(`'${id}'`)), 'missing role agent')
+  check('internet permission boundary', source.includes("INTERNET_ONLY_ACTIONS = Object.freeze(['websearch', 'webfetch', 'browser'])") && source.includes('internetActionRefusal') && source.includes("ctx.permission.hook('evaluate'"), 'missing strict Internet Mode permission hook')
+  check('optional Playwright MCP', source.includes('options.playwrightMcp') && source.includes("editor.set('playwright', config)"), 'missing optional Playwright MCP registration')
+
+  const files = await walk(ROOT, new Set(['.git', 'node_modules']))
+  let scanned = 0
+  for (const file of files) {
+    if (file === fileURLToPath(import.meta.url)) continue
+    let text
+    try {
+      text = await fs.readFile(file, 'utf8')
+    } catch {
+      continue
+    }
+    scanned += 1
+    for (const [label, pattern] of [...SECRET_PATTERNS, ...FORBIDDEN_PATTERNS]) {
+      if (pattern.test(text)) problems.push(`${label} found in ${path.relative(ROOT, file)}`)
+    }
+    const removedReviewerPattern = new RegExp('egm[_-]' + 'reviewer|kentaur-egm-' + 'reviewer', 'iu')
+    if (removedReviewerPattern.test(text)) {
+      problems.push(`removed hidden reviewer reference found in ${path.relative(ROOT, file)}`)
+    }
+  }
+  passes.push(`scanned ${scanned} text files for secrets and personal host paths`)
+  return { passes, problems, filesScanned: scanned }
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const result = await verifyPackage()
+  console.log('opencode-kentaur-flow package verification')
+  for (const pass of result.passes) console.log(`  PASS  ${pass}`)
+  for (const problem of result.problems) console.log(`  FAIL  ${problem}`)
+  console.log(`\nchecks: ${result.passes.length + result.problems.length} passed: ${result.passes.length} failed: ${result.problems.length}`)
+  if (result.problems.length > 0) process.exit(1)
+}

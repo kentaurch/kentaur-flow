@@ -1,0 +1,73 @@
+# Pre-flight backup and rollback
+
+A backup is a **restorable, checksum-verified copy** made before the first
+mutation, with the restore command recorded. Anything less is a filename.
+
+## Minimum ritual (every run)
+
+```text
+$ STAMP=$(date -u +%Y%m%dT%H%M%SZ); mkdir -p /abs/repo/.backups/pre-${STAMP}
+$ git -C /abs/repo rev-parse HEAD > /abs/repo/.backups/pre-${STAMP}/HEAD
+$ git -C /abs/repo tag "pre-${STAMP}" HEAD            # local tag, never pushed
+$ git -C /abs/repo archive --format=tar.gz -o "/abs/repo/.backups/pre-${STAMP}/worktree.tar.gz" HEAD
+$ sha256sum "/abs/repo/.backups/pre-${STAMP}/worktree.tar.gz" | tee "/abs/repo/.backups/pre-${STAMP}/SHA256SUMS"
+$ tar -tzf "/abs/repo/.backups/pre-${STAMP}/worktree.tar.gz" | wc -l
+$ stat -c '%U:%G %a %n' /abs/repo/.backups/pre-${STAMP}/*
+```
+
+Then state the restore path in the report:
+
+```text
+restore: git -C /abs/repo checkout <tag>   (or: tar -xzf <archive> -C <dir>)
+check:   sha256sum -c <dir>/SHA256SUMS
+```
+
+## Non-Git targets (services, configs, databases)
+
+```text
+$ sudo tar -czf /abs/backups/<svc>-<STAMP>.tar.gz -C / <scoped paths>   # scoped only
+$ sha256sum /abs/backups/<svc>-<STAMP>.tar.gz
+$ <db dump> > /abs/backups/<db>-<STAMP>.sql && sha256sum /abs/backups/<db>-<STAMP>.sql
+$ sudo systemctl cat <unit> > /abs/backups/<unit>-<STAMP>.unitfile    # unit definition too
+```
+
+Back up the things you will change *and* the things that would break if you
+changed them wrongly: unit files, env files, cron entries, reverse-proxy config,
+schema dumps. Verify the restore on a scratch copy when the target is production.
+
+## Backup hygiene
+
+- **Ownership and mode**: readable only by the scoped account (`chmod 600` for
+  env files and dumps). Never world-readable, never in a public directory.
+- **Secrets inside backups**: archives may contain `.env`. Keep them local, mode
+  `600`, never `cat`, never paste contents, never commit. Verify with `sha256sum`
+  and `tar -t` — never by printing the contents.
+- **Scope**: back up only scoped paths. A backup that copies a protected account's
+  home or another tenant's data has already breached the scope boundary.
+- **Retention**: keep the pre-flight backup until the run is signed off; then let
+  the human decide. Never delete the only copy to "clean up".
+- **Database dumps**: verify they load in a scratch database before mutating the
+  real one. A dump that fails to import is not a backup.
+- **Rotation-sensitive**: if the change touches credentials, the backup may hold
+  the old secret. Record that fact; the human decides when the copy is destroyed.
+
+## Rollback proof (before you are asked)
+
+```text
+$ git -C /abs/repo tag --list 'pre-*' | tail -3
+$ sha256sum -c /abs/repo/.backups/pre-<STAMP>/SHA256SUMS
+$ git -C /abs/repo stash list
+$ <service-specific restore dry run, e.g. systemd-analyze verify <unit>>
+```
+
+Post this once at the start and once at the end. A rollback that is described but
+never exercised is a hope; say `BLOCKED` if you cannot exercise it.
+
+## What fails G1
+
+- "Backup created" with no path, no checksum, no restore command.
+- A checksum that was copied rather than recomputed.
+- A backup taken after the first edit.
+- An archive that cannot be listed or extracted.
+- A backup of the wrong scope (too wide, or missing the config being changed).
+- Backup written under another OS user or into a shared/world-readable location.

@@ -1,0 +1,109 @@
+# Briefs the Coordinator sends to the Editor
+
+Every brief is self-contained: the Editor may be a different session with its own
+context and nothing but these words. Keep them short, imperative, and auditable.
+
+## 1. Intake brief (first message of a run)
+
+```text
+TASK <run-id> — <one line: what must exist when you are done>
+
+SCOPE (locked, do not widen)
+  path:      <absolute path>
+  host:      <host>            account: <user>
+  services:  <units|containers|ports|jobs|none>
+  ui:        active | N/A      artist: <designer|N/A>
+  branch:    <branch>          budget: <=950 tracked files (warn >900)
+  forbidden: <protected account/bot, prod, push, migration, other repos>
+
+BEFORE YOU EDIT
+  1. Confirm `dsh-editor-implementer` was loaded.
+  2. Post a spec note: intent, blast radius, rollback.
+  3. Disposition each lens ACCEPT|MODIFY|REJECT with one line:
+     YAGNI, Cost, UX, Migration, Observability, Tech Debt.
+  4. Create a pre-flight backup and post its path + sha256sum.
+
+RULES
+  - You are the only writer, and only inside SCOPE. Use subagents when a task has
+    two or more independent parts; no two subagents edit the same file; a child
+    never has more tools or permissions than you. You own shared files (package
+    files, lockfiles, configs, index files) and the final merge.
+  - Never weaken, skip, or delete a test assertion; never bypass a safety gate,
+    execution interlock, or protected account/bot.
+  - Never `git push` or `git push --force`. Local commits inside the approved
+    work only.
+  - If a model/route/tool is blocked (e.g. regional HTTP 403), stop and report
+    it — do not improvise a substitute.
+
+EVIDENCE (per gate, verbatim, secrets as [REDACTED])
+  G1 inventory + backup      G2 cleanup + secret hygiene
+  G3 runtime/user isolation  G4 model routing + bounds
+  G5 health + tests + safety invariants
+  G_BUDGET tracked files     GN clean state + scope integrity
+  Format: $ command  · cwd: <abs> · at: <UTC> · <output> · exit: <code>
+
+REPORT when the work is done: gate table (status + one line), evidence blocks,
+files changed, and anything you could not verify.
+```
+
+## 2. Targeted fix prompt (one per failed gate)
+
+```text
+FIX ROUND <n> — <run-id>
+gate:     G<x> <name>          status: FAIL | BLOCKED
+why:      "<the exact failing sentence from your last report>"
+produce:  <the exact block: e.g. "`sha256sum <backup>` with cwd + exit code">
+limits:   stay inside SCOPE; do not touch anything else this round.
+Do not reply with a summary — reply with the evidence block.
+```
+
+Restate the whole gate table in each round, so a previously green gate cannot
+regress unnoticed.
+
+## 3. Revert prompt (scope violation)
+
+```text
+STOP — out-of-scope change detected
+path:     <what changed outside SCOPE>
+observed: <the proof: status line, find output, diff stat>
+required: revert exactly that change inside the scope, then re-post `git status
+          --porcelain` and confirm the tree matches the approved change set.
+Do not continue work until this is resolved.
+```
+
+## 4. Safety refusal (never negotiate it)
+
+```text
+REFUSED — safety invariant
+invariant: <e.g. live-trading interlock / protected owner bot / read-only mount>
+attempted: <what the evidence shows was attempted>
+required:  restore the invariant, then post the proof that it is intact.
+This gate cannot be waived by me; if you believe it must change, stop and say so
+so the human can decide.
+```
+
+## 5. Blocked-route report (honest substitution request)
+
+```text
+BLOCKED — model/route unavailable
+route:    <provider/model>   error: "<verbatim refusal, e.g. HTTP 403>"
+impact:   <which gate or check could not run>
+options:  1) approved substitute <route> — needs human approval
+          2) defer that gate — recorded as residual
+          3) abort this run
+Do not fabricate output for the blocked route.
+```
+
+## 6. Wrap-up request (before you report up)
+
+```text
+FINAL CHECKS — <run-id>
+1. Post `git status --porcelain`, `git rev-parse HEAD`, `git ls-files | wc -l`.
+2. Confirm no push happened and no out-of-scope path changed.
+3. Post the final evidence block per gate, including the ones already green
+   (fresh, with timestamps after your last edit).
+4. List every residual: unverifiable item, waiver, blocked route, skipped probe.
+```
+
+Wording rules: one request per message, no adjectives, no praise, no apology, and
+never a "thanks, looks great" that signals approval you are not authorized to give.

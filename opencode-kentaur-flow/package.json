@@ -1,0 +1,38 @@
+{
+  "name": "opencode-kentaur-flow",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Kentaur Flow server plugin for OpenCode V2 and OpenCode Desktop: native token-saving code graph, Keeper Agent memory, rulebook, QA evidence, session coordination, role agents (including Internet Mode/Researcher), skills and commands.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": "./src/index.js",
+    "./engine": "./src/engine.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "skills",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "scripts"
+  ],
+  "scripts": {
+    "check": "node --check src/index.js && node --check src/rulebook.js && node --check src/engine.js",
+    "test": "node --test --test-concurrency=1 test/*.test.mjs",
+    "verify": "node scripts/verify-package.mjs",
+    "verify:opencode": "node scripts/verify-opencode-load.mjs"
+  },
+  "peerDependencies": {
+    "@opencode/plugin": ">=2.3.2 <3"
+  },
+  "peerDependenciesMeta": {
+    "@opencode/plugin": {
+      "optional": true
+    }
+  }
+}

@@ -1,0 +1,97 @@
+# Dispositions, lenses, and trustworthy evidence
+
+## The six EGM lenses
+
+Every non-trivial change gets a short spec note (design intent, blast radius,
+rollback) evaluated through all six lenses. Each lens ends in a disposition and a
+one-line reason. "Not applicable" is allowed only with the reason.
+
+| Lens | Question the note must answer | Typical trigger |
+|---|---|---|
+| **YAGNI** | Which of this is required by the stated goal today, and what is speculative? | New abstraction, flag, config knob, or endpoint with no current caller. |
+| **Cost** | What does this add per run: tokens, paid routes, CPU/RAM, storage, operator time? | Extra model calls, retries that multiply spend, always-on workers. |
+| **UX** | What does the human see and do differently — messages, latency, failure states, undo? | Silent retries, blocking waits, new approval prompts, changed defaults. |
+| **Migration** | What existing data, schema, config, or applied migration does this touch, and how is the old state carried forward? | Renames, schema edits, in-flight jobs, versioned configs. |
+| **Observability** | How will you prove it worked — logs, metrics, health endpoints, exit codes, gate evidence? | A change whose success cannot be observed is unverifiable. |
+| **Tech Debt** | What does this leave behind: duplication, dead code, an unowned path, a temporary shim? | Copy-paste, commented-out code, TODO without an owner. |
+
+Disposition per lens: **ACCEPT** (the note answers the question and the trade-off
+is fine), **MODIFY** (the change is right but a detail must change before
+proceeding; say exactly which and why), **REJECT** (the change is wrong for this
+scope; say what to do instead). A `REJECT` on any lens stops implementation until
+it is resolved or the human overrides it.
+
+### Vocabulary bridge to the EGM skills
+
+The `dsh-egm` skills (for example `/egm-review`, `/egm-resolve`) speak of
+**findings** and **PROPOSE FIX** items, not of dispositions. Keep one vocabulary
+in the report and translate when you consume their output:
+
+| EGM output | This contract |
+|---|---|
+| a finding that stands without a change (defended as-is) | `ACCEPT` |
+| `PROPOSE FIX` item that must change before proceeding | `MODIFY` |
+| a design choice rejected outright (fix is to do something else) | `REJECT` |
+
+Never report both vocabularies in one gate table; the reader cannot tell whether
+`PROPOSE FIX` is accepted, pending, or refused.
+
+## What makes evidence trustworthy
+
+Evidence is a claim you could not have written without observing the system. Check
+every proof against these failure shapes before grading PASS:
+
+- **Reconstructed proof.** The command's output does not match the command's
+  shape (wrong prompt, wrong indentation, missing exit code, a path that is not
+  in scope, a timestamp that predates the change).
+- **Stale proof.** The evidence predates the mutation, or the file/commit it
+  describes no longer exists. Re-run it.
+- **Borrowed proof.** Output from a different host, branch, user, container, or
+  run. The cwd, host, and account must match the locked scope tuple.
+- **Summary-instead-of-output.** "All tests pass", "backup created", "count is
+  fine" with no command. This is a claim: `FAIL`, and ask for the verbatim block.
+- **Manipulated green.** A test that was skipped, softened, or deleted; a check
+  whose threshold moved; an assertion wrapped in a try/except; a fixture that
+  now returns the expected value by construction.
+- **Substituted result.** A blocked route or model replaced by improvization, or
+  a simulated outcome presented as observed. Grade `BLOCKED` until the human
+  approves the substitution.
+- **Self-grading.** The producer's own verdict used as the audit's verdict. The
+  Reviewer re-picks the command and re-runs it; if a re-run is impossible, the
+  gate is `BLOCKED` with the reason, not `PASS`.
+
+## Independent verification recipe (Reviewer)
+
+For each gate, run at least one probe the producer did not run, and one that
+would fail loudly if the claim were false:
+
+1. Choose the probe from the gate's reference, adapted to the scope tuple.
+2. Run it read-only, capture the block, redact before pasting.
+3. Compare against the producer's block: same cwd, same host, same account, same
+   branch, timestamp after the mutation.
+4. Record the grade and the one line that justifies it.
+
+## Redaction
+
+Redact at the source and prefer probes that never read the value:
+
+- Print names and flags: `test -n "${TOKEN:-}" && echo 'TOKEN: set'`.
+- Count matches instead of printing them: `grep -c ...`.
+- Mask when you must show shape: `sed -E 's/(sk-|ghp_|AKIA|xox[bp]-)[A-Za-z0-9_-]+/\1[REDACTED]/g'`.
+- Never run `env`, `set`, `cat .env`, `docker inspect` without redaction, a
+  `printenv` on a secret, or `git log -p` over a file that once held a secret.
+- If a secret reaches the transcript, say so plainly in the report, name the
+  variable (not the value), and ask the human to rotate it.
+
+## Report skeleton (both Coordinator and Reviewer)
+
+```text
+SCOPE     <the locked tuple, one line>   MODE <pipeline mode>   BRANCH <branch>
+DISPOSITIONS  YAGNI <A/M/R> · Cost <-> · UX <-> · Migration <-> · Observability <-> · Tech Debt <->
+GATES     G0 <status>  G1 <status>  G2 <status>  G3 <status>  G4 <status>
+          G5 <status>  G_BUDGET <n> <status>  GN <status>
+EVIDENCE  one block per gate, verbatim and redacted
+FIXES     round N: gate -> what is missing -> what the Editor must produce
+RESIDUAL  every unverified item, waiver, substitution, and stall
+VERDICT   PASS | FAIL  (explicit; never implied)
+```

@@ -33,7 +33,8 @@
     "README.md",
     "THIRD_PARTY_NOTICES.md",
     "flow-graph",
-    "docs"
+    "docs",
+    "opencode-kentaur-flow"
   ],
   "scripts": {
     "test": "node scripts/run-tests.mjs",

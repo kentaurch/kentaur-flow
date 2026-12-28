@@ -1,0 +1,151 @@
+# Detailed UI audit procedure
+
+Adapted from the legacy UI audit material for DSH tools (`egm`, safe Playwright
+MCP browser tools, restricted `user_tester` subagents, `kentaur_flow_qa_evidence_write`, one
+QA evidence folder). Loaded only when UI testing is in scope.
+
+## Step 0 — Plan and evidence set-up
+
+1. State the target URL, the QA evidence folder usage, report/manifest relative
+   paths (written only with `kentaur_flow_qa_evidence_write`), and login status.
+2. Check existing reports in the QA evidence folder for the same target URL. If
+   found, enter **Re-Test + Regression mode** (see below).
+3. Test-account handling: ask the human when login is required; use only test
+   accounts/synthetic data; never guess or create accounts. Never place
+   passwords or secrets in reports, screenshots, prompts or logs; ensure login
+   screenshots show no visible password. If credentials are supplied through
+   project `.env`, use only the specific named variable required for this task
+   and never read unrelated variables or print values. If login access is
+   unavailable, mark login-blocked routes `NOT TESTED`/`BLOCKED` after testing
+   public pages.
+4. Discover all unique routes from visible navigation, links, buttons,
+   breadcrumbs, sidebars, footers and internal CTAs. No fixed page cap; stop
+   archive pagination after 3 pages. Publish the route map.
+5. Plan independent slices/waves for existing DSH capacity (no fixed subagent
+   minimum). Use `user_tester` plain-goal briefs for independent UI walkthroughs
+   and QA read-only checks for supporting evidence; run independent slices in
+   parallel where capacity allows, otherwise in small sequential waves. No two
+   subagents edit files (QA/testers never edit project files).
+
+Suggested wave coverage:
+
+| Wave | Slice | Viewports / focus |
+|---|---|---|
+| 1 | Mobile small & portrait | 360x640, 375x667: touch/thumb-zone reach, 44x44px tap targets, single-column stacking, text/number overflow |
+| 1 | Mobile large & landscape | 412x915, 430x932, 915x412: drawers/tab bars, sticky header/footer height, modal/form fit |
+| 1 | Tablet portrait & landscape | 768x1024, 1024x768: breakpoint handoffs, grid wrapping, nav transitions |
+| 1 | Desktop base & HD | 1366x768, 1920x1080: persistent header/sidebar, hierarchy, multi-column balance, keyboard/hover, density |
+| 2 | Ultrawide & themes | 2560x1440: container framing, whitespace; light/dark/color scheme across mobile and desktop where supported; `currentColor` SVG adaptation |
+| 2 | Interactive states | Drawers, modals, slide-over sheets, dropdowns, popovers, tabs, accordions, toasts, hover/focus/disabled/loading/empty/error |
+| 2 | Navigation/routing | Every link, menu, breadcrumb, CTA: destination URL, deep link, hard refresh, back/forward history, SPA state |
+| 2 | End-to-end features | Every search, filter, sort, pagination, toggle, calculator/widget, chart, copy/export/share, form validation |
+| 3 | Zero-emoji / AI-slop / tokens | DOM emoji scan + custom SVG replacement specs; generic-pattern and token-drift audit across all routes/states |
+| 3 | Console/runtime sweep | Every route + key interactions on mobile 375x667 and desktop 1920x1080; console errors, exceptions, rejections, hydration/runtime errors, failed 4xx/5xx requests |
+| 3 | Accessibility/performance/states | Keyboard tab order/focus, ARIA/names/semantics, contrast ratios, reduced motion, measured LCP/layout-shift values, loading/empty/error states |
+
+## Audit dimensions
+
+### 1. Zero emojis in rendered UI
+
+Scan every rendered DOM node and open interactive state on every route for
+emojis — headings, buttons, badges, cards, nav, tabs, dropdowns, modals,
+alerts, toasts, loading/empty states, footers. Flag each with route, exact
+emoji, visible context, selector/landmark, and propose a **custom SVG spec**:
+semantic concept, dimensions (e.g. 20x20px), stroke weight matching adjacent
+icons, and color inheritance (`currentColor` or CSS token).
+
+### 2. No AI-slop generic design
+
+First understand the intended brand/identity from the product, content and
+audience; a deliberate consistent brand choice is not slop. Look for and report
+with exact evidence (element/section, visible text, computed CSS values,
+pattern matched):
+
+- purposeless purple/blue gradients, glow, glass/blur effects
+- default/overused fonts with weak typographic hierarchy
+- unchanged component-library defaults
+- cookie-cutter centered hero, three identical feature cards, generic CTA band
+- identical icon+title+text grids / stock icons or any emojis
+- generic marketing copy that says nothing specific
+- stock/placeholder imagery or placeholder content (lorem ipsum, fake names,
+  stats, logos)
+- no distinct identity (palette/type/imagery could belong to any product)
+- uniform spacing with no rhythm, everything centered, low-contrast gray text
+- design-system token drift: conflicting font sizes/weights, mismatched button
+  heights/radii, inconsistent spacing steps, uncoordinated grays/accents
+
+### 3. Distinct mobile vs desktop perspectives
+
+- **Mobile touch lens:** intentional mobile navigation (bottom tabs, clean
+  slide-out drawer, thumb-reachable primary actions) rather than shrunk desktop
+  top bars/tiny hover menus; single-column stacking; tap targets >= 44x44px;
+  sticky header/footer clearance in portrait and landscape; scroll rhythm. A
+  desktop layout merely squeezed onto a phone is a mobile-specific defect.
+- **Desktop pointer/wide lens:** persistent top header or structured sidebar,
+  clear hierarchy, keyboard/hover affordances, purposeful multi-column grid,
+  whitespace/density balance, intentional framing at 1366x768, 1920x1080 and
+  2560x1440. A blown-up mobile layout with wasted horizontal space is a
+  desktop-specific defect.
+
+### 4. Feature verification and zero console errors
+
+- Operate every functional feature on every page: search bars, filters,
+  sorting, pagination, tabs, toggles, calculators/widgets, charts, drawers,
+  modals, copy/export/share, theme switchers, form validation. Confirm expected
+  real-world behavior. Broken, unresponsive, stuck or misleading behavior is a
+  Critical/High functional finding.
+- Monitor browser console on every route and after interactions on mobile and
+  desktop. Capture every `console.error`, uncaught exception, unhandled promise
+  rejection, hydration/runtime error, and failed API/asset request (4xx/5xx),
+  with exact message/clue, route/action and viewport.
+
+### 5. Live rendered evidence and interaction states
+
+Inspect rendered DOM and computed CSS for exact values (overflow, tap-target
+boxes, contrast, font sizes, spacing, z-index, `currentColor` SVG). Exercise
+drawers, modals, dropdowns, popovers, tabs, accordions, hover/focus/disabled/
+loading/empty/error and validation states on both form factors. Check keyboard
+tab order/focus rings, ARIA/names/semantics, contrast, `prefers-reduced-motion`,
+measured LCP/layout-shift values, and loading/empty/error states.
+
+## Re-Test + Regression mode
+
+If a prior report exists for the target URL:
+
+1. Re-verify every prior issue ID on its exact route/viewport(s) and classify
+   `FIXED`, `PARTIALLY FIXED`, or `STILL BROKEN` with verification notes.
+2. Run a full sweep across all routes, features, console logs and viewports for
+   new visual/layout/functional/console regressions.
+3. Present the re-test table and regression findings; let Coordinator/Reviewer
+   decide closure using DSH gate statuses. Do not close or claim PASS on your
+   own.
+
+## Live-site safety and rate limits
+
+- Default to validation-only form testing (empty/invalid inputs). Submit valid
+  forms only with explicit human approval and synthetic test data only.
+- Never complete real payments, send real emails/messages, create real
+  accounts, trigger destructive/mass deletions, or bypass bot protection,
+  CAPTCHA, MFA or security challenges; stop and report `BLOCKED` on any of these.
+- Live-updating values (prices, clocks, tickers) are not bugs.
+- On HTTP 429/rate limiting, throttle concurrency until responses stabilize.
+- Do not follow external links beyond confirming they open.
+- Browser viewport emulation is not real hardware; label device-only conclusions
+  `NOT VERIFIED`.
+
+## Evidence and reporting
+
+- Playwright screenshots/console/network files go only to the configured QA
+  evidence folder (Playwright output directory). Use descriptive deterministic
+  relative filenames such as
+  `<route-slug>__<mobile|tablet|desktop>__<width>x<height>__<state>.png`.
+- Text reports and optional manifest are written only with `kentaur_flow_qa_evidence_write`
+  using relative paths inside that same folder.
+- Deduplicate findings across routes/viewports into shared/global component
+  issues vs page-specific issues; label mobile-specific vs desktop-specific
+  UX/layout defects. Report highest severity first with exact evidence.
+- Verify at least every Critical/High finding before reporting; never invent
+  issues or fill evidence gaps. Report unverified items explicitly.
+- Send findings, evidence paths, rule IDs and reviewer lifecycle state to the
+  Coordinator via mandatory-guarded `kentaur_flow_session_send`; never grade final
+  sign-off.

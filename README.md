@@ -1,9 +1,9 @@
 # Kentaur Flow
 
 **Kentaur Flow** is a cross-harness, evidence-first, multi-role delivery workflow for AI coding
-harnesses. It ships as a full native plugin for **DeepSeek Harness (DSH)** and as portable
-role skills/contracts for other GUI- and CLI-capable harnesses. A separate OpenCode server
-plugin (`opencode-kentaur-flow`) brings the native Flow Graph and role agents to OpenCode.
+harnesses. It ships as a full native plugin for **DeepSeek Harness (DSH)**, a native OpenCode
+server plugin in [`opencode-kentaur-flow/`](opencode-kentaur-flow/README.md), and portable role
+skills/contracts for other GUI- and CLI-capable harnesses.
 
 ```mermaid
 flowchart TD
@@ -46,9 +46,10 @@ flowchart TD
 - **Kentaur AI Studio companion.** The renamed `kentaur-ai-studio` package and its new
   harness-agnostic local UI + MCP stdio core replace the old `dsh-ai-studio` naming and
   `dsh_ai_studio_*` tools. See https://github.com/kentaurch/kentaur-ai-studio.
-- **OpenCode plugin.** `opencode-kentaur-flow` ports Flow Graph, Keeper memory, rulebook, QA
-  evidence, session coordination, role agents (including Internet Mode/Researcher) and commands
-  to OpenCode V2/Desktop. See https://github.com/kentaurch/opencode-kentaur-flow.
+- **OpenCode plugin.** `opencode-kentaur-flow/` in this repository ports Flow Graph, Keeper
+  memory, rulebook, QA evidence, session coordination, role agents (including Internet
+  Mode/Researcher) and commands to OpenCode V2/Desktop. See
+  https://github.com/kentaurch/kentaur-flow/tree/main/opencode-kentaur-flow.
 
 ## Token-saving loop
 
@@ -189,8 +190,10 @@ The installer no longer accepts or applies a `dsh-egm` compatibility patch.
 
 ### OpenCode plugin installation
 
+The OpenCode server plugin lives in this repository under `opencode-kentaur-flow/`:
+
 ```bash
-git clone https://github.com/kentaurch/opencode-kentaur-flow.git
+git clone https://github.com/kentaurch/kentaur-flow.git
 ```
 
 Add the package to your OpenCode V2/Desktop config (`opencode.jsonc`), optionally enabling the
@@ -201,7 +204,7 @@ QA-only Playwright MCP local-app server:
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
     {
-      "package": "/absolute/path/to/opencode-kentaur-flow",
+      "package": "/absolute/path/to/kentaur-flow/opencode-kentaur-flow",
       "options": { "playwrightMcp": true }
     }
   ]
@@ -222,7 +225,7 @@ package/plugin name and `dsh_ai_studio_*` tools were renamed in v0.5.0.
 ## Cross-harness support
 
 Kentaur Flow is **native** on DeepSeek Harness (this package) and **native** on OpenCode
-(`opencode-kentaur-flow`). For every other harness, the role contract and skills are **portable**:
+(`opencode-kentaur-flow/` in this repository). For every other harness, the role contract and skills are **portable**:
 the harness enforces its own permissions; Kentaur Flow's Host guards, session bridge and
 Playwright target guard do not run there. Kentaur AI Studio's MCP stdio server can provide
 workspace-scoped preview/screenshot evidence to GUI-capable MCP harnesses; see
@@ -255,7 +258,7 @@ Legend: **GUI** = has a desktop/web/mobile/IDE GUI surface; **CLI** = has a comm
 
 | # | Harness | Badges | Official install (verified) | Kentaur Flow | AI Studio |
 |---|---|---|---|---|---|
-| 1 | OpenCode | GUI + CLI | `curl -fsSL https://opencode.ai/v2/install \| bash` | **Native** server plugin (`opencode-kentaur-flow`) + portable | MCP stdio |
+| 1 | OpenCode | GUI + CLI | `curl -fsSL https://opencode.ai/v2/install \| bash` | **Native** server plugin (`opencode-kentaur-flow/` in this repo) + portable | MCP stdio |
 | 2 | Pi | CLI | `curl -fsSL https://pi.dev/install.sh \| sh` | Portable | Portable only (no verified native MCP client config) |
 | 3 | Goose | GUI + CLI | `curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh \| bash` | Portable | MCP stdio |
 | 4 | Cline | GUI + CLI | `npm i -g cline` (or VS Code/JetBrains extension) | Portable | MCP stdio |
@@ -347,6 +350,8 @@ Use a throwaway `DSH_HOME` and spare guard port for tests; never point tests at 
 ```bash
 node scripts/verify-package.mjs
 node scripts/run-tests.mjs
+node --test --test-concurrency=1 opencode-kentaur-flow/test/*.test.mjs
+node opencode-kentaur-flow/scripts/verify-package.mjs
 ```
 
 All tests use temporary directories and mocked Host services; no live DSH or target files are
@@ -367,6 +372,7 @@ touched. There is no external `dsh-egm` reviewer test anymore.
 | `rulebook/` | Blank taste/agent-rules templates (seeded only if absent) |
 | `test/` | Unit, installer, Flow Graph/Keeper tests |
 | `docs/harnesses.md` | Verified install commands and capability notes for all 37 harnesses |
+| `opencode-kentaur-flow/` | Native OpenCode V2/Desktop server plugin (tools, agents, skills, commands, tests) |
 
 ## License
 
