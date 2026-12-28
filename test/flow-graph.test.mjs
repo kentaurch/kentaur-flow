@@ -279,7 +279,7 @@ describe('Flow Graph Host plugin tools', () => {
     const registered = new Map()
     const guards = []
     const sections = []
-    const agent = { id: 'sess-agent', session: { id: 'sess-agent', header: { cwd: null, agentPreset: 'evaluator' } }, ctx: { preset: 'evaluator' } }
+    const agent = { id: 'sess-agent', session: { id: 'sess-agent', header: { cwd: null, agentPreset: 'kflow' } }, ctx: { preset: 'kflow' } }
     const ctx = {
       tools: {
         register(definition) {
@@ -309,7 +309,7 @@ describe('Flow Graph Host plugin tools', () => {
     return { ctx, registered, guards, sections, agent }
   }
 
-  it('registers 11 tools, a compact prompt section, and guards User Tester calls', () => {
+  it('registers 11 tools, a compact prompt section, and guards Tester calls', () => {
     const { ctx, registered, guards, sections, agent } = makeFakeContext()
     apply(ctx)
     assert.deepEqual([...registered.keys()].sort(), [...FLOW_GRAPH_TOOL_NAMES].sort())
@@ -317,11 +317,11 @@ describe('Flow Graph Host plugin tools', () => {
     assert.equal(sections.length, 1)
     assert.match(sections[0].text, /NATIVE KENTAUR FLOW CODE GRAPH/)
     const fakeToolsCtx = { get: (key) => key === 'agentPresets' ? { composedPreset: (agentCtx) => agentCtx?.preset } : undefined }
-    const tester = { ctx: { preset: 'user-tester' }, session: { id: 's-tester' } }
-    assert.match(flowToolRefusal(fakeToolsCtx, 'flow_graph_query', tester), /User Tester/)
+    const tester = { ctx: { preset: 'tester' }, session: { id: 's-tester' } }
+    assert.match(flowToolRefusal(fakeToolsCtx, 'flow_graph_query', tester), /Tester/)
     assert.equal(flowToolRefusal(fakeToolsCtx, 'flow_graph_query', agent), undefined)
     assert.equal(guards.length, 1)
-    assert.match(guards[0]({ name: 'flow_memory_brief', agent: tester }), /User Tester/)
+    assert.match(guards[0]({ name: 'flow_memory_brief', agent: tester }), /Tester/)
   })
 
   it('enforces role permissions and returns compact outputs from tools', async () => {
@@ -329,13 +329,13 @@ describe('Flow Graph Host plugin tools', () => {
     const { ctx, registered, agent } = makeFakeContext()
     apply(ctx)
     const execFor = (preset) => ({ agent: { ...agent, ctx: { preset }, session: { id: `s-${preset}`, header: { cwd: ws, agentPreset: preset } } } })
-    const readOnlyExec = execFor('evaluator')
+    const readOnlyExec = execFor('kflow')
     const deepExec = execFor('deep-scan-editor')
     const wideExec = execFor('wide-scan-editor')
     const legacyPtcExec = execFor('ptc')
     const standardExec = execFor('standard')
     const custodianExec = execFor('custodian')
-    const internetExec = execFor('internet-mode')
+    const internetExec = execFor('research')
 
     const missing = await registered.get('flow_graph_status').execute({}, readOnlyExec)
     assert.equal(missing.indexed, false)
@@ -374,9 +374,9 @@ describe('Flow Graph Host plugin tools', () => {
 
     await assert.rejects(
       registered.get('flow_keeper_add').execute({ title: 'Nope', summary: 'x' }, readOnlyExec),
-      /Internet Mode|Custodian Mode/,
+      /Research Mode|Custodian Mode/,
     )
-    const added = await registered.get('flow_keeper_add').execute({ kind: 'decision', title: 'Custodian note', summary: 'Record compactly', tags: ['custodian'] }, custodianExec)
+    const added = await registered.get('flow_keeper_add').execute({ kind: 'decision', title: 'Keeper Agent note', summary: 'Record compactly', tags: ['custodian'] }, custodianExec)
     assert.match(added.id, /^keep-/)
     const research = await registered.get('flow_keeper_add').execute({
       kind: 'research', title: 'Researcher note', summary: 'Sourced finding', tags: ['research'], refs: ['https://example.com'],
@@ -390,7 +390,7 @@ describe('Flow Graph Host plugin tools', () => {
       kind: 'summary', title: 'Wide scan note', summary: 'Broad sweep',
     }, wideExec)
     assert.match(wideNote.id, /^keep-/)
-    const keeperSearch = await registered.get('flow_keeper_search').execute({ query: 'Custodian note' }, readOnlyExec)
+    const keeperSearch = await registered.get('flow_keeper_search').execute({ query: 'Keeper Agent note' }, readOnlyExec)
     assert.equal(keeperSearch.returned, 1)
     assert.equal((await registered.get('flow_keeper_search').execute({ kind: 'research' }, readOnlyExec)).returned, 1)
     const keeperGet = await registered.get('flow_keeper_get').execute({ id: added.id }, readOnlyExec)

@@ -1,6 +1,6 @@
-# QA user-testing procedure (delegated to `user_tester`)
+# QA UI testing procedure (delegated to Tester/Goldfish `tester`)
 
-QA/EGM delegates UI exploration to the restricted `user_tester` subagent type. The tester receives only a plain user goal, has Playwright browser tools only (no file/code reading, shell, PTC or project writes), and reports through its final message plus `qa_evidence_write` reports/screenshots in the one QA evidence folder.
+QA/Elephant spawns the fresh-context **Tester** (Goldfish) subagent (`tester`) for UI/UX testing. Tester receives only a plain user goal, uses QA-scoped local-target Playwright browser tools only (no file/code reading, shell, PTC, project writes or EGM memory), and reports findings/evidence back to QA; QA retains Playwright ownership, EGM memory and final judgment.
 
 ## Plain goal brief
 

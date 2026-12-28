@@ -1,3 +1,5 @@
+> **OpenCode adapter:** This copy targets the OpenCode server plugin in this repository. Native tools: `kentaur_flow_preflight`, `kentaur_flow_session_list`, `kentaur_flow_session_inspect`, `kentaur_flow_session_send` (optional `expectedTitle`/`expectedAgent`/`expectedDirectory` guards refuse on mismatch; no interactive UI prompt), `kentaur_flow_session_context`, `kentaur_flow_graph_*`, `kentaur_flow_keeper_*`, `kentaur_flow_memory_brief`, `kentaur_flow_rulebook_*`, `kentaur_flow_qa_evidence_write`, plus OpenCode agents/subagents/commands. DSH-only tools (`kflow_run_*`, `kflow_gate_set`, `kflow_fix_round`, `designer_preflight`, `kentaur_ai_studio_*`, `session_bridge_harnesses`, `session_bridge_create`, `session_bridge_rename`, `session_bridge_models`, `session_bridge_select_model`, `session_bridge_wait`, `session_bridge_read_tail`, `session_bridge_read_evidence`, `playwright_target_approve`) are not provided by this adapter: report them unavailable/BLOCKED honestly or coordinate via a DSH Coordinator when available. Only Leader asks the human for per-session model choices and recommends; this adapter cannot create/rename sessions or apply model changes, so report that limit honestly. Coordinator names role sessions `(Harness Code) - (Project Code): (Role)` where the host supports it. QA (`kentaur-egm`, EGM Mode, Elephant) retains EGM memory, owns Playwright and final judgment, and spawns the fresh-context Tester (`kentaur-tester`, Goldfish; QA-scoped local-target Playwright + QA evidence only, no code/shell/EGM memory/project writes). Only Researcher (`kentaur-researcher`, Research Mode) may use `websearch`, `webfetch` and the OpenCode Desktop built-in `browser`; optional Playwright MCP (`mcp__playwright__*`) is local-app-only for `kentaur-egm`/`kentaur-tester`. Keeper Agent operates under the Custodian Mode preset (`kentaur-keeper`).
+
 # Gates A — intake, inventory, hygiene, isolation (G0-G3)
 
 Canonical definitions. A gate is graded only from observable state. Each gate
@@ -7,33 +9,33 @@ names, and hosts to the locked scope, and never paste a secret.
 
 ## G0 — Intake and scope lock
 
-**Pass criteria.** `kentaur_flow_preflight` returned `permissionPreset: read-only` for the Reviewer session and all read-only role sessions; one LOCKED SCOPE block exists quoting the human's confirmed values: absolute path, host, account/OS-user boundary, service scope, pipeline mode, UI scope (`active` vs. `N/A`), active dedicated preset, permission/sandbox/approval and model per role (Reviewer `evaluator`, Coordinator `orchestrator`, Deep Scan Editor `deep-scan-editor` and/or Wide Scan Editor `wide-scan-editor` with file scopes and named merge owner, QA/EGM `egm`, conditional Artist Designer Mode `designer`), rulebook/Artist status, target branch, tracked-file baseline, verified session IDs/titles when visible sessions are used, and any explicit preset-mismatch waiver. The Host run ledger exists via `evaluator_run_init` with the scope hash and UTC timestamp.
+**Pass criteria.** `kentaur_flow_preflight` returned `permissionPreset: read-only` for the Leader session and all read-only role sessions; one LOCKED SCOPE block exists quoting the human's confirmed values: absolute path, host, account/OS-user boundary, service scope, pipeline mode, UI scope (`active` vs. `N/A`), active dedicated preset, permission/sandbox/approval and model per role (Leader `kflow`, Coordinator `orchestrator`, Deep Scan Editor `deep-scan-editor` and/or Wide Scan Editor `wide-scan-editor` with file scopes and named merge owner, QA `egm` (Elephant with Tester Goldfish subagent), Keeper Agent `custodian`, Researcher `research`, conditional Designer `designer`), harness assignments (DSH/OPD/CLC/CDX), project code for `(Harness Code) - (Project Code): (Role)` titles, rulebook/Designer status, target branch, tracked-file baseline, verified session harness/IDs/titles when visible sessions are used, and any explicit preset-mismatch waiver. The Host run ledger exists via `kflow_run_init` with the scope hash and UTC timestamp.
 
 **Evidence.**
 
 ```text
 $ kentaur_flow_preflight()  → permissionPreset=read-only, sandbox=read-only, approval, model, cwd
-$ kentaur_flow_session_inspect({ sessionId: "<role-session>" })  (reviewer/coordinator/designer/editor/qa)
+$ kentaur_flow_session_inspect({ harness, sessionId: "<role-session>" })  (leader/coordinator/designer/editor/qa/keeper/researcher)
 $ designer_preflight()  (when UI active: ok=true, AI Studio target/screenshot capability)
 LOCKED SCOPE  <UTC ISO-8601>
 path:      /abs/repo            host: <host>        account: <user>
 services:  <units|containers|ports|jobs|none>
-mode:      backend/infra | multi-stage/full-stack   ui: active | N/A
-permissions: reviewer=evaluator:read-only / coordinator=orchestrator:<...> / editors=deep-scan-editor:<...>|wide-scan-editor:<...> / qa=egm:<...> / artist=designer:<...> / custodian=custodian:<...>
-models:    reviewer=<route>  coordinator=<route>  editors=<route(s)>  qa=<route>  artist=<route|N/A>  custodian=<route>
+mode:      backend/infra | multi-stage/full-stack   ui: active | N/A   project: <ProjectCode>
+permissions: leader=kflow:read-only / coordinator=orchestrator:<...> / editors=deep-scan-editor:<...>|wide-scan-editor:<...> / qa=egm:<...> / designer=designer:<...|N/A> / keeper=custodian:<...> / researcher=research:<...>
+models:    leader=<harness:route>  coordinator=<harness:route>  editors=<harness:route(s)>  qa=<harness:route>  designer=<harness:route|N/A>  keeper=<harness:route>  researcher=<harness:route>  (human-approved per session via Leader; applied by Coordinator)
 branch:    <branch>             budget baseline: <n> tracked files
-sessions:  reviewer=<id|title>  coordinator=<id|title>  editors=<id|title>{,<id|title>}  qa=<id|title>  artist=<id|title|N/A>  custodian=<id|title>
+sessions:  leader=<harness:id|title>  coordinator=<harness:id|title>  editors=<harness:id|title>{,<harness:id|title>}  qa=<harness:id|title>  designer=<harness:id|title|N/A>  keeper=<harness:id|title>  researcher=<harness:id|title>
 preset exceptions: <none | human-approved waiver quoted>
-run ledger: evaluator-runs/<run-id>/ run.json scopeHash=<sha256>
+run ledger: kflow-runs/<run-id>/ run.json scopeHash=<sha256>
 confirmed by: <human> (quoted confirmation)
 ```
 
 **FAIL if** any element is missing, inferred, or carried over from an earlier
 run, any role is not in its dedicated preset without a recorded human waiver,
-the Reviewer/read-only role is not locked to `read-only`, or UI evidence lacks
+the Leader/read-only role is not locked to `read-only`, or UI evidence lacks
 mandatory Kentaur AI Studio preflight/evidence.
 **BLOCKED if** the human has not answered, the permission boundary cannot be
-locked, or Artist (Designer Mode) cannot use AI Studio. Do not proceed on a partial tuple
+locked, or Designer (Designer Mode) cannot use AI Studio. Do not proceed on a partial tuple
 "to save a round trip".
 
 ## G1 — Inventory and backup

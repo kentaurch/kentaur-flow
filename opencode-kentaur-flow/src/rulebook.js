@@ -14,7 +14,7 @@ const TEMPLATES = {
   taste: `# Taste Rules — UI, UX, Website, App Design & Layout
 
 > Universal rules for every OpenCode session.
-> Maintained only through the Kentaur Custodian agent (kentaur_flow_rulebook_add / kentaur_flow_rulebook_update).
+> Maintained only through the Keeper Agent (Custodian Mode preset; kentaur_flow_rulebook_add / kentaur_flow_rulebook_update).
 
 ## Never Do
 
@@ -35,7 +35,7 @@ const TEMPLATES = {
   'agent-rules': `# Agent & Codebase Rules
 
 > Universal conduct and codebase rules for every OpenCode session.
-> Maintained only through the Kentaur Custodian agent (kentaur_flow_rulebook_add / kentaur_flow_rulebook_update).
+> Maintained only through the Keeper Agent (Custodian Mode preset; kentaur_flow_rulebook_add / kentaur_flow_rulebook_update).
 
 ## Always Do
 
@@ -225,7 +225,7 @@ export async function addRule({ file, section, rule, scope, reason, severity, se
   const id = nextRuleId(content, name)
   const line = formatRule({ id, severity: sev, scope: scopeText, rule: ruleText, reason: reasonText })
   content = insertIntoSection(content, sectionText, line)
-  content = appendChangeLog(content, `- ${new Date().toISOString()} — added [${id}] (${sev}, ${scopeText}) by Custodian session ${sessionId}`)
+  content = appendChangeLog(content, `- ${new Date().toISOString()} — added [${id}] (${sev}, ${scopeText}) by Keeper Agent session ${sessionId}`)
   await writeRulebook(name, content)
   return { file: name, id, section: sectionText, line, path: rulebookFileFor(name) }
 }
@@ -249,7 +249,7 @@ export async function updateRule({ file, id, rule, scope, reason, severity, sess
   const line = formatRule({ id, severity: sev, scope: scopeText, rule: ruleText, reason: reasonText })
   lines[index] = line
   let updated = lines.join('\n')
-  updated = appendChangeLog(updated, `- ${new Date().toISOString()} — updated [${id}] by Custodian session ${sessionId}`)
+  updated = appendChangeLog(updated, `- ${new Date().toISOString()} — updated [${id}] by Keeper Agent session ${sessionId}`)
   await writeRulebook(name, updated)
   return { file: name, id, line, path: rulebookFileFor(name) }
 }

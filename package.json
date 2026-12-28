@@ -1,15 +1,15 @@
 {
   "name": "dsh-kentaur-flow",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
-  "description": "Kentaur Flow: cross-harness evidence-first multi-role pipeline with native token-saving code-graph engine, Reviewer, Coordinator, Artist, Deep Scan Editor (Standard Mode), Wide Scan Editor (PTC Mode), Internet Mode/Researcher (sole internet role), QA/EGM, Custodian, Keeper Agent memory and session bridge; full native plugin for DeepSeek Harness.",
+  "description": "Kentaur Flow: cross-harness evidence-first multi-role pipeline with native token-saving code-graph engine, Leader, Coordinator, Designer, Deep Scan Editor (Standard Mode), Wide Scan Editor (PTC Mode), Researcher (sole internet role), QA (EGM Mode Elephant) with Tester (Goldfish) subagent, Keeper Agent (Custodian Mode), Keeper records and cross-harness session bridge; full native plugin for DeepSeek Harness.",
   "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22"
   },
   "exports": {
-    "./evaluator-ops": "./plugin/index.js",
+    "./kflow-ops": "./plugin/index.js",
     "./session-bridge": "./session-bridge/index.js",
     "./playwright-guard": "./plugin/playwright-guard.js",
     "./package.json": "./package.json",
@@ -34,7 +34,8 @@
     "THIRD_PARTY_NOTICES.md",
     "flow-graph",
     "docs",
-    "opencode-kentaur-flow"
+    "opencode-kentaur-flow",
+    "capabilities"
   ],
   "scripts": {
     "test": "node scripts/run-tests.mjs",

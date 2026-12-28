@@ -11,10 +11,10 @@ Load `dsh-delivery-contract` first when working in the multi-role pipeline. This
 
 1. **Read the full current rules:** call `rulebook_read({ file: "agent-rules" })` (or `rulebook_search`) before planning, editing code/config, running commands, delegating or reporting work. Check again after a context change or new scope.
 2. **Apply priority:** **hard** recorded rules are prohibitions and remain in force until the human explicitly changes the rulebook; surface any conflict and ask the human. **Always** entries are required and **Never** entries are forbidden; scope-specific entries override global defaults where their scope matches.
-3. **Cite rule IDs:** include relevant rule IDs (for example `[A-0001]`) in plans, reports and Reviewer gate evidence so compliance is auditable.
+3. **Cite rule IDs:** include relevant rule IDs (for example `[A-0001]`) in plans, reports and Leader gate evidence so compliance is auditable.
 4. **Follow the contract too:** the recorded rules supplement, never override, the shared safety/evidence contract (`dsh-delivery-contract`) or target scope lock. A blocked route/model/tool is reported honestly, never simulated.
-5. **Never silently edit rules:** all agents may read/search, but only **Custodian Mode** may add or update entries through `rulebook_add` / `rulebook_update`, and only after the human selects `Approve` in the tool's UI prompt showing the exact proposed rule. Suggest or hand off changes rather than claiming a rule is recorded.
-6. **Record fresh human preferences:** when the human states a durable rule ("always/never do X"), ask whether it should be recorded; if yes, hand off to Custodian Mode with the exact wording and scope.
+5. **Never silently edit rules:** all agents may read/search, but only the **Keeper Agent** (Custodian Mode preset) may add or update entries through `rulebook_add` / `rulebook_update`, and only after the human selects `Approve` in the tool's UI prompt showing the exact proposed rule. Suggest or hand off changes rather than claiming a rule is recorded.
+6. **Record fresh human preferences:** when the human states a durable rule ("always/never do X"), ask whether it should be recorded; if yes, hand off to the Keeper Agent (Custodian Mode session) with the exact wording and scope.
 
 ## Editor conduct (mandatory for Deep Scan and Wide Scan Editors)
 
@@ -27,10 +27,10 @@ Load `dsh-delivery-contract` first when working in the multi-role pipeline. This
 
 * Use the native token-saving tools before reading large files: `flow_graph_status`, `flow_graph_query`, `flow_graph_node`, `flow_graph_neighbors`, `flow_graph_path`, `flow_graph_summary`, `flow_memory_brief`, and `flow_keeper_search`/`flow_keeper_get`. Report stale/missing indexes honestly and treat source files as authoritative.
 * Only the Codebase Editor presets (`deep-scan-editor` or `wide-scan-editor`) may run `flow_graph_index` to build or incrementally refresh the local graph. It is deterministic, dependency-free, network-free, writes only under the Host DSH state directory, and never writes project files or reads `.env`/secret files.
-* Internet Mode/Researcher (`internet-mode`), Custodian (`custodian`) and either Editor (`deep-scan-editor`/`wide-scan-editor`) can save compact redacted decisions/summaries/handoffs/research with `flow_keeper_add`; the Keeper Agent stores graph-index records automatically. Never save secrets; use `[REDACTED]`.
+* Researcher (`research`), Keeper Agent (`custodian`) and either Editor (`deep-scan-editor`/`wide-scan-editor`) can save compact redacted decisions/summaries/handoffs/research with `flow_keeper_add`; the Keeper Agent stores graph-index records automatically. Never save secrets; use `[REDACTED]`.
 
 ## Rulebook location
 
 - File: `<DSH_HOME>/rulebook/agent-rules.md`.
 - Sections: Always Do, Never Do, Codebase Conventions, Verification & Evidence, Reporting & Handoff, Approved Exceptions, Change Log.
-- `rulebook_read` / `rulebook_search` are available to all sessions; writes are restricted to Custodian Mode and require a live human `Approve` selection for the exact rule; injected rule text over the cap fails loudly instead of truncating.
+- `rulebook_read` / `rulebook_search` are available to all sessions; writes are restricted to the Keeper Agent (Custodian Mode preset) and require a live human `Approve` selection for the exact rule; injected rule text over the cap fails loudly instead of truncating.

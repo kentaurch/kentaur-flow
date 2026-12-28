@@ -1,21 +1,21 @@
 /**
- * Evaluator operations: role preflight, AI Studio gate, durable run ledger,
+ * KFlow operations: role preflight, AI Studio gate, durable run ledger,
  * and universal Taste/Agent rulebook for DSH.
  *
- * Host-scoped plugin shipped by the Evaluator Mode bundle:
+ * Host-scoped plugin shipped by the KFlow Mode bundle:
  *
- *   evaluator_preflight      lock a read-only role to DSH `read-only` and report boundary.
+ *   kflow_preflight      lock a read-only role to DSH `read-only` and report boundary.
  *   designer_preflight       verify Designer Mode + Kentaur AI Studio tools/targets.
- *   evaluator_run_*          durable run ledger (init, gate_set, fix_round,
+ *   kflow_run_*          durable run ledger (init, gate_set, fix_round,
  *                            finalize, show). gate_set/init support model-typed
  *                            evidence, Host-captured commands, expected exit
  *                            codes and UI-approved WAIVED gates.
  *   rulebook_read/search     read the universal Taste/Agent rules (all sessions).
  *   rulebook_add/update      Custodian Mode-only edits to the rulebook store.
- *   qa_evidence_write        QA/EGM + User Tester report writes under one QA evidence folder.
+ *   qa_evidence_write        QA/EGM + Tester report writes under one QA evidence folder.
  *   playwright_target_approve live human-approved Playwright target origin (in-memory allowlist).
  *
- * The ledger is append-oriented JSON under `<DSH_HOME>/evaluator-runs/<run-id>/`
+ * The ledger is append-oriented JSON under `<DSH_HOME>/kflow-runs/<run-id>/`
  * (mode 0700/0600). The rulebook is `<DSH_HOME>/rulebook/{taste,agent-rules}.md`
  * (mode 0700 dir / 0600 files) and is injected into every session's system
  * prompt regardless of preset. Evidence/rules are rejected when a secret-shaped
@@ -37,19 +37,19 @@ import {
   normalizeApprovedTarget,
 } from './playwright-guard.js'
 
-export const name = 'dsh-evaluator-ops'
+export const name = 'dsh-kflow-ops'
 export const inject = ['tools', 'systemPrompt']
 
 const GATES = Object.freeze(['G0', 'G1', 'G2', 'G3', 'G4', 'G5', 'G_BUDGET', 'GN'])
 const STATUSES = Object.freeze(['PASS', 'FAIL', 'BLOCKED', 'N/A', 'WAIVED'])
 const VERDICTS = Object.freeze(['PASS', 'FAIL', 'BLOCKED'])
 const REQUIRED_FINAL_GATES = Object.freeze(['G1', 'G2', 'G3', 'G4', 'G5', 'G_BUDGET', 'GN'])
-const READ_ONLY_ROLES = Object.freeze(['evaluator', 'orchestrator', 'designer', 'custodian', 'egm', 'user-tester', 'internet-mode'])
+const READ_ONLY_ROLES = Object.freeze(['kflow', 'orchestrator', 'designer', 'custodian', 'egm', 'tester', 'research'])
 /** Dedicated role presets whose new sessions are locked read-only at creation. */
-export const START_LOCKED_PRESETS = Object.freeze(['evaluator', 'orchestrator', 'designer', 'custodian', 'egm', 'user-tester', 'internet-mode'])
+export const START_LOCKED_PRESETS = Object.freeze(['kflow', 'orchestrator', 'designer', 'custodian', 'egm', 'tester', 'research'])
 /** The only agent preset allowed to use internet search/fetch tools. */
-export const INTERNET_MODE_PRESET = 'internet-mode'
-/** Tool names that access the public internet; denied outside Internet Mode/Researcher. */
+export const INTERNET_MODE_PRESET = 'research'
+/** Tool names that access the public internet; denied outside Researcher. */
 export const INTERNET_ONLY_TOOLS = Object.freeze(['web_search', 'web_fetch', 'websearch', 'webfetch'])
 /** Return true for internet-access tools or browser-style internet action names. */
 export function isInternetOnlyToolName(toolName) {
@@ -57,7 +57,7 @@ export function isInternetOnlyToolName(toolName) {
   return INTERNET_ONLY_TOOLS.includes(toolName) || toolName === 'browser' || toolName.startsWith('browser_') || toolName.startsWith('browser.')
 }
 /** QA/EGM presets allowed to use the mounted Playwright browser tools. */
-export const QA_BROWSER_PRESETS = Object.freeze(['egm', 'user-tester'])
+export const QA_BROWSER_PRESETS = Object.freeze(['egm', 'tester'])
 /** Namespaced prefix of the Playwright MCP tools mounted only in QA presets. */
 export const PLAYWRIGHT_TOOL_PREFIX = 'mcp__playwright__'
 /** Playwright tools denied in QA presets (arbitrary code or host file access). */
@@ -73,17 +73,17 @@ export const EXTERNAL_SUBAGENT_TOOLS = Object.freeze([
   'subagent_codex',
   'subagent_commandcode_review',
 ])
-/** Evaluator-mode role presets that must not expose external CLI delegation tools. */
+/** KFlow-mode role presets that must not expose external CLI delegation tools. */
 export const EXTERNAL_SUBAGENT_DENIED_PRESETS = Object.freeze([
-  'evaluator',
+  'kflow',
   'orchestrator',
   'designer',
   'custodian',
   'egm',
-  'user-tester',
-  'internet-mode',
+  'tester',
+  'research',
 ])
-const QA_EVIDENCE_PRESETS = Object.freeze(['egm', 'user-tester'])
+const QA_EVIDENCE_PRESETS = Object.freeze(['egm', 'tester'])
 /** Graphify command name registered by the profile's pinned dsh-graphify plugin. */
 export const GRAPHIFY_COMMAND_NAME = 'graphify'
 /** Codebase Editor presets: Deep Scan (Standard Mode) and Wide Scan (PTC Mode). */
@@ -135,13 +135,13 @@ export class ToolInputError extends Error {
 
 /** All tool names owned by this plugin. */
 export const TOOL_NAMES = Object.freeze([
-  'evaluator_preflight',
+  'kflow_preflight',
   'designer_preflight',
-  'evaluator_run_init',
-  'evaluator_gate_set',
-  'evaluator_fix_round',
-  'evaluator_run_finalize',
-  'evaluator_run_show',
+  'kflow_run_init',
+  'kflow_gate_set',
+  'kflow_fix_round',
+  'kflow_run_finalize',
+  'kflow_run_show',
   'rulebook_read',
   'rulebook_search',
   'rulebook_add',
@@ -152,7 +152,7 @@ export const TOOL_NAMES = Object.freeze([
 
 /** In-memory approved Playwright target origins; empty fails closed. */
 const playwrightTargetState = createPlaywrightGuardState()
-const PLAYWRIGHT_TARGET_APPROVER_PRESETS = Object.freeze(['egm', 'evaluator'])
+const PLAYWRIGHT_TARGET_APPROVER_PRESETS = Object.freeze(['egm', 'kflow'])
 
 /** Test helper: clear all in-memory approved Playwright targets. */
 export function resetPlaywrightTargetsForTests() {
@@ -256,9 +256,9 @@ function isoTimestamp(value, name) {
 }
 
 function ledgerRoot() {
-  if (process.env.DSH_EVALUATOR_RUNS_DIR) return path.resolve(process.env.DSH_EVALUATOR_RUNS_DIR)
+  if (process.env.DSH_KFLOW_RUNS_DIR) return path.resolve(process.env.DSH_KFLOW_RUNS_DIR)
   const home = process.env.DSH_HOME || path.join(os.homedir(), '.dsh')
-  return path.join(path.resolve(home), 'evaluator-runs')
+  return path.join(path.resolve(home), 'kflow-runs')
 }
 
 function rulebookRoot() {
@@ -277,7 +277,7 @@ const RULEBOOK_TEMPLATES = {
   taste: `# Taste Rules — UI, UX, Website, App Design & Layout
 
 > Universal rules for every DSH web-profile session, regardless of agent preset.
-> Maintained only through Custodian Mode (\`rulebook_add\` / \`rulebook_update\`).
+> Maintained only through the Keeper Agent (Custodian Mode preset; \`rulebook_add\` / \`rulebook_update\`).
 > Every role must apply these rules before designing, reviewing or implementing UI.
 
 ## Never Do
@@ -299,8 +299,8 @@ const RULEBOOK_TEMPLATES = {
   'agent-rules': `# Agent & Codebase Rules
 
 > Universal conduct and codebase rules for every DSH web-profile session,
-> regardless of agent preset. Maintained only through Custodian Mode
-> (\`rulebook_add\` / \`rulebook_update\`).
+> regardless of agent preset. Maintained only through the Keeper Agent
+> (Custodian Mode preset; \`rulebook_add\` / \`rulebook_update\`).
 
 ## Always Do
 
@@ -384,15 +384,15 @@ function singleLine(value, name, maxLength) {
   return text
 }
 
-async function requireCustodian(ctx, exec) {
+async function requireKeeperAgent(ctx, exec) {
   const agent = callerAgent(exec)
   const preset = activePreset(ctx, agent)
   if (preset !== 'custodian') {
-    throw new ToolInputError(`rulebook writes require Custodian Mode (active preset: ${preset ?? 'unknown'})`)
+    throw new ToolInputError(`rulebook writes require the Keeper Agent (Custodian Mode preset; active preset: ${preset ?? 'unknown'})`)
   }
   const permission = inspectPermission(ctx, agent.session)
   if (!permission.readOnly) {
-    throw new ToolInputError('Custodian Mode must lock its session read-only with evaluator_preflight before writing rules')
+    throw new ToolInputError('Custodian Mode must lock its session read-only with kflow_preflight before writing rules')
   }
   return agent
 }
@@ -401,7 +401,7 @@ function requireQaEvidenceRole(ctx, exec) {
   const agent = callerAgent(exec)
   const preset = activePreset(ctx, agent)
   if (!QA_EVIDENCE_PRESETS.includes(preset ?? '')) {
-    throw new ToolInputError(`qa_evidence_write requires QA/EGM (egm) or User Tester (user-tester) (active preset: ${preset ?? 'unknown'})`)
+    throw new ToolInputError(`qa_evidence_write requires QA/EGM (egm) or Tester (tester) (active preset: ${preset ?? 'unknown'})`)
   }
   const permission = inspectPermission(ctx, agent.session)
   if (!permission.readOnly) {
@@ -493,7 +493,7 @@ function parseRuleLine(line, file, id) {
 function composeRulebookPrompt(contents) {
   const parts = [
     '## UNIVERSAL TASTE / AGENT RULEBOOK (mandatory in every session)',
-    'These rules apply to every session and every agent preset. Review them before planning, designing, coding, reviewing UI/layout or delegating. Custodian Mode is the only role allowed to edit the rulebook; to add or change a rule, ask the human to open Custodian Mode. Detailed full text is available with `rulebook_read` / `dsh-taste` / `dsh-agent-rules`.',
+    'These rules apply to every session and every agent preset. Review them before planning, designing, coding, reviewing UI/layout or delegating. The Keeper Agent (Custodian Mode preset) is the only role allowed to edit the rulebook; to add or change a rule, ask the human to open a Custodian Mode session. Detailed full text is available with `rulebook_read` / `dsh-taste` / `dsh-agent-rules`.',
   ]
   for (const file of RULEBOOK_FILES) {
     const content = typeof contents?.[file] === 'string' ? contents[file] : RULEBOOK_TEMPLATES[file]
@@ -588,7 +588,7 @@ async function latestRunForSession(sessionId) {
   try {
     entries = await fs.readdir(root, { withFileTypes: true })
   } catch (error) {
-    if (error?.code === 'ENOENT') throw new ToolInputError('no evaluator runs have been recorded')
+    if (error?.code === 'ENOENT') throw new ToolInputError('no kflow runs have been recorded')
     throw error
   }
   let best = null
@@ -602,7 +602,7 @@ async function latestRunForSession(sessionId) {
       // Ignore unrelated or partially written directories.
     }
   }
-  if (!best) throw new ToolInputError(`no evaluator run is recorded for this session (${sessionId})`)
+  if (!best) throw new ToolInputError(`no kflow run is recorded for this session (${sessionId})`)
   return best
 }
 
@@ -635,33 +635,33 @@ export function qaBrowserToolRefusal(ctx, toolName, agent) {
   if (typeof toolName !== 'string' || !toolName.startsWith(PLAYWRIGHT_TOOL_PREFIX)) return undefined
   const preset = agent ? activePreset(ctx, agent) : null
   if (!QA_BROWSER_PRESETS.includes(preset ?? '')) {
-    return `Playwright browser tools are restricted to QA/EGM (egm) and the user-tester subagent (active preset: ${preset ?? 'unknown'})`
+    return `Playwright browser tools are restricted to QA/EGM (egm) and the tester subagent (active preset: ${preset ?? 'unknown'})`
   }
   if (PLAYWRIGHT_DENIED_TOOLS.includes(toolName)) {
-    return `the ${toolName} browser tool is disabled for QA/user-tester safety: arbitrary code and host file access are not allowed`
+    return `the ${toolName} browser tool is disabled for QA/tester safety: arbitrary code and host file access are not allowed`
   }
   return undefined
 }
 
-/** Whether a tool is allowed in the restricted User Tester subagent. */
-export function isUserTesterToolAllowed(toolName) {
+/** Whether a tool is allowed in the restricted Tester subagent. */
+export function isTesterToolAllowed(toolName) {
   if (typeof toolName !== 'string') return false
   if (toolName === 'qa_evidence_write') return true
   return toolName.startsWith(PLAYWRIGHT_TOOL_PREFIX) && !PLAYWRIGHT_DENIED_TOOLS.includes(toolName)
 }
 
-/** Full Host guard refusal: internet boundary, Playwright scope/deny-list, User Tester isolation, and target approval. */
+/** Full Host guard refusal: internet boundary, Playwright scope/deny-list, Tester isolation, and target approval. */
 export function qaToolRefusal(ctx, toolName, agent, args) {
   if (isInternetOnlyToolName(toolName)) {
     const preset = agent ? activePreset(ctx, agent) : null
     if (preset !== INTERNET_MODE_PRESET) {
-      return `Internet access tool "${toolName}" is restricted to Internet Mode/Researcher (preset "${INTERNET_MODE_PRESET}"); active preset: ${preset ?? 'unknown'}. Other roles must coordinate with Internet Mode through the session bridge.`
+      return `Internet access tool "${toolName}" is restricted to Researcher (preset "${INTERNET_MODE_PRESET}"); active preset: ${preset ?? 'unknown'}. Other roles must coordinate with Research Mode through the session bridge.`
     }
   }
   const browserRefusal = qaBrowserToolRefusal(ctx, toolName, agent)
   if (browserRefusal !== undefined) return browserRefusal
-  if (typeof toolName === 'string' && agent && activePreset(ctx, agent) === 'user-tester' && !isUserTesterToolAllowed(toolName)) {
-    return `the "${toolName}" tool is not available to the restricted User Tester subagent; use Playwright browser tools only`
+  if (typeof toolName === 'string' && agent && activePreset(ctx, agent) === 'tester' && !isTesterToolAllowed(toolName)) {
+    return `the "${toolName}" tool is not available to the restricted Tester subagent; use Playwright browser tools only`
   }
   if (typeof toolName === 'string' && EXTERNAL_SUBAGENT_TOOLS.includes(toolName)) {
     const preset = agent ? activePreset(ctx, agent) : null
@@ -716,7 +716,7 @@ function syncGraphifyCommandGuard(ctx, agent) {
   const refusal = graphifyCommandRefusal(preset)
   try {
     const fiber = scoped.plugin({
-      name: 'dsh-evaluator-ops:graphify-command-guard',
+      name: 'dsh-kflow-ops:graphify-command-guard',
       inject: ['commands'],
       apply(child) {
         child.effect(() => child.commands.register({
@@ -740,7 +740,7 @@ export function shouldHideGlobalTool(preset, toolName) {
   if (PLAYWRIGHT_DENIED_TOOLS.includes(toolName)) return true
   if (typeof toolName === 'string' && toolName.startsWith(PLAYWRIGHT_TOOL_PREFIX)) return !QA_BROWSER_PRESETS.includes(preset ?? '')
   if (isInternetOnlyToolName(toolName)) return preset !== INTERNET_MODE_PRESET
-  if (preset === 'user-tester' && !isUserTesterToolAllowed(toolName)) return true
+  if (preset === 'tester' && !isTesterToolAllowed(toolName)) return true
   if (preset !== null && EXTERNAL_SUBAGENT_DENIED_PRESETS.includes(preset) && EXTERNAL_SUBAGENT_TOOLS.includes(toolName)) return true
   return false
 }
@@ -779,12 +779,12 @@ function restrictDisallowedAgentTools(ctx, agent, trackedAgents) {
   }
 }
 
-function requireEvaluator(ctx, exec) {
+function requireKFlow(ctx, exec) {
   const agent = callerAgent(exec)
   const preset = activePreset(ctx, agent)
-  if (preset !== 'evaluator') {
+  if (preset !== 'kflow') {
     throw new ToolInputError(
-      `evaluator ledger tools require the Evaluator Mode preset (active preset: ${preset ?? 'unknown'})`,
+      `kflow ledger tools require the KFlow Mode preset (active preset: ${preset ?? 'unknown'})`,
     )
   }
   return agent
@@ -813,13 +813,13 @@ function inspectPermission(ctx, session) {
   }
 }
 
-function requireReadOnlyEvaluator(ctx, exec) {
-  const agent = requireEvaluator(ctx, exec)
+function requireReadOnlyKFlow(ctx, exec) {
+  const agent = requireKFlow(ctx, exec)
   const permission = inspectPermission(ctx, agent.session)
   if (!permission.readOnly) {
     throw new ToolInputError(
-      `Evaluator ledger requires the read-only permission preset (current: ${permission.permissionPreset}); `
-      + 'call evaluator_preflight first or run /permission read-only',
+      `KFlow ledger requires the read-only permission preset (current: ${permission.permissionPreset}); `
+      + 'call kflow_preflight first or run /permission read-only',
     )
   }
   return { agent, permission }
@@ -1256,7 +1256,7 @@ function validateStoredPassEvidence(state, gate, entry) {
 
 function renderReport(state) {
   const lines = []
-  lines.push(`# Evaluator verdict — ${state.runId}`)
+  lines.push(`# KFlow verdict — ${state.runId}`)
   lines.push('')
   lines.push(`VERDICT: ${state.result.verdict}`)
   lines.push(`Finalized: ${state.result.finalizedAt}`)
@@ -1337,10 +1337,10 @@ function renderReport(state) {
 export function createToolDefinitions(ctx) {
   return [
     {
-      name: 'evaluator_preflight',
+      name: 'kflow_preflight',
       description:
-        'Verify and optionally enforce the current role session boundary before evaluator pipeline work. ' +
-        'For read-only roles (Reviewer/Evaluator, Coordinator/Orchestrator, Designer Mode, QA/EGM, Custodian, Internet Mode/Researcher) this switches the current session ' +
+        'Verify and optionally enforce the current role session boundary before kflow pipeline work. ' +
+        'For read-only roles (Leader/KFlow, Coordinator/Orchestrator, Designer Mode, QA/EGM, Keeper Agent, Researcher) this switches the current session ' +
         'to the DSH `read-only` permission preset (when enforceReadOnly is true, the default), then reports ' +
         'sessionId, active agentPreset, permissionPreset, sandbox, approval, enforcedReadOnly, readOnly, cwd, ' +
         'provider, model and reasoningEffort. It refuses to lock Deep Scan/Wide Scan Editor sessions. Call this at G0 and record ' +
@@ -1391,7 +1391,7 @@ export function createToolDefinitions(ctx) {
           return [{
             type: 'text',
             text:
-              `evaluator_preflight(${value.sessionId}): preset=${value.agentPreset ?? 'unknown'}, ` +
+              `kflow_preflight(${value.sessionId}): preset=${value.agentPreset ?? 'unknown'}, ` +
               `permission=${value.permissionPreset}, sandbox=${value.sandbox ?? 'unknown'}, ` +
               `approval=${value.approval ?? 'unknown'}, readOnly=${value.readOnly}, ` +
               `enforcedReadOnly=${value.enforcedReadOnly}, model=${value.provider ?? '?'}/${value.model ?? '?'} ` +
@@ -1455,7 +1455,7 @@ export function createToolDefinitions(ctx) {
       name: 'designer_preflight',
       description:
         'Mandatory preflight for Designer Mode. Verifies the caller is in the `designer` preset, the session is ' +
-        'read-only (call evaluator_preflight first), Kentaur AI Studio tools (`kentaur_ai_studio_targets` and ' +
+        'read-only (call kflow_preflight first), Kentaur AI Studio tools (`kentaur_ai_studio_targets` and ' +
         '`kentaur_ai_studio_screenshot`) are mounted, screenshot capability is enabled, and at least one workspace ' +
         'AI Studio target exists. Returns ok, reason and the AI Studio targets/capabilities JSON. Designer Mode ' +
         'must report BLOCKED and make no visual claims when ok is false; no fallback to other browser tools.',
@@ -1491,7 +1491,7 @@ export function createToolDefinitions(ctx) {
         }
         const permission = inspectPermission(ctx, agent.session)
         if (!permission.readOnly) {
-          throw new ToolInputError('Designer Mode must be read-only; call evaluator_preflight first')
+          throw new ToolInputError('Designer Mode must be read-only; call kflow_preflight first')
         }
         const tools = ctx.tools ?? ctx.get?.('tools')
         if (!tools || typeof tools.get !== 'function') {
@@ -1530,10 +1530,10 @@ export function createToolDefinitions(ctx) {
       },
     },
     {
-      name: 'evaluator_run_init',
+      name: 'kflow_run_init',
       description:
-        'Create the durable Evaluator run ledger under the Host DSH home (outside the locked target). ' +
-        'Evaluator Mode + a read-only session are required. Records the confirmed LOCKED SCOPE, its SHA-256, ' +
+        'Create the durable KFlow run ledger under the Host DSH home (outside the locked target). ' +
+        'KFlow Mode + a read-only session are required. Records the confirmed LOCKED SCOPE, its SHA-256, ' +
         'session id, permission boundary, and requires at least one G0 evidence block (model-typed evidence or ' +
         'Host-captured commands) before initializing G0 PASS. Ledger tools are the only sanctioned place ' +
         'to persist gate status and verbatim evidence; they never write inside scope.path.',
@@ -1606,13 +1606,13 @@ export function createToolDefinitions(ctx) {
           return [{
             type: 'text',
             text:
-              `evaluator_run_init(${value.runId}): status=${value.status}, scopeHash=${value.scopeHash}, ` +
-              `gates=[${value.gates.join(', ')}]. G0 evidence recorded; record each remaining gate with evaluator_gate_set.`,
+              `kflow_run_init(${value.runId}): status=${value.status}, scopeHash=${value.scopeHash}, ` +
+              `gates=[${value.gates.join(', ')}]. G0 evidence recorded; record each remaining gate with kflow_gate_set.`,
           }]
         },
       },
       async execute(args, exec) {
-        const { agent, permission } = requireReadOnlyEvaluator(ctx, exec)
+        const { agent, permission } = requireReadOnlyKFlow(ctx, exec)
         const runId = validateRunId(args?.runId)
         const scope = validateScope(args?.scope)
         const expectedExitCodes = validateExpectedExitCodes(args?.expectedExitCodes)
@@ -1621,7 +1621,7 @@ export function createToolDefinitions(ctx) {
         const existing = runFileFor(runId)
         try {
           await fs.access(existing)
-          throw new ToolInputError(`run "${runId}" already exists; use evaluator_run_show to read it`)
+          throw new ToolInputError(`run "${runId}" already exists; use kflow_run_show to read it`)
         } catch (error) {
           if (error instanceof ToolInputError) throw error
           if (error?.code !== 'ENOENT') throw error
@@ -1665,9 +1665,9 @@ export function createToolDefinitions(ctx) {
       },
     },
     {
-      name: 'evaluator_gate_set',
+      name: 'kflow_gate_set',
       description:
-        'Record one gate status (PASS, FAIL, BLOCKED, N/A, or WAIVED) and evidence blocks in the Evaluator run ' +
+        'Record one gate status (PASS, FAIL, BLOCKED, N/A, or WAIVED) and evidence blocks in the KFlow run ' +
         'ledger. PASS requires at least one evidence block for every gate including G0. Evidence may be model-typed ' +
         'or Host-captured via hostCaptures; every block records its source. Nonzero exit codes cannot support PASS ' +
         'unless declared in expectedExitCodes for that gate. N/A is allowed only for G_BUDGET when the scope has no ' +
@@ -1741,13 +1741,13 @@ export function createToolDefinitions(ctx) {
           return [{
             type: 'text',
             text:
-              `evaluator_gate_set(${value.runId}): ${value.gate}=${value.status}; ` +
+              `kflow_gate_set(${value.runId}): ${value.gate}=${value.status}; ` +
               `${value.evidenceRecorded} evidence block(s) recorded${value.evidenceIds.length ? ` [${value.evidenceIds.join(', ')}]` : ''}.`,
           }]
         },
       },
       async execute(args, exec) {
-        const { agent } = requireReadOnlyEvaluator(ctx, exec)
+        const { agent } = requireReadOnlyKFlow(ctx, exec)
         const runId = validateRunId(args?.runId)
         const gate = args?.gate
         if (!GATES.includes(gate)) throw new ToolInputError(`gate must be one of ${GATES.join(', ')}`)
@@ -1795,10 +1795,10 @@ export function createToolDefinitions(ctx) {
       },
     },
     {
-      name: 'evaluator_fix_round',
+      name: 'kflow_fix_round',
       description:
-        'Record one targeted fix round in the Evaluator run ledger (maximum three rounds per run). Requires ' +
-        'Evaluator Mode and a read-only session. The tool does not send the request; it records the round, gate, ' +
+        'Record one targeted fix round in the KFlow run ledger (maximum three rounds per run). Requires ' +
+        'KFlow Mode and a read-only session. The tool does not send the request; it records the round, gate, ' +
         'reason, request text and optional target cursor for auditability.',
       parameters: {
         type: 'object',
@@ -1826,12 +1826,12 @@ export function createToolDefinitions(ctx) {
         render(_args, value) {
           return [{
             type: 'text',
-            text: `evaluator_fix_round(${value.runId}): recorded round ${value.round}/3 (${value.remainingRounds} remaining).`,
+            text: `kflow_fix_round(${value.runId}): recorded round ${value.round}/3 (${value.remainingRounds} remaining).`,
           }]
         },
       },
       async execute(args, exec) {
-        const { agent } = requireReadOnlyEvaluator(ctx, exec)
+        const { agent } = requireReadOnlyKFlow(ctx, exec)
         const runId = validateRunId(args?.runId)
         const gate = args?.gate
         if (!GATES.includes(gate)) throw new ToolInputError(`gate must be one of ${GATES.join(', ')}`)
@@ -1864,12 +1864,12 @@ export function createToolDefinitions(ctx) {
       },
     },
     {
-      name: 'evaluator_run_finalize',
+      name: 'kflow_run_finalize',
       description:
-        'Finalize the Evaluator run ledger and write report.md beside run.json. A PASS verdict requires G0 PASS ' +
+        'Finalize the KFlow run ledger and write report.md beside run.json. A PASS verdict requires G0 PASS ' +
         'with evidence, every of G1, G2, G3, G4, G5, G_BUDGET, GN recorded as PASS, human-approved WAIVED, or ' +
         'G_BUDGET N/A when there is no Git repository, and at least one verification gate actually PASS. ' +
-        'Residual and waiver items are recorded verbatim. Evaluator Mode + read-only required.',
+        'Residual and waiver items are recorded verbatim. KFlow Mode + read-only required.',
       parameters: {
         type: 'object',
         properties: {
@@ -1896,12 +1896,12 @@ export function createToolDefinitions(ctx) {
         render(_args, value) {
           return [{
             type: 'text',
-            text: `evaluator_run_finalize(${value.runId}): VERDICT ${value.verdict}; status=${value.status}; report=${value.reportPath}`,
+            text: `kflow_run_finalize(${value.runId}): VERDICT ${value.verdict}; status=${value.status}; report=${value.reportPath}`,
           }]
         },
       },
       async execute(args, exec) {
-        requireReadOnlyEvaluator(ctx, exec)
+        requireReadOnlyKFlow(ctx, exec)
         const runId = validateRunId(args?.runId)
         const verdict = args?.verdict
         if (!VERDICTS.includes(verdict)) throw new ToolInputError(`verdict must be one of ${VERDICTS.join(', ')}`)
@@ -1967,11 +1967,11 @@ export function createToolDefinitions(ctx) {
       },
     },
     {
-      name: 'evaluator_run_show',
+      name: 'kflow_run_show',
       description:
-        'Read an Evaluator run ledger. Pass runId, or omit it to read the latest run recorded for this ' +
-        'Evaluator session. includeEvidence defaults to false (evidence metadata only); true includes the ' +
-        'stored verbatim output blocks. Evaluator Mode required.',
+        'Read an KFlow run ledger. Pass runId, or omit it to read the latest run recorded for this ' +
+        'KFlow session. includeEvidence defaults to false (evidence metadata only); true includes the ' +
+        'stored verbatim output blocks. KFlow Mode required.',
       parameters: {
         type: 'object',
         properties: {
@@ -1997,7 +1997,7 @@ export function createToolDefinitions(ctx) {
         },
       },
       async execute(args, exec) {
-        const agent = requireEvaluator(ctx, exec)
+        const agent = requireKFlow(ctx, exec)
         const includeEvidence = optionalBoolean(args?.includeEvidence, 'includeEvidence', false)
         let state
         if (args?.runId === undefined) state = await latestRunForSession(agent.session.id)
@@ -2020,7 +2020,7 @@ export function createToolDefinitions(ctx) {
     {
       name: 'rulebook_read',
       description:
-        'Read the universal Taste or Agent Rules rulebook (available to every session). Use before UI/UX/design/layout work, code changes, or delegation. The same rules are injected into the system prompt for every preset; only Custodian Mode may edit them.',
+        'Read the universal Taste or Agent Rules rulebook (available to every session). Use before UI/UX/design/layout work, code changes, or delegation. The same rules are injected into the system prompt for every preset; only the Keeper Agent (Custodian Mode preset) may edit them.',
       parameters: {
         type: 'object',
         properties: {
@@ -2116,7 +2116,7 @@ export function createToolDefinitions(ctx) {
     {
       name: 'qa_evidence_write',
       description:
-        'QA/EGM (egm) and User Tester (user-tester) only: write a plain-text report inside the single configured QA ' +
+        'QA/EGM (egm) and Tester (tester) only: write a plain-text report inside the single configured QA ' +
         'evidence folder outside the project. Read-only role session required. Rejects absolute paths, traversal, ' +
         'symlink escapes, secret-shaped text and oversized content. Project files are never writable through this tool.',
       parameters: {
@@ -2224,7 +2224,7 @@ export function createToolDefinitions(ctx) {
     {
       name: 'rulebook_add',
       description:
-        'Custodian Mode only: add one recorded rule to the universal Taste or Agent Rules rulebook with a stable ID, section, severity, scope and change-log entry. Requires a live human Approve selection in the Host UI prompt showing the exact rule line; custom text/skip/close/unanswered cancels and saves nothing. Refuses writes that would exceed the rulebook prompt cap. Does not modify target code; secrets are rejected.',
+        'Keeper Agent (Custodian Mode preset) only: add one recorded rule to the universal Taste or Agent Rules rulebook with a stable ID, section, severity, scope and change-log entry. Requires a live human Approve selection in the Host UI prompt showing the exact rule line; custom text/skip/close/unanswered cancels and saves nothing. Refuses writes that would exceed the rulebook prompt cap. Does not modify target code; secrets are rejected.',
       parameters: {
         type: 'object',
         properties: {
@@ -2256,7 +2256,7 @@ export function createToolDefinitions(ctx) {
         },
       },
       async execute(args, exec) {
-        const agent = await requireCustodian(ctx, exec)
+        const agent = await requireKeeperAgent(ctx, exec)
         const file = normalizeRulebookFile(args?.file)
         const section = singleLine(args?.section, 'section', 80)
         const rule = singleLine(args?.rule, 'rule', 4000)
@@ -2271,7 +2271,7 @@ export function createToolDefinitions(ctx) {
         const id = nextRuleId(content, file)
         const line = formatRuleLine({ id, severity, scope, rule, reason })
         content = insertIntoSection(content, section, line)
-        content = appendChangeLog(content, `- ${nowIso()} — added [${id}] (${severity}, ${scope}) by Custodian session ${agent.session.id} (human-approved UI)`)
+        content = appendChangeLog(content, `- ${nowIso()} — added [${id}] (${severity}, ${scope}) by Keeper Agent session ${agent.session.id} (human-approved UI)`)
         assertRulebookFits(file, content)
         await requestRulebookApproval(ctx, exec, { action: 'add', file, id, line })
         await writeRulebook(file, content)
@@ -2281,7 +2281,7 @@ export function createToolDefinitions(ctx) {
     {
       name: 'rulebook_update',
       description:
-        'Custodian Mode only: update an existing recorded rule by ID (rule, scope, reason, or severity), preserving its ID and appending a change-log entry. Requires a live human Approve selection in the Host UI prompt showing the previous and exact new rule lines; custom text/skip/close/unanswered cancels and saves nothing. Refuses writes that would exceed the rulebook prompt cap. Secrets are rejected.',
+        'Keeper Agent (Custodian Mode preset) only: update an existing recorded rule by ID (rule, scope, reason, or severity), preserving its ID and appending a change-log entry. Requires a live human Approve selection in the Host UI prompt showing the previous and exact new rule lines; custom text/skip/close/unanswered cancels and saves nothing. Refuses writes that would exceed the rulebook prompt cap. Secrets are rejected.',
       parameters: {
         type: 'object',
         properties: {
@@ -2312,7 +2312,7 @@ export function createToolDefinitions(ctx) {
         },
       },
       async execute(args, exec) {
-        const agent = await requireCustodian(ctx, exec)
+        const agent = await requireKeeperAgent(ctx, exec)
         const file = normalizeRulebookFile(args?.file)
         const id = requireNonEmptyString(args?.id, 'id', 32)
         if (!new RegExp(`^${rulebookPrefix(file)}-\\d{1,6}$`).test(id)) {
@@ -2336,7 +2336,7 @@ export function createToolDefinitions(ctx) {
         const line = formatRuleLine({ id, severity, scope, rule, reason })
         lines[index] = line
         let updated = lines.join('\n')
-        updated = appendChangeLog(updated, `- ${nowIso()} — updated [${id}] by Custodian session ${agent.session.id} (human-approved UI)`)
+        updated = appendChangeLog(updated, `- ${nowIso()} — updated [${id}] by Keeper Agent session ${agent.session.id} (human-approved UI)`)
         assertRulebookFits(file, updated)
         await requestRulebookApproval(ctx, exec, { action: 'update', file, id, line, previousLine })
         await writeRulebook(file, updated)
@@ -2346,7 +2346,7 @@ export function createToolDefinitions(ctx) {
     {
       name: 'playwright_target_approve',
       description:
-        'Approve one exact Playwright test target origin for this running service only. Allowed for QA/EGM (egm) and Reviewer (evaluator) ' +
+        'Approve one exact Playwright test target origin for this running service only. Allowed for QA/EGM (egm) and Leader (kflow) ' +
         'sessions. The live UI approval card shows the exact origin and requires the human to select the exact Approve option with no ' +
         'custom text; typed text (including Approve/No), Reject, Skip, close, or no answer approves nothing. Targets on DSH/internal ' +
         'ports or hosts (including DSH/internal ports, localhost, private/link-local/internal addresses), or hostnames ' +
@@ -2388,7 +2388,7 @@ export function createToolDefinitions(ctx) {
         const preset = activePreset(ctx, agent)
         if (!PLAYWRIGHT_TARGET_APPROVER_PRESETS.includes(preset ?? '')) {
           throw new ToolInputError(
-            `playwright_target_approve requires QA/EGM (egm) or Reviewer (evaluator) preset; active preset: ${preset ?? 'unknown'}`,
+            `playwright_target_approve requires QA/EGM (egm) or Leader (kflow) preset; active preset: ${preset ?? 'unknown'}`,
           )
         }
         let origin
@@ -2457,7 +2457,7 @@ export function createToolDefinitions(ctx) {
   ]
 }
 
-/** Register evaluator, Designer and rulebook tools plus the universal rulebook prompt section. */
+/** Register kflow, Designer and rulebook tools plus the universal rulebook prompt section. */
 export function apply(ctx, config) {
   const definitions = createToolDefinitions(ctx)
   for (const definition of definitions) {
@@ -2474,7 +2474,7 @@ export function apply(ctx, config) {
   if (ctx.tools && typeof ctx.tools.guard === 'function') {
     ctx.effect(
       () => ctx.tools.guard((exec) => qaToolRefusal(ctx, exec?.name, exec?.agent, exec?.arguments)),
-      `${name}: QA Playwright + User Tester tool guard`,
+      `${name}: QA Playwright + Tester tool guard`,
     )
   }
   const guardConfig = config?.playwrightGuard

@@ -1,10 +1,12 @@
 /**
- * The ten agent tools owned by dsh-session-bridge.
+ * The eleven agent tools owned by dsh-session-bridge (DSH plus cross-harness adapters).
  *
- * Purpose: let Multi-role DSH presets visibly coordinate ANOTHER root DSH chat
- * session through the Host `sessionController` service: discover/inspect role
- * sessions, send prompts, wait, and read bounded messages or redacted tool
- * evidence. Prompts submitted through `sessionController.prompt` appear
+ * Purpose: let Multi-role DSH presets visibly coordinate ANOTHER root chat
+ * session in DSH (through the Host `sessionController` service) or an external
+ * harness adapter (OpenCode live server HTTP API, Claude Code/Codex CLI):
+ * discover/inspect role sessions, create/rename under the naming convention,
+ * inspect/select session-local models, send prompts, wait, and read bounded
+ * messages or redacted tool evidence. Prompts submitted through DSH appear
  * visibly in the target chat session inside the DSH Web UI and resume cold
  * sessions automatically.
  *
@@ -29,15 +31,17 @@
  *      the UI to choose Fix first / Proceed once / Stop; the tool sends only on
  *      an explicit Proceed once selection. Custom text, a skip, closing, no
  *      answer, or an unavailable UI means paused with no send.
- *   7. **Human-approved cross-session changes.** Only Manager presets
- *      (`evaluator`, `orchestrator`) may rename or change the model of another
- *      root session (Custodian has no such rights). A cross-session model change
- *      requires an explicit human "Yes" selection in the UI prompt showing the
- *      target session title/id/role, error, current model, and proposed model.
- *      No model-written text counts as approval. Every model selection is
- *      session-local and verified by reading the target agent's model back.
+ *   7. **Governed cross-session changes.** Coordinator (`orchestrator`) may
+ *      independently create/rename new role sessions it created under
+ *      `(Harness Code) - (Project Code): (Role)`; other existing-session
+ *      renames require an explicit human "Yes" selection in the UI prompt.
+ *      Only Leader (`kflow`) asks the human for per-session model choices and
+ *      recommends from the live model list; Coordinator applies the approved
+ *      cross-session change with `approvalRef` + verbatim `error` (no second
+ *      human prompt; read-back verified; session-local, never global default).
+ *      Keeper Agent has no cross-session rename/model rights.
  *   8. **Question routing.** Human prompts are routed through the human-facing
- *      Reviewer session when a unique live Reviewer root session exists, or to
+ *      Leader session when a unique live Leader root session exists, or to
  *      the parent root session for a subagent caller, so the UI card is not
  *      stranded in an inactive session. If no answerer/root route exists, the
  *      tool pauses with no side effect and tells the caller to report the open
@@ -49,6 +53,24 @@
 import { randomUUID } from 'node:crypto'
 import { isAbsolute } from 'node:path'
 
+import {
+  CAPABILITY_REGISTRY_PATH,
+  HarnessCapabilityError,
+  HarnessUnavailableError,
+  createExternalAdapters,
+  loadCapabilityRegistry,
+} from './harnesses.js'
+import {
+  HARNESS_CODES,
+  buildRoleSessionTitle,
+  harnessCodeFor,
+  normalizeHarnessId,
+  parseSessionTitle,
+  resolveProjectCode,
+  roleTitleForPreset,
+  validateRoleSessionTitle,
+} from './naming.js'
+
 /** Raised for a tool input the caller could have avoided; reported as a normal tool failure. */
 export class ToolInputError extends Error {
   constructor(message) {
@@ -57,8 +79,9 @@ export class ToolInputError extends Error {
   }
 }
 
-/** Tool names owned by this plugin. Exactly ten, all bounded. */
+/** Tool names owned by this plugin. Exactly eleven, all bounded. */
 export const TOOL_NAMES = Object.freeze([
+  'session_bridge_harnesses',
   'session_bridge_list',
   'session_bridge_inspect',
   'session_bridge_create',
@@ -71,25 +94,25 @@ export const TOOL_NAMES = Object.freeze([
   'session_bridge_read_evidence',
 ])
 
-/** Presets allowed to rename/select models for other root sessions. */
-export const MANAGER_PRESETS = Object.freeze(['evaluator', 'orchestrator'])
+/** Presets allowed to manage other root sessions (Leader asks; Coordinator applies changes). */
+export const MANAGER_PRESETS = Object.freeze(['kflow', 'orchestrator'])
+export const LEADER_PRESET = 'kflow'
+export const COORDINATOR_PRESET = 'orchestrator'
 
 /** Exact option labels offered when a send guard mismatches. */
 export const GUARD_DECISIONS = Object.freeze(['Fix first', 'Proceed once', 'Stop'])
 
-/** Exact human answer labels for a cross-session model change. */
-export const MODEL_APPROVAL_CHOICES = Object.freeze(['Yes', 'No'])
-
 /** Human role labels shown in approval prompts. */
 export const ROLE_LABELS = Object.freeze({
-  evaluator: 'Reviewer',
+  kflow: 'Leader',
   orchestrator: 'Coordinator',
-  designer: 'Artist',
+  designer: 'Designer',
   'deep-scan-editor': 'Deep Scan Editor',
   'wide-scan-editor': 'Wide Scan Editor',
-  egm: 'QA/EGM',
-  custodian: 'Custodian',
-  'internet-mode': 'Internet Mode / Researcher',
+  research: 'Researcher',
+  egm: 'QA',
+  custodian: 'Keeper Agent',
+  tester: 'Tester',
 })
 
 /** Per-message text bound: large enough for full fenced code-block reports, small enough for a tool result. */
@@ -276,7 +299,7 @@ function sameSelection(left, right) {
 export function bridgeErrorGuidance(error) {
   const text = `${error?.code ?? ''} ${error?.message ?? String(error)}`
   if (/HTTP\s*403|\b403\b|region|geographic|blocked route|forbidden/i.test(text)) {
-    return 'blocked route/region error: stop blind retries, report it verbatim, and require a human Yes before any cross-session model change via session_bridge_select_model'
+    return 'blocked route/region error: stop blind retries, report it verbatim to Leader; only Leader asks the human about a model change and relays approval to Coordinator for session_bridge_select_model'
   }
   if (/context|token.{0,24}(limit|overflow|exceed)|max.{0,12}tokens/i.test(text)) {
     return 'context-limit error: pause, request fresh context or a human-approved model change, and never fabricate output'
@@ -365,7 +388,8 @@ export function optionalInteger(value, name, min, max, fallback) {
 }
 
 /**
- * Build the ten tool definitions around one sessionController collaborator.
+ * Build the eleven tool definitions around the DSH sessionController and
+ * external harness adapters.
  *
  * `deps` carries the Host Session Controller service and the registration
  * logger. The controller is called exactly as the Host API documents:
@@ -474,7 +498,7 @@ export function createToolDefinitions(deps) {
    * Pick the session whose UI should show a human question. `userQuestions.ask`
    * is scoped to a live root Agent and the Web UI renders the card in that
    * session's composer; route subagent callers to their root ancestor and route
-   * non-Reviewer callers to the unique live Reviewer session when one exists.
+   * non-Leader callers to the unique live Leader session when one exists.
    */
   const routeQuestionAgent = async (exec, caller) => {
     let base = caller
@@ -491,29 +515,29 @@ export function createToolDefinitions(deps) {
       base = root
       routedFrom = typeof caller.session?.id === 'string' ? caller.session.id : null
     }
-    if (presetOfAgent(base) === 'evaluator') return { agent: base, routedFrom, routedToReviewer: null }
+    if (presetOfAgent(base) === LEADER_PRESET) return { agent: base, routedFrom, routedToLeader: null }
 
     if (typeof sessionController.list === 'function') {
       try {
         const listed = await sessionController.list({}, exec.signal)
         const items = Array.isArray(listed?.items) ? listed.items : []
-        const reviewers = items.filter((item) => item &&
+        const leaders = items.filter((item) => item &&
           typeof item.sessionId === 'string' &&
           item.sessionId !== base.session.id &&
           item.origin !== 'subagent' &&
           item.agentAvailable === true &&
-          rowMetadata(item).agentPreset === 'evaluator')
-        if (reviewers.length === 1) {
-          const reviewer = await resolveAncestorForQuestion(reviewers[0].sessionId)
-          if (reviewer && reviewer.session.header?.origin !== 'subagent') {
-            return { agent: reviewer, routedFrom, routedToReviewer: reviewers[0].sessionId }
+          rowMetadata(item).agentPreset === LEADER_PRESET)
+        if (leaders.length === 1) {
+          const leader = await resolveAncestorForQuestion(leaders[0].sessionId)
+          if (leader && leader.session.header?.origin !== 'subagent') {
+            return { agent: leader, routedFrom, routedToLeader: leaders[0].sessionId }
           }
         }
       } catch (error) {
-        log(`dsh-session-bridge: could not inspect for a Reviewer question route: ${error instanceof Error ? error.message : String(error)}`)
+        log(`dsh-session-bridge: could not inspect for a Leader question route: ${error instanceof Error ? error.message : String(error)}`)
       }
     }
-    return { agent: base, routedFrom, routedToReviewer: null }
+    return { agent: base, routedFrom, routedToLeader: null }
   }
 
   /**
@@ -540,14 +564,14 @@ export function createToolDefinitions(deps) {
     if (!userQuestions || typeof userQuestions.ask !== 'function') {
       throw pauseError(
         `human question "${header}" requires the Host userQuestions UI service, which is unavailable; paused with no action. ` +
-          'Nothing was sent or changed. Route the unresolved question to the human through the parent/Reviewer session; no text claim counts as approval.',
+          'Nothing was sent or changed. Route the unresolved question to the human through the parent/Leader session; no text claim counts as approval.',
       )
     }
     const caller = callerAgent(exec)
     const route = await routeQuestionAgent(exec, caller)
     const notes = []
     if (route.routedFrom) notes.push(`Routed from child session ${route.routedFrom} to root session ${route.agent.session.id}.`)
-    if (route.routedToReviewer) notes.push(`Shown in the human-facing Reviewer session ${route.routedToReviewer}.`)
+    if (route.routedToLeader) notes.push(`Shown in the human-facing Leader session ${route.routedToLeader}.`)
     const text = notes.length > 0 ? `${question}\n\n${notes.join(' ')}` : question
     let answer
     try {
@@ -562,7 +586,7 @@ export function createToolDefinitions(deps) {
       const message = error instanceof Error ? error.message : String(error)
       throw pauseError(
         `human question "${header}" could not be answered (${code}${message}); paused with no action. ` +
-          'Nothing was sent or changed. Route the unresolved question to the parent/Reviewer session; no text claim counts as approval.',
+          'Nothing was sent or changed. Route the unresolved question to the parent/Leader session; no text claim counts as approval.',
         error,
       )
     }
@@ -585,9 +609,11 @@ export function createToolDefinitions(deps) {
   }
 
   /** Authorize self or a privileged manager; managers may only target root sessions. */
-  const authorizeSessionMutation = async (exec, sessionId, action) => {
+  const authorizeSessionMutation = async (exec, sessionId, action, adapter) => {
     const self = callerAgent(exec)
-    if (sessionId === self.session.id) return { self, targetId: sessionId, isSelf: true, targetRow: null }
+    if (sessionId === self.session.id && adapter.id === 'dsh') {
+      return { self, targetId: sessionId, isSelf: true, targetRow: null }
+    }
     const preset = callerPreset(exec)
     if (!MANAGER_PRESETS.includes(preset ?? '')) {
       throw new ToolInputError(
@@ -596,15 +622,15 @@ export function createToolDefinitions(deps) {
     }
     let listed
     try {
-      listed = await sessionController.list({}, exec.signal)
+      listed = await adapter.list({}, exec.signal)
     } catch (error) {
       throw pauseError(
-        `cannot verify target session ${sessionId} for ${action}: Host session list failed: ${error instanceof Error ? error.message : String(error)}; no change was made`,
+        `cannot verify target session ${sessionId} for ${action}: ${adapter.label} session list failed: ${error instanceof Error ? error.message : String(error)}; no change was made`,
         error,
       )
     }
     const row = (listed?.items ?? []).find(item => item?.sessionId === sessionId)
-    if (!row) throw new ToolInputError(`target session ${sessionId} was not found in the Host session list`)
+    if (!row) throw new ToolInputError(`target session ${sessionId} was not found in the ${adapter.label} session list`)
     if (row.origin === 'subagent') {
       throw new ToolInputError(`refusing ${action} for subagent session ${sessionId}: only root sessions may be managed by a manager`)
     }
@@ -612,11 +638,16 @@ export function createToolDefinitions(deps) {
   }
 
   /** Fetch and validate the model catalog for a selection. */
-  const validateModelSelection = async (provider, model, reasoningEffort) => {
-    if (typeof sessionController.modelCatalog !== 'function') {
-      throw new ToolInputError('Host sessionController does not expose modelCatalog() on this deployment')
+  const validateModelSelection = async (provider, model, reasoningEffort, adapter, signal) => {
+    if (typeof adapter.modelCatalog !== 'function') {
+      throw new ToolInputError(`${adapter.label} adapter does not expose a model catalog`)
     }
-    const catalog = await sessionController.modelCatalog()
+    let catalog
+    try {
+      catalog = await adapter.modelCatalog(signal)
+    } catch (error) {
+      throw new ToolInputError(`${adapter.label} model catalog failed: ${error instanceof Error ? error.message : String(error)}`)
+    }
     const group = (catalog?.groups ?? []).find(item => item.id === provider)
     if (!group) {
       throw new ToolInputError(`provider ${JSON.stringify(provider)} is not in the current model catalog`)
@@ -625,7 +656,10 @@ export function createToolDefinitions(deps) {
     if (!entry) {
       throw new ToolInputError(`model ${JSON.stringify(model)} is not available under provider ${JSON.stringify(provider)}`)
     }
-    const supported = (entry.reasoning?.efforts ?? []).map(effort => typeof effort === 'string' ? effort : effort.id).filter(x => typeof x === 'string')
+    const rawEfforts = entry.reasoning?.efforts ?? entry.reasoningEfforts ?? []
+    const supported = (Array.isArray(rawEfforts) ? rawEfforts : [])
+      .map(effort => typeof effort === 'string' ? effort : effort?.id)
+      .filter(x => typeof x === 'string')
     let effort
     if (reasoningEffort !== undefined && reasoningEffort !== null && String(reasoningEffort).trim() !== '') {
       effort = String(reasoningEffort).trim()
@@ -638,8 +672,8 @@ export function createToolDefinitions(deps) {
     return { catalog, supported, effort }
   }
 
-  const prepareModelSelection = async (provider, model, reasoningEffort) => {
-    const { effort } = await validateModelSelection(provider, model, reasoningEffort)
+  const prepareModelSelection = async (provider, model, reasoningEffort, adapter, signal) => {
+    const { effort } = await validateModelSelection(provider, model, reasoningEffort, adapter, signal)
     return {
       selection: { provider, model, ...(effort === undefined ? {} : { reasoningEffort: effort }) },
     }
@@ -699,11 +733,10 @@ export function createToolDefinitions(deps) {
   }
 
   /** Select and read back a model/effort for one session without touching agent-default-model. */
-  const selectSessionModel = async (sessionId, provider, model, reasoningEffort) => {
-    const { selection } = await prepareModelSelection(provider, model, reasoningEffort)
-    const targetAgent = await resolveSelectableAgent(sessionId)
-    const previous = readModelSelection(targetAgent, sessionId)
-    return applyModelSelection(sessionId, targetAgent, selection, previous)
+  const selectSessionModel = async (sessionId, provider, model, reasoningEffort, adapter, signal) => {
+    const { selection } = await prepareModelSelection(provider, model, reasoningEffort, adapter, signal)
+    const applied = await adapter.applyModelSelection(sessionId, selection, undefined)
+    return { previous: applied.previous, selected: applied.selected, localOnly: true }
   }
 
   /** Shared passive-state projection used by send/wait/read_tail results. */
@@ -718,7 +751,7 @@ export function createToolDefinitions(deps) {
   })
 
   /** Compact verified row shared by list/inspect. */
-  const bridgeRow = (item) => {
+  const bridgeRow = (item, adapter = { id: item?.harnessId ?? 'dsh', code: HARNESS_CODES[item?.harnessId] ?? HARNESS_CODES.dsh }) => {
     const values = projectionValues(item)
     const title = typeof values.title === 'string' && values.title !== ''
       ? values.title
@@ -727,6 +760,8 @@ export function createToolDefinitions(deps) {
         : null
     const metadata = rowMetadata(item)
     return {
+      harness: adapter.id,
+      harnessCode: adapter.code,
       sessionId: item.sessionId,
       title,
       agentPreset: metadata.agentPreset,
@@ -743,13 +778,13 @@ export function createToolDefinitions(deps) {
   }
 
   /** Re-read one root target row after a human approval card settles. */
-  const refreshTargetRow = async (exec, sessionId, action) => {
+  const refreshTargetRow = async (exec, sessionId, action, adapter) => {
     let listed
     try {
-      listed = await sessionController.list({}, exec.signal)
+      listed = await adapter.list({}, exec.signal)
     } catch (error) {
       throw pauseError(
-        `cannot re-check target session ${sessionId} after ${action} approval: Host session list failed: ` +
+        `cannot re-check target session ${sessionId} after ${action} approval: ${adapter.label} session list failed: ` +
           `${error instanceof Error ? error.message : String(error)}; no change was made`,
         error,
       )
@@ -767,6 +802,8 @@ export function createToolDefinitions(deps) {
   const ROW_SCHEMA = {
     type: 'object',
     properties: {
+      harness: { type: 'string' },
+      harnessCode: { type: 'string' },
       sessionId: { type: 'string' },
       title: { oneOf: [{ type: 'string' }, { type: 'null' }] },
       agentPreset: { oneOf: [{ type: 'string' }, { type: 'null' }] },
@@ -781,6 +818,8 @@ export function createToolDefinitions(deps) {
       updatedAt: { type: 'number' },
     },
     required: [
+      'harness',
+      'harnessCode',
       'sessionId',
       'title',
       'agentPreset',
@@ -808,25 +847,158 @@ export function createToolDefinitions(deps) {
     ]
       .filter(Boolean)
       .join(', ')
-    return `- ${row.sessionId}${row.title ? ` — ${row.title}` : ''} [${flags}] (updated ${new Date(row.updatedAt).toISOString()})${row.cwd ? ` cwd=${row.cwd}` : ''}`
+    return `- [${row.harnessCode ?? row.harness ?? 'DSH'}] ${row.sessionId}${row.title ? ` — ${row.title}` : ''} [${flags}] (updated ${new Date(row.updatedAt).toISOString()})${row.cwd ? ` cwd=${row.cwd}` : ''}`
+  }
+
+  const autoCreatedSessions = new Map()
+  const externalAdapters = {
+    ...createExternalAdapters({
+      env: deps.env ?? process.env,
+      fetchImpl: deps.fetchImpl,
+      spawnImpl: deps.spawnImpl,
+    }),
+    ...(deps.harnesses && typeof deps.harnesses === 'object' ? deps.harnesses : {}),
+  }
+  const dshAdapter = {
+    id: 'dsh',
+    code: 'DSH',
+    label: 'DeepSeek Harness',
+    capabilities: Object.freeze({
+      list: true, state: true, create: true, rename: true, prompt: true, wait: true, read: true,
+      modelList: true, selectModel: true, liveGui: true, standardTools: true, ptcMode: true,
+    }),
+    availability: () => ({ available: true, reason: null }),
+    list: (request, signal) => sessionController.list(request, signal),
+    state: (request, signal) => sessionController.state(request, signal),
+    prompt: (request, signal) => sessionController.prompt(request, signal),
+    events: (request, signal) => sessionController.events(request, signal),
+    wait: (request, signal) => sessionController.wait(request, signal),
+    async create(request, signal) {
+      if (typeof sessionController.create !== 'function') throw new ToolInputError('Host sessionController does not expose create() on this deployment')
+      return sessionController.create({ cwd: request.cwd, agentPreset: request.agentPreset }, signal)
+    },
+    async rename(request, signal) {
+      if (typeof sessionController.rename !== 'function') throw new ToolInputError('Host sessionController does not expose rename() on this deployment')
+      return sessionController.rename(request, signal)
+    },
+    async modelCatalog() {
+      if (typeof sessionController.modelCatalog !== 'function') {
+        throw new ToolInputError('Host sessionController does not expose modelCatalog() on this deployment')
+      }
+      return sessionController.modelCatalog()
+    },
+    async readModelSelection(sessionId) {
+      const targetAgent = await resolveSelectableAgent(sessionId)
+      return readModelSelection(targetAgent, sessionId)
+    },
+    async applyModelSelection(sessionId, selection) {
+      const targetAgent = await resolveSelectableAgent(sessionId)
+      const previous = readModelSelection(targetAgent, sessionId)
+      return applyModelSelection(sessionId, targetAgent, selection, previous)
+    },
+  }
+  const adapters = { dsh: dshAdapter, ...externalAdapters }
+  const adapterById = (raw, { defaultId = 'dsh', allowUnavailable = false } = {}) => {
+    const id = raw === undefined || raw === null || String(raw).trim() === ''
+      ? defaultId
+      : normalizeHarnessId(String(raw))
+    if (id === null) {
+      throw new ToolInputError(`unknown harness ${JSON.stringify(raw)}; supported harnesses: ${Object.keys(adapters).join(', ')}`)
+    }
+    const adapter = adapters[id]
+    if (!adapter) throw new ToolInputError(`harness ${JSON.stringify(id)} is not installed in this bridge`)
+    const av = typeof adapter.availability === 'function' ? adapter.availability() : { available: true, reason: null }
+    if (!av.available && !allowUnavailable) {
+      throw new ToolInputError(`${adapter.label} adapter unavailable: ${av.reason ?? 'not configured'}`)
+    }
+    return adapter
+  }
+  const renderHarnessError = (error, adapterLabel) => {
+    if (error instanceof HarnessUnavailableError || error instanceof HarnessCapabilityError) return redactSecrets(error.message)
+    return redactSecrets(`${adapterLabel} adapter error: ${error instanceof Error ? error.message : String(error)}`)
   }
 
   return [
+    // ── 0. session_bridge_harnesses ─────────────────────────────────────
+    {
+      name: 'session_bridge_harnesses',
+      description:
+        'List cross-harness bridge adapters with their fixed harness codes (DSH, OPD, CLC, CDX), live availability, capability flags, ' +
+        'and local benchmark/capability registry notes. Leader uses this plus session_bridge_models to recommend models/harnesses.',
+      parameters: { type: 'object', properties: {}, required: [], additionalProperties: false },
+      timeoutMs: 30000,
+      output: {
+        schema: {
+          type: 'object',
+          properties: {
+            registryPath: { type: 'string' },
+            harnesses: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string' },
+                  code: { type: 'string' },
+                  label: { type: 'string' },
+                  available: { type: 'boolean' },
+                  reason: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                  capabilities: { type: 'object', additionalProperties: true },
+                  benchmark: { type: 'object', additionalProperties: true },
+                },
+                required: ['id', 'code', 'label', 'available', 'reason', 'capabilities', 'benchmark'],
+                additionalProperties: false,
+              },
+            },
+          },
+          required: ['registryPath', 'harnesses'],
+          additionalProperties: false,
+        },
+        render(_args, value) {
+          const lines = [`Harness capability registry: ${value.registryPath}`]
+          for (const h of value.harnesses) {
+            const state = h.available ? 'available' : `unavailable: ${h.reason ?? 'not configured'}`
+            const caps = Object.entries(h.capabilities ?? {}).map(([k, v]) => `${k}=${String(v)}`).join(', ')
+            lines.push(`- ${h.code} (${h.id}) ${h.label} — ${state}; capabilities: ${caps}; benchmark: ${JSON.stringify(h.benchmark)}`)
+          }
+          return [{ type: 'text', text: lines.join('\n') }]
+        },
+      },
+      async execute() {
+        const registry = await loadCapabilityRegistry()
+        const harnesses = Object.values(adapters).map((adapter) => {
+          const av = typeof adapter.availability === 'function' ? adapter.availability() : { available: true, reason: null }
+          const registryEntry = registry?.harnesses?.[adapter.id] ?? {}
+          return {
+            id: adapter.id,
+            code: adapter.code ?? harnessCodeFor(adapter.id) ?? adapter.id.toUpperCase(),
+            label: adapter.label ?? adapter.id,
+            available: av.available === true,
+            reason: av.reason ?? null,
+            capabilities: { ...(adapter.capabilities ?? {}), ...(registryEntry.capabilities ?? {}) },
+            benchmark: registryEntry.benchmark ?? { source: null, asOf: null, scores: {}, notes: 'No benchmark data registered.' },
+          }
+        })
+        return { registryPath: CAPABILITY_REGISTRY_PATH, harnesses }
+      },
+    },
+
     // ── 1. session_bridge_list ─────────────────────────────────────────
     {
       name: 'session_bridge_list',
       description:
-        'List the other DSH chat sessions on this Host so a bridge caller can pick and verify a target. ' +
-        'Returns compact rows (sessionId, title, agentPreset, permissionPreset, provider, model, reasoningEffort, ' +
-        'running, agentAvailable, blank, cwd, updatedAt) sorted by updatedAt descending. Subagent children are ' +
-        'hidden unless includeSubagents is true; root chat sessions are the only valid session_bridge_send targets. ' +
-        'Optional query is a case-insensitive substring match against sessionId or title.',
+        'List root chat sessions from DSH and/or an external harness adapter so a bridge caller can pick and verify a target. ' +
+        'Optional harness selects dsh, opencode/opd, claude-code/clc, or codex/cdx; omit harness to list all available adapters. ' +
+        'Returns compact rows including harness/harnessCode, sessionId, title, agentPreset, permissionPreset, provider, model, ' +
+        'reasoningEffort, running, agentAvailable, blank, cwd and updatedAt, sorted by updatedAt descending. Subagent children ' +
+        'are hidden unless includeSubagents is true; root chat sessions are the only valid session_bridge_send targets. ' +
+        'Optional query is a case-insensitive substring match against sessionId, title or harness.',
       parameters: {
         type: 'object',
         properties: {
+          harness: { type: 'string', description: 'Optional harness filter (dsh, opencode/opd, claude-code/clc, codex/cdx). Omit for all available harnesses.' },
           query: {
             type: 'string',
-            description: 'Case-insensitive substring matched against sessionId or title. Omit to match everything.',
+            description: 'Case-insensitive substring matched against sessionId, title or harness. Omit to match everything.',
           },
           limit: {
             type: 'integer',
@@ -846,10 +1018,7 @@ export function createToolDefinitions(deps) {
         schema: {
           type: 'object',
           properties: {
-            sessions: {
-              type: 'array',
-              items: ROW_SCHEMA,
-            },
+            sessions: { type: 'array', items: ROW_SCHEMA },
             total: { type: 'integer' },
           },
           required: ['sessions', 'total'],
@@ -857,30 +1026,35 @@ export function createToolDefinitions(deps) {
         },
         render(_args, value) {
           const rows = Array.isArray(value.sessions) ? value.sessions : []
-          if (rows.length === 0) return [{ type: 'text', text: 'No matching DSH sessions.' }]
-          return [
-            {
-              type: 'text',
-              text: `DSH sessions (${rows.length} of ${value.total}):\n${rows.map(renderRow).join('\n')}`,
-            },
-          ]
+          if (rows.length === 0) return [{ type: 'text', text: 'No matching bridge sessions.' }]
+          return [{ type: 'text', text: `Bridge sessions (${rows.length} of ${value.total}):\n${rows.map(renderRow).join('\n')}` }]
         },
       },
       async execute(args, exec) {
         const query = typeof args?.query === 'string' ? args.query.toLowerCase() : ''
         const limit = optionalInteger(args?.limit, 'limit', 1, 50, 20)
         const includeSubagents = args?.includeSubagents === true
-        const listed = await sessionController.list({}, exec.signal)
+        const selected = args?.harness === undefined || args.harness === null || String(args.harness).trim() === ''
+          ? Object.values(adapters).filter((adapter) => (typeof adapter.availability === 'function' ? adapter.availability().available : true))
+          : [adapterById(args.harness)]
         const rows = []
-        for (const item of listed?.items ?? []) {
-          if (!item || typeof item.sessionId !== 'string') continue
-          if (item.origin === 'subagent' && !includeSubagents) continue
-          const row = bridgeRow(item)
-          if (query) {
-            const haystack = `${row.sessionId} ${row.title ?? ''}`.toLowerCase()
-            if (!haystack.includes(query)) continue
+        for (const adapter of selected) {
+          let listed
+          try {
+            listed = await adapter.list({}, exec.signal)
+          } catch (error) {
+            throw new ToolInputError(renderHarnessError(error, adapter.label))
           }
-          rows.push(row)
+          for (const item of listed?.items ?? []) {
+            if (!item || typeof item.sessionId !== 'string') continue
+            if (item.origin === 'subagent' && !includeSubagents) continue
+            const row = bridgeRow(item, adapter)
+            if (query) {
+              const haystack = `${row.harness} ${row.harnessCode} ${row.sessionId} ${row.title ?? ''}`.toLowerCase()
+              if (!haystack.includes(query)) continue
+            }
+            rows.push(row)
+          }
         }
         rows.sort((a, b) => b.updatedAt - a.updatedAt)
         return { sessions: rows.slice(0, limit), total: rows.length }
@@ -891,18 +1065,15 @@ export function createToolDefinitions(deps) {
     {
       name: 'session_bridge_inspect',
       description:
-        'Inspect one root DSH chat session without prompting it: returns title, agentPreset, permissionPreset, ' +
-        'provider/model/reasoningEffort, cwd, running/agentAvailable/blank/updatedAt, plus live cursor, active, ' +
-        'queueLength and pendingInput. Use it at G0 and before dispatch to verify the target matches the ' +
-        'locked scope, preset, permission and model instead of trusting a title alone.',
+        'Inspect one root bridge session without prompting it. Optional harness defaults to dsh. Returns title, harness/agentPreset, ' +
+        'permissionPreset, provider/model/reasoningEffort, cwd, running/agentAvailable/blank/updatedAt, plus live cursor, active, ' +
+        'queueLength and pendingInput. Use it at G0 and before dispatch to verify the target matches the locked scope, preset, ' +
+        'permission and model instead of trusting a title alone.',
       parameters: {
         type: 'object',
         properties: {
-          sessionId: {
-            type: 'string',
-            minLength: 1,
-            description: 'Target root session id.',
-          },
+          harness: { type: 'string', description: 'Optional harness id/code (defaults to dsh).' },
+          sessionId: { type: 'string', minLength: 1, description: 'Target root session id.' },
         },
         required: ['sessionId'],
         additionalProperties: false,
@@ -918,13 +1089,7 @@ export function createToolDefinitions(deps) {
             queueLength: { type: 'integer' },
             pendingInput: { type: 'array', items: { type: 'string' } },
           },
-          required: [
-            ...ROW_SCHEMA.required,
-            'cursor',
-            'active',
-            'queueLength',
-            'pendingInput',
-          ],
+          required: [...ROW_SCHEMA.required, 'cursor', 'active', 'queueLength', 'pendingInput'],
           additionalProperties: false,
         },
         render(_args, value) {
@@ -932,15 +1097,26 @@ export function createToolDefinitions(deps) {
         },
       },
       async execute(args, exec) {
+        const adapter = adapterById(args?.harness)
         const sessionId = requireNonEmptyString(args?.sessionId, 'sessionId')
-        const listed = await sessionController.list({}, exec.signal)
+        let listed
+        try {
+          listed = await adapter.list({}, exec.signal)
+        } catch (error) {
+          throw new ToolInputError(renderHarnessError(error, adapter.label))
+        }
         const item = (listed?.items ?? []).find(row => row?.sessionId === sessionId)
-        if (!item) throw new ToolInputError(`session "${sessionId}" was not found in the Host session list`)
+        if (!item) throw new ToolInputError(`session "${sessionId}" was not found in the ${adapter.label} session list`)
         if (item.origin === 'subagent') {
           throw new ToolInputError(`session "${sessionId}" is a subagent child; only root sessions are inspectable bridge endpoints`)
         }
-        const state = await sessionController.state({ sessionId }, exec.signal)
-        const row = bridgeRow(item)
+        let state
+        try {
+          state = await adapter.state({ sessionId }, exec.signal)
+        } catch (error) {
+          throw new ToolInputError(renderHarnessError(error, adapter.label))
+        }
+        const row = bridgeRow(item, adapter)
         const { cursor, active, running, queueLength, pendingInput } = stateFields(state)
         return { ...row, running, cursor, active, queueLength, pendingInput }
       },
@@ -950,22 +1126,24 @@ export function createToolDefinitions(deps) {
     {
       name: 'session_bridge_create',
       description:
-        'Create a new root DSH chat session prepared for a role: cwd (absolute), agentPreset, title, and optional ' +
-        'initial model route (provider + model + reasoningEffort, verified by read-back). Returns the new sessionId. ' +
-        'The target role must still call `evaluator_preflight` in its own new session (or the human must select ' +
-        '/permission read-only) before G0; this tool cannot set another session\'s permission boundary. Use ' +
-        'session_bridge_select_model with an explicit human Yes for any later cross-session model change.',
+        'Coordinator (orchestrator) only: independently create a new role session in DSH or a supported external harness ' +
+        '(opencode/opd, claude-code/clc, codex/cdx) without asking permission, and name it under the required convention ' +
+        '(Harness Code) - (Project Code): (Role) (for example DSH - KT: QA). cwd must be absolute. projectCode comes from explicit ' +
+        'input or workspace .kentaur-flow.json projectCode; if absent Coordinator asks Leader/human at G0. Optional model route is ' +
+        'validated against that harness model catalog and read back. Tester is a QA-only subagent and cannot be created as a root session.',
       parameters: {
         type: 'object',
         properties: {
+          harness: { type: 'string', description: 'Target harness id/code (defaults to dsh): dsh, opencode/opd, claude-code/clc, codex/cdx.' },
           cwd: { type: 'string', minLength: 1, description: 'Absolute workspace path for the new session.' },
-          agentPreset: { type: 'string', minLength: 1, description: 'Dedicated preset id such as evaluator, orchestrator, designer, deep-scan-editor, wide-scan-editor, egm, custodian, or internet-mode.' },
-          title: { type: 'string', minLength: 1, description: 'Stable role title, e.g. [COORDINATOR] <project>.' },
+          agentPreset: { type: 'string', minLength: 1, description: 'Role preset id: kflow, orchestrator, designer, deep-scan-editor, wide-scan-editor, research, egm, or custodian.' },
+          projectCode: { type: 'string', description: 'Project code such as KT, KS, KF; optional when .kentaur-flow.json declares projectCode.' },
+          title: { type: 'string', description: 'Optional exact title; if provided must equal the naming-convention title.' },
           provider: { type: 'string', description: 'Optional model provider id.' },
           model: { type: 'string', description: 'Optional model id (requires provider).' },
           reasoningEffort: { type: 'string', description: 'Optional model-supported reasoning effort.' },
         },
-        required: ['cwd', 'agentPreset', 'title'],
+        required: ['cwd', 'agentPreset'],
         additionalProperties: false,
       },
       timeoutMs: 30000,
@@ -973,65 +1151,125 @@ export function createToolDefinitions(deps) {
         schema: {
           type: 'object',
           properties: {
+            harness: { type: 'string' },
+            harnessCode: { type: 'string' },
             sessionId: { type: 'string' },
             agentPreset: { oneOf: [{ type: 'string' }, { type: 'null' }] },
             title: { type: 'string' },
+            projectCode: { type: 'string' },
             cwd: { oneOf: [{ type: 'string' }, { type: 'null' }] },
             provider: { oneOf: [{ type: 'string' }, { type: 'null' }] },
             model: { oneOf: [{ type: 'string' }, { type: 'null' }] },
             reasoningEffort: { oneOf: [{ type: 'string' }, { type: 'null' }] },
             nextStep: { type: 'string' },
           },
-          required: ['sessionId', 'agentPreset', 'title', 'cwd', 'provider', 'model', 'reasoningEffort', 'nextStep'],
+          required: ['harness', 'harnessCode', 'sessionId', 'agentPreset', 'title', 'projectCode', 'cwd', 'provider', 'model', 'reasoningEffort', 'nextStep'],
           additionalProperties: false,
         },
         render(_args, value) {
           return [{
             type: 'text',
             text:
-              `Created session ${value.sessionId} (${value.title}) preset=${value.agentPreset ?? 'default'} ` +
-              `cwd=${value.cwd ?? 'unknown'} model=${value.provider ?? '?'}/${value.model ?? '?'}. ` +
+              `Created ${value.harnessCode} (${value.harness}) session ${value.sessionId} titled ${JSON.stringify(value.title)} ` +
+              `preset=${value.agentPreset ?? 'default'} project=${value.projectCode} cwd=${value.cwd ?? 'unknown'} ` +
+              `model=${value.provider ?? '?'}/${value.model ?? '?'}${value.reasoningEffort ? `:${value.reasoningEffort}` : ''}. ` +
               value.nextStep,
           }]
         },
       },
       async execute(args, exec) {
+        if (callerPreset(exec) !== COORDINATOR_PRESET) {
+          throw new ToolInputError(`session_bridge_create requires Coordinator (${COORDINATOR_PRESET}); active preset: ${callerPreset(exec) ?? 'unknown'}`)
+        }
+        const adapter = adapterById(args?.harness)
         const cwd = requireNonEmptyString(args?.cwd, 'cwd', 4096)
         if (!isAbsolute(cwd)) throw new ToolInputError('cwd must be an absolute path to the new session workspace')
         const agentPreset = requireNonEmptyString(args?.agentPreset, 'agentPreset', 100)
-        const title = requireNonEmptyString(args?.title, 'title', 200)
+        if (agentPreset === 'tester') {
+          throw new ToolInputError('Tester is a QA-only subagent; Coordinator cannot create a root Tester session')
+        }
+        if (roleTitleForPreset(agentPreset) === null) {
+          throw new ToolInputError(`unknown role preset ${JSON.stringify(agentPreset)}; supported: ${Object.keys(ROLE_LABELS).join(', ')}`)
+        }
+        let project
+        try {
+          project = await resolveProjectCode(cwd, args?.projectCode)
+        } catch (error) {
+          throw new ToolInputError(error instanceof Error ? error.message : String(error))
+        }
+        if (!project) {
+          throw new ToolInputError(
+            'project code is missing: pass projectCode or add {"projectCode":"KT"} to .kentaur-flow.json in the workspace; ' +
+            'Coordinator must ask Leader/human for the project code at G0 when it is not configured',
+          )
+        }
+        const expectedTitle = buildRoleSessionTitle({ harness: adapter.id, projectCode: project.code, agentPreset })
+        const explicitTitle = args?.title === undefined || args.title === null || String(args.title).trim() === ''
+          ? null
+          : requireNonEmptyString(args.title, 'title', 200)
+        if (explicitTitle !== null && explicitTitle !== expectedTitle) {
+          throw new ToolInputError(
+            `title ${JSON.stringify(explicitTitle)} violates naming convention; expected ${JSON.stringify(expectedTitle)}`,
+          )
+        }
+        const title = expectedTitle
         const provider = typeof args?.provider === 'string' && args.provider.trim() !== '' ? args.provider.trim() : null
         const model = typeof args?.model === 'string' && args.model.trim() !== '' ? args.model.trim() : null
         const reasoningEffort = typeof args?.reasoningEffort === 'string' && args.reasoningEffort.trim() !== '' ? args.reasoningEffort.trim() : null
-        if ((provider === null) !== (model === null)) {
-          throw new ToolInputError('provider and model must be provided together')
+        if ((provider === null) !== (model === null)) throw new ToolInputError('provider and model must be provided together')
+        if (reasoningEffort !== null && (provider === null || model === null)) {
+          throw new ToolInputError('provider and model must be provided together when reasoningEffort is set')
         }
-        if (provider !== null && model !== null) {
-          await validateModelSelection(provider, model, reasoningEffort)
+        if (provider !== null && model !== null) await validateModelSelection(provider, model, reasoningEffort, adapter, exec.signal)
+        let created
+        try {
+          created = await adapter.create({ cwd, agentPreset, title }, exec.signal)
+        } catch (error) {
+          if (error instanceof HarnessUnavailableError || error instanceof HarnessCapabilityError) throw new ToolInputError(error.message)
+          throw new ToolInputError(renderHarnessError(error, adapter.label))
         }
-        if (typeof sessionController.create !== 'function') {
-          throw new ToolInputError('Host sessionController does not expose create() on this deployment')
-        }
-        const created = await sessionController.create({ cwd, agentPreset })
         const sessionId = typeof created?.sessionId === 'string' ? created.sessionId : ''
-        if (!sessionId) throw new ToolInputError('Host create() returned no sessionId')
-        if (typeof sessionController.rename === 'function') {
-          await sessionController.rename({ sessionId, title })
+        if (!sessionId) throw new ToolInputError(`${adapter.label} create() returned no sessionId`)
+        let renamed
+        try {
+          renamed = await adapter.rename({ sessionId, title }, exec.signal)
+        } catch (error) {
+          throw new ToolInputError(renderHarnessError(error, adapter.label))
+        }
+        const acceptedTitle = typeof renamed?.title === 'string' ? renamed.title : title
+        if (acceptedTitle !== title) {
+          throw new ToolInputError(`rename read-back mismatch after create: requested ${JSON.stringify(title)} but accepted ${JSON.stringify(acceptedTitle)}`)
         }
         let selected = null
         if (provider !== null && model !== null) {
-          const result = await selectSessionModel(sessionId, provider, model, reasoningEffort)
-          selected = result.selected
+          try {
+            selected = await selectSessionModel(sessionId, provider, model, reasoningEffort, adapter, exec.signal)
+          } catch (error) {
+            throw new ToolInputError(renderHarnessError(error, adapter.label))
+          }
         }
-        return {
-          sessionId,
-          agentPreset: created?.agentPreset ?? agentPreset,
+        autoCreatedSessions.set(`${adapter.id}:${sessionId}`, {
+          harness: adapter.id,
+          projectCode: project.code,
+          agentPreset,
           title,
+        })
+        return {
+          harness: adapter.id,
+          harnessCode: adapter.code,
+          sessionId,
+          agentPreset,
+          title,
+          projectCode: project.code,
           cwd,
-          provider: selected?.provider ?? null,
-          model: selected?.model ?? null,
-          reasoningEffort: selected?.reasoningEffort ?? null,
-          nextStep: 'Open the new session, run evaluator_preflight there to lock read-only when it is a read-only role, then session_bridge_inspect to verify boundary/preset/model.',
+          provider: selected?.selected?.provider ?? null,
+          model: selected?.selected?.model ?? null,
+          reasoningEffort: selected?.selected?.reasoningEffort ?? null,
+          nextStep: adapter.id === 'dsh'
+            ? 'Open/inspect the new DSH session; for read-only roles run kflow_preflight there to lock read-only, then session_bridge_inspect with harness dsh to verify boundary/preset/model/title.'
+            : adapter.id === 'opencode'
+              ? 'Open/inspect the new OpenCode session; confirm role permissions/agent and run kentaur_flow_preflight inside OpenCode for read-only roles, then session_bridge_inspect with harness opencode to verify boundary/preset/model/title.'
+              : `CLI adapter sessions are tracked locally in this Host process only; inspect with session_bridge_inspect harness ${adapter.id}, verify permissions manually, and report CLI limits honestly.`,
         }
       },
     },
@@ -1040,15 +1278,17 @@ export function createToolDefinitions(deps) {
     {
       name: 'session_bridge_rename',
       description:
-        'Rename the calling session (omit sessionId) or another root session. Any session may rename itself; ' +
-        'only Manager presets (evaluator, orchestrator) may rename another root session, and a cross-session ' +
-        'rename requires an explicit human Yes selection in the UI prompt (custom text/skip/no answer means ' +
-        'paused with no rename). Custodian has no cross-session rename right; subagent children cannot be renamed.',
+        'Rename the calling session (omit sessionId) or another root session. Any session may rename itself. Coordinator ' +
+        '(orchestrator) may independently rename a role session it created with session_bridge_create using the required naming ' +
+        'convention (Harness Code) - (Project Code): (Role) without human approval; Manager presets (Leader kflow / Coordinator ' +
+        'orchestrator) may rename other existing root sessions only with an explicit human Yes UI selection (custom text/skip/no ' +
+        'answer pauses with no rename). Keeper Agent and subagent children have no cross-session rename right.',
       parameters: {
         type: 'object',
         properties: {
+          harness: { type: 'string', description: 'Optional target harness id/code (defaults to dsh).' },
           sessionId: { type: 'string', description: 'Optional target session id; omit to rename the calling session.' },
-          title: { type: 'string', minLength: 1, description: 'New non-empty session title.' },
+          title: { type: 'string', minLength: 1, description: 'New title; Coordinator auto-renames must follow (Harness Code) - (Project Code): (Role).' },
         },
         required: ['title'],
         additionalProperties: false,
@@ -1057,77 +1297,106 @@ export function createToolDefinitions(deps) {
         schema: {
           type: 'object',
           properties: {
+            harness: { type: 'string' },
+            harnessCode: { type: 'string' },
             sessionId: { type: 'string' },
             title: { type: 'string' },
             seq: { type: 'integer' },
             humanApproved: { type: 'boolean' },
+            autoNamed: { type: 'boolean' },
           },
-          required: ['sessionId', 'title', 'seq', 'humanApproved'],
+          required: ['harness', 'harnessCode', 'sessionId', 'title', 'seq', 'humanApproved', 'autoNamed'],
           additionalProperties: false,
         },
         render(_args, value) {
           return [{
             type: 'text',
-            text: `Renamed session ${value.sessionId} to ${JSON.stringify(value.title)} (seq ${value.seq}); humanApproved=${value.humanApproved}.`,
+            text: `Renamed ${value.harnessCode} session ${value.sessionId} to ${JSON.stringify(value.title)} (seq ${value.seq}); humanApproved=${value.humanApproved}; autoNamed=${value.autoNamed}.`,
           }]
         },
       },
       async execute(args, exec) {
+        const adapter = adapterById(args?.harness)
         const caller = callerAgent(exec)
-        const targetId = args?.sessionId === undefined
+        const targetId = args?.sessionId === undefined || args.sessionId === null || args.sessionId === ''
           ? caller.session.id
           : requireNonEmptyString(args.sessionId, 'sessionId')
         const title = requireNonEmptyString(args?.title, 'title', 500)
-        const authorization = await authorizeSessionMutation(exec, targetId, 'rename')
+        if ((args?.sessionId === undefined || args.sessionId === null || args.sessionId === '') && adapter.id !== 'dsh') {
+          throw new ToolInputError('sessionId is required when renaming on an external harness')
+        }
+        let authorization
+        try {
+          authorization = await authorizeSessionMutation(exec, targetId, 'rename', adapter)
+        } catch (error) {
+          throw error instanceof ToolInputError ? error : new ToolInputError(renderHarnessError(error, adapter.label))
+        }
+        let humanApproved = false
+        let autoNamed = false
         if (!authorization.isSelf) {
-          let targetRow = authorization.targetRow
-          let notice = ''
-          for (;;) {
-            const target = bridgeRow(targetRow)
-            const role = target.agentPreset
-              ? `${ROLE_LABELS[target.agentPreset] ?? target.agentPreset} (${target.agentPreset})`
-              : 'unknown'
-            const currentTitle = target.title
-            const question = [
-              ...(notice === '' ? [] : [notice, '']),
-              'Approve cross-session rename?',
-              '',
-              `Session: ${currentTitle ?? '(untitled)'}`,
-              `Session ID: ${targetId}`,
-              `Role: ${role}`,
-              `Current title: ${currentTitle ?? '(untitled)'}`,
-              `Proposed title: ${title}`,
-              '',
-              'This renames only the selected root session; the calling session and global defaults are unchanged.',
-            ].join('\n')
-            const selected = await askHumanYesNo(exec, {
-              id: 'bridge-rename-approval',
-              header: 'Approve cross-session rename',
-              question,
-            })
-            if (selected !== 'Yes') {
+          const key = `${adapter.id}:${targetId}`
+          const meta = autoCreatedSessions.get(key)
+          if (meta && callerPreset(exec) === COORDINATOR_PRESET) {
+            const expectedRole = roleTitleForPreset(meta.agentPreset)
+            const parsed = parseSessionTitle(title)
+            if (!parsed || parsed.harnessCode !== adapter.code || parsed.roleTitle !== expectedRole) {
               throw new ToolInputError(
-                `cross-session rename of session ${targetId} requires an explicit human Yes selection; ` +
-                  `${selected === null ? 'no answer/custom text/skip was given' : `human selected ${JSON.stringify(selected)}`}; no rename was applied` +
-                  `${selected === null ? '; paused' : ''}`,
+                `Coordinator auto-rename must follow naming convention (Harness Code) - (Project Code): (Role) ` +
+                `with harness code ${adapter.code} and role ${JSON.stringify(expectedRole ?? meta.agentPreset)}; got ${JSON.stringify(title)}`,
               )
             }
-            const freshRow = await refreshTargetRow(exec, targetId, 'rename')
-            const freshTitle = bridgeRow(freshRow).title
-            if (freshTitle !== currentTitle) {
-              notice = `Target title changed while awaiting approval (shown ${JSON.stringify(currentTitle ?? '(untitled)')}, now ${JSON.stringify(freshTitle ?? '(untitled)')}). No rename was applied. Please approve again only for the updated current title.`
-              targetRow = freshRow
-              continue
+            meta.projectCode = parsed.projectCode
+            meta.title = title
+            autoNamed = true
+          } else {
+            let targetRow = authorization.targetRow
+            let notice = ''
+            for (;;) {
+              const target = bridgeRow(targetRow, adapter)
+              const role = target.agentPreset
+                ? `${ROLE_LABELS[target.agentPreset] ?? target.agentPreset} (${target.agentPreset})`
+                : 'unknown'
+              const currentTitle = target.title
+              const question = [
+                ...(notice === '' ? [] : [notice, '']),
+                'Approve cross-session rename?',
+                '',
+                `Harness: ${adapter.label} (${adapter.code})`,
+                `Session: ${currentTitle ?? '(untitled)'}`,
+                `Session ID: ${targetId}`,
+                `Role: ${role}`,
+                `Current title: ${currentTitle ?? '(untitled)'}`,
+                `Proposed title: ${title}`,
+                '',
+                'This renames only the selected root session; the calling session and global defaults are unchanged.',
+              ].join('\n')
+              const selected = await askHumanYesNo(exec, {
+                id: 'bridge-rename-approval',
+                header: 'Approve cross-session rename',
+                question,
+              })
+              if (selected !== 'Yes') {
+                throw new ToolInputError(
+                  `cross-session rename of session ${targetId} requires an explicit human Yes selection; ` +
+                    `${selected === null ? 'no answer/custom text/skip was given' : `human selected ${JSON.stringify(selected)}`}; no rename was applied` +
+                    `${selected === null ? '; paused' : ''}`,
+                )
+              }
+              const freshRow = await refreshTargetRow(exec, targetId, 'rename', adapter)
+              const freshTitle = bridgeRow(freshRow, adapter).title
+              if (freshTitle !== currentTitle) {
+                notice = `Target title changed while awaiting approval (shown ${JSON.stringify(currentTitle ?? '(untitled)')}, now ${JSON.stringify(freshTitle ?? '(untitled)')}). No rename was applied. Please approve again only for the updated current title.`
+                targetRow = freshRow
+                continue
+              }
+              break
             }
-            break
+            humanApproved = true
           }
-        }
-        if (typeof sessionController.rename !== 'function') {
-          throw new ToolInputError('Host sessionController does not expose rename() on this deployment')
         }
         let result
         try {
-          result = await sessionController.rename({ sessionId: targetId, title })
+          result = await adapter.rename({ sessionId: targetId, title }, exec.signal)
         } catch (error) {
           throw pauseError(
             `rename failed for session ${targetId}: ${error instanceof Error ? error.message : String(error)}. ${bridgeErrorGuidance(error)}`,
@@ -1137,14 +1406,17 @@ export function createToolDefinitions(deps) {
         const acceptedTitle = typeof result?.title === 'string' ? result.title : title
         if (acceptedTitle !== title) {
           throw new ToolInputError(
-            `rename read-back mismatch for session ${targetId}: requested ${JSON.stringify(title)} but Host accepted ${JSON.stringify(acceptedTitle)}`,
+            `rename read-back mismatch for session ${targetId}: requested ${JSON.stringify(title)} but harness accepted ${JSON.stringify(acceptedTitle)}`,
           )
         }
         return {
+          harness: adapter.id,
+          harnessCode: adapter.code,
           sessionId: targetId,
           title: acceptedTitle,
           seq: Number.isInteger(result?.seq) ? result.seq : 0,
-          humanApproved: !authorization.isSelf,
+          humanApproved,
+          autoNamed,
         }
       },
     },
@@ -1153,12 +1425,14 @@ export function createToolDefinitions(deps) {
     {
       name: 'session_bridge_models',
       description:
-        'List the currently routable AI models grouped by provider with their supported reasoning effort ids and ' +
-        'default effort. Available to every session so any chat can choose a valid model/effort before calling ' +
-        'session_bridge_select_model.',
+        'List the currently routable AI models grouped by provider with supported reasoning effort ids for a harness. ' +
+        'Optional harness defaults to dsh; use dsh, opencode/opd, claude-code/clc or codex/cdx. Leader uses this list ' +
+        '(and session_bridge_harnesses) to recommend the best model per chat session; only Leader asks the human.',
       parameters: {
         type: 'object',
-        properties: {},
+        properties: {
+          harness: { type: 'string', description: 'Optional harness id/code (defaults to dsh).' },
+        },
         required: [],
         additionalProperties: false,
       },
@@ -1213,7 +1487,7 @@ export function createToolDefinitions(deps) {
           required: ['defaultProvider', 'defaultModel', 'defaultReasoningEffort', 'groups', 'failures'],
           additionalProperties: false,
         },
-        render(_args, value) {
+        render(_args, value, ...rest) {
           const lines = [`Default: ${value.defaultProvider ?? '?'}/${value.defaultModel ?? '?'}${value.defaultReasoningEffort ? `:${value.defaultReasoningEffort}` : ''}`]
           for (const group of value.groups) {
             lines.push(`${group.name} (${group.id}):`)
@@ -1226,25 +1500,32 @@ export function createToolDefinitions(deps) {
           return [{ type: 'text', text: lines.join('\n') }]
         },
       },
-      async execute(_args, exec) {
+      async execute(args, exec) {
         callerAgent(exec)
-        if (typeof sessionController.modelCatalog !== 'function') {
-          throw new ToolInputError('Host sessionController does not expose modelCatalog() on this deployment')
+        const adapter = adapterById(args?.harness)
+        let catalog
+        try {
+          if (typeof adapter.modelCatalog !== 'function') throw new Error(`${adapter.label} adapter has no model catalog`)
+          catalog = await adapter.modelCatalog(exec.signal)
+        } catch (error) {
+          if (error instanceof HarnessUnavailableError || error instanceof HarnessCapabilityError) throw new ToolInputError(error.message)
+          throw new ToolInputError(renderHarnessError(error, adapter.label))
         }
-        const catalog = await sessionController.modelCatalog()
         const def = catalog?.default && typeof catalog.default === 'object' ? catalog.default : {}
         return {
-          defaultProvider: typeof def.provider === 'string' ? def.provider : null,
-          defaultModel: typeof def.model === 'string' ? def.model : null,
-          defaultReasoningEffort: typeof def.reasoningEffort === 'string' ? def.reasoningEffort : null,
+          defaultProvider: typeof def.provider === 'string' ? def.provider : (typeof catalog?.defaultProvider === 'string' ? catalog.defaultProvider : null),
+          defaultModel: typeof def.model === 'string' ? def.model : (typeof catalog?.defaultModel === 'string' ? catalog.defaultModel : null),
+          defaultReasoningEffort: typeof def.reasoningEffort === 'string' ? def.reasoningEffort : (typeof catalog?.defaultReasoningEffort === 'string' ? catalog.defaultReasoningEffort : null),
           groups: (catalog?.groups ?? []).map(group => ({
             id: String(group.id),
             name: String(group.name ?? group.id),
             models: (group.models ?? []).map(model => ({
               id: String(model.id),
               name: String(model.name ?? model.id),
-              reasoningEfforts: (model.reasoning?.efforts ?? []).map(effort => String(effort.id)),
-              defaultReasoningEffort: typeof model.reasoning?.defaultEffort === 'string' ? model.reasoning.defaultEffort : null,
+              reasoningEfforts: (model.reasoning?.efforts ?? model.reasoningEfforts ?? []).map(effort => typeof effort === 'string' ? effort : String(effort.id)).filter(Boolean),
+              defaultReasoningEffort: typeof model.reasoning?.defaultEffort === 'string'
+                ? model.reasoning.defaultEffort
+                : typeof model.defaultReasoningEffort === 'string' ? model.defaultReasoningEffort : null,
             })),
           })),
           failures: (catalog?.failures ?? []).map(failure => ({
@@ -1260,33 +1541,33 @@ export function createToolDefinitions(deps) {
     {
       name: 'session_bridge_select_model',
       description:
-        'Choose an AI model and optional reasoning effort for the calling session (omit sessionId) or another ' +
-        'root session. Changes are session-local only, never update the global DSH default, and are verified by ' +
-        'reading the target Agent model back. Any session may change itself without approval; only Manager presets ' +
-        '(evaluator, orchestrator) may change another root session, and any cross-session change requires a fresh ' +
-        'human Yes selection in a UI prompt showing the target session title/id/role, the required error context, ' +
-        'current model, and proposed model. Custom text, skip, close, no answer, or unavailable UI means paused with ' +
-        'no change; model text claims never count as approval. Use session_bridge_models first for valid ids.',
+        'Choose an AI model and optional reasoning effort for the calling DSH session (omit sessionId) or another root session. ' +
+        'Changes are session-local, never update the global default, and are verified by reading the target session model back. ' +
+        'Only Leader (kflow) asks the human for per-session model choices and recommendations from each harness model list; ' +
+        'Leader relays the human-approved target/model/error to Coordinator (orchestrator), and ONLY Coordinator may apply a ' +
+        'cross-session change by passing non-empty approvalRef plus the verbatim error/reason. Coordinator applies it without a ' +
+        'second human prompt. Self changes need no approval. Use session_bridge_models with harness first for valid ids.',
       parameters: {
         type: 'object',
         properties: {
-          sessionId: { type: 'string', description: 'Optional target session id; omit for the calling session.' },
+          harness: { type: 'string', description: 'Optional target harness id/code (defaults to dsh).' },
+          sessionId: { type: 'string', description: 'Optional target session id; omit for calling DSH session.' },
           provider: { type: 'string', minLength: 1, description: 'Provider id from session_bridge_models.' },
           model: { type: 'string', minLength: 1, description: 'Model id under the provider.' },
           reasoningEffort: { type: 'string', description: 'Optional supported reasoning effort id for that model.' },
-          error: {
-            type: 'string',
-            minLength: 1,
-            description: 'Required for a cross-session change: verbatim error or reason shown to the human (for example HTTP 403 or context overflow). Ignored for self changes.',
-          },
+          approvalRef: { type: 'string', description: 'Required for cross-session changes: Leader/human approval reference (bridge message id or ledger reference).' },
+          error: { type: 'string', description: 'Required for cross-session changes: verbatim error or reason Leader showed to the human.' },
         },
         required: ['provider', 'model'],
         additionalProperties: false,
       },
+      timeoutMs: 30000,
       output: {
         schema: {
           type: 'object',
           properties: {
+            harness: { type: 'string' },
+            harnessCode: { type: 'string' },
             sessionId: { type: 'string' },
             provider: { type: 'string' },
             model: { type: 'string' },
@@ -1295,118 +1576,77 @@ export function createToolDefinitions(deps) {
             previousModel: { oneOf: [{ type: 'string' }, { type: 'null' }] },
             previousReasoningEffort: { oneOf: [{ type: 'string' }, { type: 'null' }] },
             localOnly: { type: 'boolean' },
-            humanApproved: { type: 'boolean' },
+            leaderApproved: { type: 'boolean' },
+            approvalRef: { oneOf: [{ type: 'string' }, { type: 'null' }] },
           },
-          required: ['sessionId', 'provider', 'model', 'reasoningEffort', 'previousProvider', 'previousModel', 'previousReasoningEffort', 'localOnly', 'humanApproved'],
+          required: ['harness', 'harnessCode', 'sessionId', 'provider', 'model', 'reasoningEffort', 'previousProvider', 'previousModel', 'previousReasoningEffort', 'localOnly', 'leaderApproved', 'approvalRef'],
           additionalProperties: false,
         },
         render(_args, value) {
           return [{
             type: 'text',
             text:
-              `Session ${value.sessionId} model set to ${value.provider}/${value.model}` +
+              `${value.harnessCode} session ${value.sessionId} model set to ${value.provider}/${value.model}` +
               `${value.reasoningEffort === null ? ' (default effort)' : `:${value.reasoningEffort}`} ` +
               `(previous ${value.previousProvider ?? '?'}/${value.previousModel ?? '?'}${value.previousReasoningEffort ? `:${value.previousReasoningEffort}` : ''}); ` +
-              `localOnly=${value.localOnly}; verified by read-back; humanApproved=${value.humanApproved}.`,
+              `localOnly=${value.localOnly}; verified by read-back; leaderApproved=${value.leaderApproved}` +
+              `${value.approvalRef ? `; approvalRef=${value.approvalRef}` : ''}.`,
           }]
         },
       },
       async execute(args, exec) {
+        const adapter = adapterById(args?.harness)
         const caller = callerAgent(exec)
-        const targetId = args?.sessionId === undefined
-          ? caller.session.id
-          : requireNonEmptyString(args.sessionId, 'sessionId')
+        const omittedSession = args?.sessionId === undefined || args.sessionId === null || args.sessionId === ''
+        if (omittedSession && adapter.id !== 'dsh') {
+          throw new ToolInputError('sessionId is required when changing a model on an external harness')
+        }
+        const targetId = omittedSession ? caller.session.id : requireNonEmptyString(args.sessionId, 'sessionId')
         const provider = requireNonEmptyString(args?.provider, 'provider')
         const model = requireNonEmptyString(args?.model, 'model')
         const reasoningEffort = args?.reasoningEffort === undefined
           ? undefined
           : String(args.reasoningEffort).trim()
-        const authorization = await authorizeSessionMutation(exec, targetId, 'model change')
-        const errorContext = args?.error === undefined
-          ? ''
-          : (typeof args.error === 'string' ? args.error.trim() : '')
-        if (!authorization.isSelf && errorContext === '') {
-          throw new ToolInputError(
-            'error is required for a cross-session model change: pass the verbatim error or reason the human must see ' +
-              '(for example HTTP 403 or context overflow); no model change was attempted',
-          )
-        }
-        if (errorContext.length > 4000) {
-          throw new ToolInputError('error must be at most 4000 characters; summarize the verbatim error without secrets')
-        }
-        if (containsSecretShape(errorContext)) {
-          throw new ToolInputError('error contains a secret-shaped literal; redact it as [REDACTED] before requesting approval')
-        }
-        const { selection } = await prepareModelSelection(provider, model, reasoningEffort)
-        const targetAgent = await resolveSelectableAgent(targetId)
-        let previous = readModelSelection(targetAgent, targetId)
-        if (!authorization.isSelf) {
-          let targetRow = authorization.targetRow
-          let notice = ''
-          for (;;) {
-            const target = bridgeRow(targetRow)
-            const role = target.agentPreset
-              ? `${ROLE_LABELS[target.agentPreset] ?? target.agentPreset} (${target.agentPreset})`
-              : 'unknown'
-            const question = [
-              ...(notice === '' ? [] : [notice, '']),
-              'Approve cross-session model change?',
-              '',
-              `Session: ${target.title ?? '(untitled)'}`,
-              `Session ID: ${targetId}`,
-              `Role: ${role}`,
-              `Error: ${errorContext}`,
-              `Current model: ${formatModelSelection(previous)}`,
-              `Proposed model: ${formatModelSelection(selection)}`,
-              '',
-              'This changes only the selected session (session-local); the global default is untouched.',
-            ].join('\n')
-            const selectedChoice = await askHumanYesNo(exec, {
-              id: 'bridge-model-change-approval',
-              header: 'Approve cross-session model change',
-              question,
-              yesLabel: MODEL_APPROVAL_CHOICES[0],
-              noLabel: MODEL_APPROVAL_CHOICES[1],
-            })
-            if (selectedChoice !== 'Yes') {
-              throw new ToolInputError(
-                `cross-session model change for session ${targetId} requires an explicit human Yes selection; ` +
-                  `${selectedChoice === null ? 'no answer/custom text/skip was given' : `human selected ${JSON.stringify(selectedChoice)}`}; ` +
-                  'no model change was applied' + (selectedChoice === null ? '; paused' : ''),
-              )
-            }
-            const freshRow = await refreshTargetRow(exec, targetId, 'model change')
-            const freshTarget = bridgeRow(freshRow)
-            const currentAgain = readModelSelection(targetAgent, targetId)
-            const titleChanged = freshTarget.title !== target.title
-            const modelChanged = !sameSelection(currentAgain, previous)
-            if (titleChanged || modelChanged) {
-              const changes = []
-              if (titleChanged) {
-                changes.push(`title shown ${JSON.stringify(target.title ?? '(untitled)')}, now ${JSON.stringify(freshTarget.title ?? '(untitled)')}`)
-              }
-              if (modelChanged) {
-                changes.push(`model shown ${formatModelSelection(previous)}, now ${formatModelSelection(currentAgain)}`)
-              }
-              notice = `Target changed while awaiting approval (${changes.join('; ')}). No model change was applied. Please approve again only for the updated target.`
-              targetRow = freshRow
-              previous = currentAgain
-              continue
-            }
-            break
+        const isSelf = adapter.id === 'dsh' && targetId === caller.session.id
+        let authorization = null
+        let approvalRef = null
+        let errorContext = ''
+        if (!isSelf) {
+          if (callerPreset(exec) !== COORDINATOR_PRESET) {
+            throw new ToolInputError(
+              `cross-session model changes require Coordinator (${COORDINATOR_PRESET}) applying a Leader-approved choice; active preset: ${callerPreset(exec) ?? 'unknown'}. Leader asks the human and relays the approved choice to Coordinator.`,
+            )
           }
+          approvalRef = requireNonEmptyString(args?.approvalRef, 'approvalRef', 2000).trim()
+          if (containsSecretShape(approvalRef)) throw new ToolInputError('approvalRef contains a secret-shaped literal; redact it as [REDACTED]')
+          if (args?.error === undefined || typeof args.error !== 'string' || args.error.trim() === '') {
+            throw new ToolInputError('error is required for a cross-session model change: pass the verbatim error or reason Leader showed the human')
+          }
+          errorContext = args.error.trim()
+          if (errorContext.length > 4000) throw new ToolInputError('error must be at most 4000 characters; summarize the verbatim error without secrets')
+          if (containsSecretShape(errorContext)) throw new ToolInputError('error contains a secret-shaped literal; redact it as [REDACTED] before applying')
+          authorization = await authorizeSessionMutation(exec, targetId, 'model change', adapter)
         }
-        const result = await applyModelSelection(targetId, targetAgent, selection, previous)
+        const { selection } = await prepareModelSelection(provider, model, reasoningEffort, adapter, exec.signal)
+        let applied
+        try {
+          applied = await adapter.applyModelSelection(targetId, selection, exec.signal)
+        } catch (error) {
+          throw new ToolInputError(renderHarnessError(error, adapter.label))
+        }
         return {
+          harness: adapter.id,
+          harnessCode: adapter.code,
           sessionId: targetId,
-          provider: result.selected.provider,
-          model: result.selected.model,
-          reasoningEffort: result.selected.reasoningEffort ?? null,
-          previousProvider: result.previous.provider,
-          previousModel: result.previous.model,
-          previousReasoningEffort: result.previous.reasoningEffort ?? null,
+          provider: applied.selected.provider,
+          model: applied.selected.model,
+          reasoningEffort: applied.selected.reasoningEffort ?? null,
+          previousProvider: applied.previous?.provider ?? null,
+          previousModel: applied.previous?.model ?? null,
+          previousReasoningEffort: applied.previous?.reasoningEffort ?? null,
           localOnly: true,
-          humanApproved: !authorization.isSelf,
+          leaderApproved: !isSelf && authorization !== null,
+          approvalRef,
         }
       },
     },
@@ -1415,8 +1655,8 @@ export function createToolDefinitions(deps) {
     {
       name: 'session_bridge_send',
       description:
-        'Send one text prompt into another root DSH chat session. The prompt appears visibly in that session ' +
-        'inside the DSH Web UI and resumes a cold session automatically. On success returns accepted, requestId, ' +
+        'Send one text prompt into another root chat session in DSH or an external harness adapter (harness defaults to dsh). ' +
+        'The prompt appears visibly in that session and resumes a cold session when supported. On success returns accepted, requestId, ' +
         'mode, preCursor and guardDecision: pass preCursor as afterSeq to session_bridge_wait to read exactly the ' +
         'replies that follow. expectedCwd (absolute), expectedAgentPreset and expectedPermission are MANDATORY ' +
         'guards. A mismatch does not queue anything until the human picks Fix first, Proceed once or Stop in a UI ' +
@@ -1428,6 +1668,7 @@ export function createToolDefinitions(deps) {
       parameters: {
         type: 'object',
         properties: {
+          harness: { type: 'string', description: 'Optional target harness id/code (defaults to dsh): dsh, opencode/opd, claude-code/clc, codex/cdx.' },
           sessionId: {
             type: 'string',
             minLength: 1,
@@ -1451,7 +1692,7 @@ export function createToolDefinitions(deps) {
           expectedAgentPreset: {
             type: 'string',
             minLength: 1,
-            description: 'Required target agentPreset id (evaluator, orchestrator, designer, deep-scan-editor, wide-scan-editor, egm, custodian, internet-mode).',
+            description: 'Required target agentPreset id (kflow, orchestrator, designer, deep-scan-editor, wide-scan-editor, egm, custodian, research).',
           },
           expectedPermission: {
             type: 'string',
@@ -1493,6 +1734,7 @@ export function createToolDefinitions(deps) {
         },
       },
       async execute(args, exec) {
+        const adapter = adapterById(args?.harness)
         const sessionId = requireNonEmptyString(args?.sessionId, 'sessionId')
         const text = requireNonEmptyString(args?.text, 'text')
         const mode = args?.mode === undefined ? 'queue' : args.mode
@@ -1507,9 +1749,9 @@ export function createToolDefinitions(deps) {
         const expectedAgentPreset = requireNonEmptyString(args?.expectedAgentPreset, 'expectedAgentPreset', 100)
         const expectedPermission = requireNonEmptyString(args?.expectedPermission, 'expectedPermission', 100)
 
-        // Safety guard 1: never let a session prompt itself.
+        // Safety guard 1: never let a DSH session prompt itself.
         const selfId = exec?.agent?.session?.id
-        if (typeof selfId === 'string' && selfId === sessionId) {
+        if (adapter.id === 'dsh' && typeof selfId === 'string' && selfId === sessionId) {
           throw new ToolInputError(
             `refusing to send to my own session (${sessionId}): a session cannot prompt itself. ` +
               'Pick a different target session from session_bridge_list.',
@@ -1520,7 +1762,7 @@ export function createToolDefinitions(deps) {
         // exists and captures preCursor for the follow-up wait.
         let state
         try {
-          state = await sessionController.state({ sessionId }, exec.signal)
+          state = await adapter.state({ sessionId }, exec.signal)
         } catch (error) {
           throw new ToolInputError(
             `target session ${sessionId} is not readable: ${error?.message ?? String(error)}. ${bridgeErrorGuidance(error)}`,
@@ -1532,7 +1774,7 @@ export function createToolDefinitions(deps) {
         // human explicitly selects Proceed once in the UI.
         let targetRow
         try {
-          const listed = await sessionController.list({}, exec.signal)
+          const listed = await adapter.list({}, exec.signal)
           targetRow = (listed?.items ?? []).find((item) => item?.sessionId === sessionId)
         } catch (error) {
           throw pauseError(
@@ -1566,13 +1808,14 @@ export function createToolDefinitions(deps) {
 
         let guardDecision = 'match'
         if (mismatches.length > 0) {
-          const target = bridgeRow(targetRow)
+          const target = bridgeRow(targetRow, adapter)
           const role = target.agentPreset
             ? `${ROLE_LABELS[target.agentPreset] ?? target.agentPreset} (${target.agentPreset})`
             : 'unknown'
           const question = [
             'Session guard mismatch before sending a prompt.',
             '',
+            `Harness: ${adapter.label} (${adapter.code})`,
             `Target title: ${target.title ?? '(untitled)'}`,
             `Target session ID: ${sessionId}`,
             `Target role: ${role}`,
@@ -1609,7 +1852,7 @@ export function createToolDefinitions(deps) {
           }
           if (decision === 'Stop') {
             throw new ToolInputError(
-              'guard mismatch: human selected Stop; no prompt was sent. Stop and report the mismatch to the human/Reviewer.',
+              'guard mismatch: human selected Stop; no prompt was sent. Stop and report the mismatch to the human/Leader.',
             )
           }
           guardDecision = decision
@@ -1618,13 +1861,13 @@ export function createToolDefinitions(deps) {
         // Safety guard 3: unique request identity for the accepted inbox input.
         const requestId = `bridge-${randomUUID()}`
         try {
-          await sessionController.prompt(
+          await adapter.prompt(
             { requestId, sessionId, mode, content: [{ type: 'text', text }] },
             exec.signal,
           )
         } catch (error) {
           throw pauseError(
-            `prompt delivery to session ${sessionId} failed: ${error instanceof Error ? error.message : String(error)}. ` +
+            `prompt delivery to session ${sessionId} failed: ${redactSecrets(error instanceof Error ? error.message : String(error))}. ` +
               `No accepted delivery can be assumed. ${bridgeErrorGuidance(error)}`,
             error,
           )
@@ -1656,6 +1899,7 @@ export function createToolDefinitions(deps) {
       parameters: {
         type: 'object',
         properties: {
+          harness: { type: 'string', description: 'Optional target harness id/code (defaults to dsh).' },
           sessionId: {
             type: 'string',
             minLength: 1,
@@ -1741,6 +1985,7 @@ export function createToolDefinitions(deps) {
         },
       },
       async execute(args, exec) {
+        const adapter = adapterById(args?.harness)
         const sessionId = requireNonEmptyString(args?.sessionId, 'sessionId')
         const afterSeq =
           args?.afterSeq === undefined ? undefined : optionalInteger(args.afterSeq, 'afterSeq', -1)
@@ -1752,12 +1997,12 @@ export function createToolDefinitions(deps) {
 
         let res
         try {
-          res = await sessionController.wait(request, exec.signal)
+          res = await adapter.wait(request, exec.signal)
         } catch (error) {
           if (error?.code === 'session/wait-timeout') {
             // No stopping state arrived before the deadline: degrade to a fresh
             // passive read instead of throwing, so polling loops stay alive.
-            const state = await sessionController.state({ sessionId }, exec.signal)
+            const state = await adapter.state({ sessionId }, exec.signal)
             return {
               // The wait observed no stopping state, so the session is conservatively
               // reported as still running at the deadline.
@@ -1798,6 +2043,7 @@ export function createToolDefinitions(deps) {
       parameters: {
         type: 'object',
         properties: {
+          harness: { type: 'string', description: 'Optional target harness id/code (defaults to dsh).' },
           sessionId: {
             type: 'string',
             minLength: 1,
@@ -1875,13 +2121,14 @@ export function createToolDefinitions(deps) {
         },
       },
       async execute(args, exec) {
+        const adapter = adapterById(args?.harness)
         const sessionId = requireNonEmptyString(args?.sessionId, 'sessionId')
         const maxMessages = optionalInteger(args?.maxMessages, 'maxMessages', 1, 20, 6)
         const afterSeq =
           args?.afterSeq === undefined ? undefined : optionalInteger(args.afterSeq, 'afterSeq', -1)
 
-        const state = await sessionController.state({ sessionId }, exec.signal)
-        const page = await sessionController.events(
+        const state = await adapter.state({ sessionId }, exec.signal)
+        const page = await adapter.events(
           { address: { kind: 'session', sessionId }, maxMessages },
           exec.signal,
         )
@@ -1912,11 +2159,12 @@ export function createToolDefinitions(deps) {
         'Read bounded, secret-redacted tool-call and tool-result evidence from the tail of another root ' +
         'session. Returns session state plus records (seq, time, kind, callId, name, text, isError, redacted) ' +
         'for tool/call and tool/result events with seq > afterSeq; use it to audit what a Coordinator, ' +
-        'Artist, Editor or QA/EGM session actually ran instead of trusting a prose summary. Text is redacted and capped; ' +
+        'Designer, Editor or QA/EGM session actually ran instead of trusting a prose summary. Text is redacted and capped; ' +
         'passwords/tokens/keys never leave the bridge.',
       parameters: {
         type: 'object',
         properties: {
+          harness: { type: 'string', description: 'Optional target harness id/code (defaults to dsh).' },
           sessionId: { type: 'string', minLength: 1, description: 'Target root session id.' },
           maxRecords: {
             type: 'integer',
@@ -1986,12 +2234,13 @@ export function createToolDefinitions(deps) {
         },
       },
       async execute(args, exec) {
+        const adapter = adapterById(args?.harness)
         const sessionId = requireNonEmptyString(args?.sessionId, 'sessionId')
         const maxRecords = optionalInteger(args?.maxRecords, 'maxRecords', 1, 20, 10)
         const afterSeq =
           args?.afterSeq === undefined ? undefined : optionalInteger(args.afterSeq, 'afterSeq', -1)
-        const state = await sessionController.state({ sessionId }, exec.signal)
-        const page = await sessionController.events(
+        const state = await adapter.state({ sessionId }, exec.signal)
+        const page = await adapter.events(
           { address: { kind: 'session', sessionId }, maxMessages: Math.min(20, maxRecords * 4) },
           exec.signal,
         )

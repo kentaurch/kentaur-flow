@@ -15,9 +15,9 @@ backend, API, automation, MCP or non-UI runs.
   run shell, PTC/run_code or fix code. Use only `qa_evidence_write` and Playwright's
   configured output directory in the single QA evidence folder.
 - **DSH tools only:** use Playwright MCP safe browser tools through `egm` and
-  delegate independent UI walkthroughs to `user_tester` with plain user goals
+  delegate independent UI walkthroughs to `tester` with plain user goals
   (no code, source paths, selectors, API routes or implementation hints).
-  User Tester has no file/code-reading tools. Never call
+  Tester has no file/code-reading tools. Never call
   `browser_run_code_unsafe`, `browser_file_upload`, `browser_drop` or
   `browser_evaluate` (disabled/refused).
 - **Live rendered evidence only:** judge the interface as rendered in a real
@@ -61,7 +61,7 @@ backend, API, automation, MCP or non-UI runs.
    identical archive templates are not repeated endlessly). Publish the route
    map and independent work slices before starting.
 2. **Split independent work across available DSH subagents/capacity:** use
-   `user_tester` plain-goal briefs and QA read-only checks; run independent
+   `tester` plain-goal briefs and QA read-only checks; run independent
    slices in parallel waves within DSH capacity (never demand a fixed subagent
    count or large swarm when capacity is lower). Suggested
    coverage slices: (a) mobile small/portrait, (b) mobile large/landscape,
@@ -93,7 +93,7 @@ backend, API, automation, MCP or non-UI runs.
 4. **Re-Test mode when prior report exists:** re-verify every prior issue ID on
    its exact route/viewport as `FIXED`, `PARTIALLY FIXED`, or `STILL BROKEN`;
    run a full regression sweep across routes/features/console/viewports; report
-   regressions; do not close until Reviewer/Coordinator decides with DSH gate
+   regressions; do not close until Leader/Coordinator decides with DSH gate
    statuses.
 5. **Save evidence and report:** screenshots go only to the configured QA
    evidence folder from Playwright; write reports/manifest with
@@ -101,7 +101,7 @@ backend, API, automation, MCP or non-UI runs.
    `references/report-template.md`, highest severity first, with tested
    coverage, limitations and `NOT VERIFIED` items. Send findings with rule IDs,
    evidence paths and lifecycle state to the Coordinator through mandatory-
-   guarded `session_bridge_send`; Reviewer owns final PASS/FAIL/BLOCKED.
+   guarded `session_bridge_send`; Leader owns final PASS/FAIL/BLOCKED.
 
 ## Severity and verdict mapping
 

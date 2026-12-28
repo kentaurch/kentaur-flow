@@ -1,112 +1,132 @@
-# Bridge protocol (visible session coordination)
+# Cross-harness bridge protocol (visible session coordination)
 
-Ten bounded tools coordinate another **root** DSH chat session without touching its files. Every prompt appears in the target chat inside the DSH Web UI and resumes cold sessions automatically.
+Eleven bounded tools coordinate root chat sessions in **DSH** (`sessionController`) or an external harness adapter without touching target files. A DSH prompt appears in the target chat inside the DSH Web UI and resumes cold sessions automatically. Supported harness ids/codes: `dsh`/`DSH` (full live bridge), `opencode`/`OPD` (live server HTTP API via `KENTAUR_FLOW_OPENCODE_URL` + auth env), `claude-code`/`CLC` and `codex`/`CDX` (CLI adapters with honest limits: sessions tracked locally in this Host process, no GUI live control, model catalog only from configured env JSON). `session_bridge_harnesses` reports availability, capabilities and the editable `capabilities/harnesses.json` registry notes/benchmark placeholders; never fabricate benchmark scores or unlisted models.
 
-## 0. Preflight and endpoint resolution
+Tools: `session_bridge_harnesses`, `session_bridge_list`, `session_bridge_inspect`, `session_bridge_create`, `session_bridge_rename`, `session_bridge_models`, `session_bridge_select_model`, `session_bridge_send`, `session_bridge_wait`, `session_bridge_read_tail`, `session_bridge_read_evidence`. All target-harness tools accept optional `harness` (default `dsh`); omit `harness` on list to query all available adapters. External-harness rename/model calls require explicit `sessionId`.
+
+## 0. Preflight, capability choice and endpoint resolution
 
 ```text
-evaluator_preflight({ enforceReadOnly: true })
+kflow_preflight({ enforceReadOnly: true })
 → permissionPreset: read-only, sandbox: read-only, approval, active agentPreset, model
 ```
 
-Read-only roles must see `permissionPreset: read-only`. Never dispatch work while the caller or target is at `danger-full-access`.
+Read-only roles must see `permissionPreset: read-only`. Never dispatch work while the caller or target is at `danger-full-access`. Choose harnesses using `session_bridge_harnesses` plus the registry: for example PTC Mode needs a harness whose capability/availability reports PTC; fall back only through documented editor-modes fallback and state the limitation honestly.
 
 ```text
-session_bridge_inspect({ sessionId })
-→ title, agentPreset, permissionPreset, provider, model, reasoningEffort,
-  cwd, running, agentAvailable, blank, cursor, active, queueLength, pendingInput
+session_bridge_harnesses({})
+→ adapters with id/code/label/available/reason/capabilities/benchmark
+
+session_bridge_inspect({ harness, sessionId })
+→ harness, harnessCode, title, agentPreset, permissionPreset, provider, model,
+  reasoningEffort, cwd, running, agentAvailable, blank, cursor, active,
+  queueLength, pendingInput
 ```
 
-Confirm **four** facts before the first send: `cwd` is inside the locked target, `agentPreset` is the expected dedicated role preset (Reviewer `evaluator`, Coordinator `orchestrator`, Artist `designer`, Deep Scan Editor `deep-scan-editor` / Wide Scan Editor `wide-scan-editor` as assigned, QA/EGM `egm`, Custodian `custodian`), `permissionPreset` is the approved boundary, and the title/id matches the endpoint the Reviewer gave you. `session_bridge_list({ query, limit })` also returns these fields for scanning. If two rows are plausible, ask; never pick the busier session. If a target is not using its dedicated preset, stop and ask the human (`fix-first [RECOMMENDED] / proceed with recorded waiver / abort`) — never silently proceed. The bridge tool also enforces its own guard prompt (see below) and does not accept a model's text claim as an answer.
+Confirm facts before the first send: `cwd` is inside the locked target, `agentPreset` is the expected dedicated role preset (Leader `kflow`, Coordinator `orchestrator`, Designer `designer`, Deep Scan Editor `deep-scan-editor` / Wide Scan Editor `wide-scan-editor` as assigned, QA `egm`, Keeper Agent `custodian`, Researcher `research`; Tester `tester` is a QA-only subagent, never a root session), `permissionPreset` is the approved boundary (DSH presets are locked read-only; OpenCode sessions report `opencode-session` until verified), and the title/id matches the endpoint the Leader gave you. `session_bridge_list({ harness?, query, limit })` returns compact rows for scanning. If two rows are plausible, ask; never pick the busier session. If a target uses the wrong preset, stop and ask the human (`fix-first [RECOMMENDED] / proceed with recorded waiver / abort`).
 
-`session_bridge_create({ cwd, agentPreset, title, provider?, model?, reasoningEffort? })` prepares a missing role session and returns its `sessionId`; the new role session must still call `evaluator_preflight` itself (and `designer_preflight` for Artist) to lock read-only. It cannot set another session's permission.
+## Coordinator autonomous create and rename
 
-## Session management (human-gated cross-session changes)
+```text
+session_bridge_create({
+  harness?, cwd, agentPreset, projectCode?, title?, provider?, model?, reasoningEffort?
+})
+```
 
-* Every session may rename or select a model for **itself** without a human prompt; changes are **session-local only** and never rewrite the global default.
-* Only **Manager presets** (`evaluator`, `orchestrator`) may rename or change the model of **another root session**. Custodian has **no** cross-session rename/model rights (nor do `deep-scan-editor`, `wide-scan-editor`, `designer`, `egm` or subagent children).
-* Cross-session rename and model change are enforced in the tool, not the prompt: the tool opens a UI question whose selected answer must be exactly **`Yes`**. No agent-written text, custom text, skip, close, or missing answer counts. Any other response applies **no change and pauses**.
-* A cross-session model-change prompt shows: **Session title**, **Session ID**, **Role**, **Error** (required `error` argument: verbatim refusal/reason the human must see, secret-redacted), **Current model**, and **Proposed model**. The change is performed on the target Agent only, then **read back** from the target; a read-back mismatch is reported as an error, never as success. Cross-session rename also shows title/id/role and current/proposed title and verifies the accepted title.
-* `session_bridge_models({})` lists valid provider/model ids and supported reasoning effort ids. Call it before selecting a model; unsupported effort/model is refused.
+* **Coordinator (`orchestrator`) only.** Never Tester (QA-only subagent). `cwd` must be absolute. `agentPreset` is one of the role presets above. Project code comes from explicit `projectCode` or workspace `.kentaur-flow.json` (`{"projectCode":"KT"}`), `.kentaur-flow/project.json`, or `.kentaur-flow/config.json`; if absent, Coordinator asks Leader/human at G0 and passes it. Codes are uppercase 2–8 chars starting with a letter (`KT`, `KS`, `KF` extensible).
+* The title is fixed automatically to **`(Harness Code) - (Project Code): (Agent Role)`**, e.g. `DSH - KT: QA`, `OPD - KS: DS Editor`, `CLC - KF: WS Editor`, `CDX - KT: Designer`. Role labels: `Leader`, `Coordinator`, `Designer`, `DS Editor`, `WS Editor`, `QA`, `Keeper`, `Researcher`. An explicit `title` must equal that exact string or the call is refused.
+* Optional model route is validated against that harness's model catalog and read back. The new DSH role session must still call `kflow_preflight` itself (and `designer_preflight` for Designer) to lock read-only; OpenCode should run `kentaur_flow_preflight` and confirm permissions; CLI adapters have manual permissions. Creating a session never changes another session's permission.
+* Coordinator may **independently rename a session it created via `session_bridge_create`** without human permission, as long as the new title follows the same naming convention with the same harness and role. Other existing-session renames still require an explicit human `Yes` UI selection. Auto-rename tracking is in-memory for the current Host process.
+* Renaming the caller's own DSH session needs no approval. Only Manager presets (`kflow`, `orchestrator`) may request a rename of another root session; Keeper Agent and all other roles are refused.
+
+## Model governance (Leader asks; Coordinator applies)
+
+1. **Only Leader (`kflow`) asks the human which model each chat session should use** and recommends the best model with reasons from the target harness live model list (`session_bridge_models({ harness })`) plus capability-registry context. Other roles never ask the human model-choice questions.
+2. Leader records the human's approved choice and relays it to Coordinator with target harness/session, current model, proposed model/effort, verbatim error/reason, and an approval reference (`approvalRef`).
+3. **Coordinator (`orchestrator`) applies cross-session changes** with `session_bridge_select_model({ harness, sessionId, provider, model, reasoningEffort?, error, approvalRef })`. `approvalRef` and `error` are mandatory for every cross-session change; Coordinator does not ask the human a second time. The adapter validates the route against the current catalog, applies it to the target session only, and reads it back; a mismatch is reported as an error, never success. Changes are session-local and never rewrite the global default.
+4. Every DSH session may change its **own** model without approval. Cross-session changes by any non-Coordinator preset (Leader, Editors, Designer, QA, Keeper Agent, Researcher) are refused. Keeper Agent has no cross-session rename/model rights.
+5. `session_bridge_models({})` lists valid provider/model ids and supported reasoning effort ids; call it before proposing or applying a model. Unsupported model/effort is refused.
 
 ## Send, then wait from the returned cursor
 
 ```text
 session_bridge_send({
-  sessionId, text: "<brief>", mode: "queue",
+  harness?, sessionId, text: "<brief>", mode: "queue",
   expectedCwd: "/locked/path",
   expectedAgentPreset: "orchestrator",
   expectedPermission: "read-only"
 })
 → { accepted: true, sessionId, requestId, mode, preCursor, wasRunning }
 
-session_bridge_wait({ sessionId, afterSeq: <preCursor>, timeoutMs: 45000, maxMessages: 6 })
+session_bridge_wait({ harness?, sessionId, afterSeq: <preCursor>, timeoutMs: 45000, maxMessages: 6 })
 → { reason: "idle" | "input-required" | "timeout", cursor, active, running,
     queueLength, pendingInput, truncated, assistantMessages: [{ seq, time, role, text }] }
 ```
 
-`expectedCwd` (absolute), `expectedAgentPreset` and `expectedPermission` are **mandatory**; the tool refuses missing values and verifies the target row before queueing. On **mismatch** it queues nothing until the human selects exactly `Proceed once` in a UI prompt offering **`Fix first` / `Proceed once` / `Stop`**:
+`expectedCwd` (absolute), `expectedAgentPreset` and `expectedPermission` are **mandatory**; the tool verifies the target row before queueing. On **mismatch** it queues nothing until the human selects exactly `Proceed once` in a UI prompt offering **`Fix first` / `Proceed once` / `Stop`**:
 
 * `Fix first` (recommended): no send; fix the target session/cwd/preset/permission, then retry.
 * `Proceed once`: sends this one prompt despite the mismatch; no waiver persists — the next call re-checks and can prompt again.
 * `Stop`: no send; pause/report the mismatch.
 * Skip, close, no answer, custom text, or unavailable UI: no send; pauses.
 
-The result's `guardDecision` is `match` or `Proceed once`. `preCursor` is the whole point: `afterSeq` filters out history that predates your prompt, so you cannot mistake an old message for the Editor's answer. Advance the cursor (`afterSeq = cursor`) on each subsequent wait.
+The result's `guardDecision` is `match` or `Proceed once`. `preCursor` is the whole point: `afterSeq` filters out history that predates your prompt, so you cannot mistake an old message for the Editor's answer. Advance the cursor (`afterSeq = cursor`) on each subsequent wait. `mode: "steer"` is only for stopping a wrong action; use `"queue"` for normal briefs and fix prompts.
 
 ## Human question routing and UI limits
 
-`userQuestions.ask` requires a live root Agent, and the Web UI renders the question card in that session's active composer (there is no cross-session inbox). The bridge routes approval questions to the human-facing **Reviewer** (`evaluator`) session when a unique live Reviewer root session exists; a subagent caller is routed to its live root ancestor. If no route exists or the UI service is unavailable, the call pauses with no side effect and tells the caller to report the open question upward. The card can still wait unanswered until the user opens the owning session; an unanswered card never becomes consent.
+`userQuestions.ask` requires a live root Agent, and the Web UI renders the card in that session's active composer (there is no cross-session inbox). The bridge routes approval questions to the human-facing **Leader** (`kflow`) session when a unique live Leader root session exists; a subagent caller is routed to its live root ancestor. If no route exists or the UI service is unavailable, the call pauses with no side effect and tells the caller to report the open question upward. An unanswered card never becomes consent.
 
 ## Evidence and tail reads
 
 ```text
-session_bridge_read_tail({ sessionId, afterSeq, maxMessages })
+session_bridge_read_tail({ harness?, sessionId, afterSeq, maxMessages })
 → state plus recent user/assistant text messages (seq, time, role, text)
 
-session_bridge_read_evidence({ sessionId, afterSeq, maxRecords })
+session_bridge_read_evidence({ harness?, sessionId, afterSeq, maxRecords })
 → state plus tool/call and tool/result records:
   { seq, time, kind, callId, name, text, isError, redacted }
 ```
 
-Use `session_bridge_read_evidence` to verify what a Coordinator, Artist, Editor or QA/EGM session actually ran instead of trusting its prose summary. Tool evidence text is secret-redacted (`[REDACTED]`) and length-bounded; if `redacted: true`, know that a secret-shaped value existed there and report the hygiene finding without reproducing it. `session_bridge_read_tail` returns message text only and skips tool events.
+Use `session_bridge_read_evidence` to verify what a Coordinator, Designer, Editor or QA session actually ran instead of trusting a prose summary. Tool evidence text is secret-redacted (`[REDACTED]`) and length-bounded; if `redacted: true`, know that a secret-shaped value existed there and report the hygiene finding without reproducing it. `session_bridge_read_tail` returns message text only and skips tool events. CLI adapters report only their locally tracked messages/tool results (no shell/tool trace is available unless the CLI returned it); OpenCode adapter evidence comes from session messages; report unavailable evidence honestly.
 
-For UI work, require Artist evidence from `designer_preflight` + `kentaur_ai_studio_targets` + `kentaur_ai_studio_screenshot` + `read_image`; no shell/web/browser tools and no browser/curl fallback. Clicked states must be captured by QA through Coordinator, never by Artist. For QA/EGM, require direct six-lens EGM critique findings with file/line or tool evidence, rule IDs, and Playwright/AI Studio evidence where UI is in scope (no hidden reviewer subagent). QA and all non-Internet roles must route web research to Internet Mode/Researcher through the bridge; cited research is saved via Keeper research records. All roles cite universal Taste/Agent rule IDs where relevant.
+For UI work, require Designer evidence from `designer_preflight` + `kentaur_ai_studio_targets` + `kentaur_ai_studio_screenshot` + `read_image`; no shell/web/browser tools and no browser/curl fallback. Clicked states must be captured by QA (Elephant) through Coordinator, never by Designer. For QA, require direct six-lens EGM critique findings with file/line or tool evidence, rule IDs, QA evidence paths, and Playwright/AI Studio evidence where UI is in scope; QA may spawn the fresh-context **Tester** (Goldfish) subagent for plain-goal UI/UX walkthroughs, with Tester reporting evidence back to QA. Only **Researcher** (`research`) may use internet tools; all other roles route web research to Researcher through the bridge, and sourced findings are saved via Keeper Agent research records (`flow_keeper_add` kind `research`). All roles cite universal Taste/Agent rule IDs where relevant.
 
 ## Polling discipline and error handling
 
 - Prefer `session_bridge_wait` (bounded, 45s typical, max 55000) over repeated `session_bridge_read_tail`. A busy loop wastes the run.
-- **Retry:** only transient read-only failures after verifying target state (for example `ECONNRESET`, `502`/`503`/`504`, temporary unavailable). Do not retry `session_bridge_send` blindly; an unacknowledged prompt is not accepted delivery. Use `session_bridge_read_tail`/`state` to see whether anything was queued.
-- **Region/HTTP 403:** blocked route — pause, report the verbatim error as `BLOCKED`, and require a fresh human `Yes` for any proposed cross-session model change via `session_bridge_select_model` with the error shown.
-- **Context overflow:** pause, request fresh context/summary or a human-approved model change; never invent output.
+- **Retry:** only transient read-only failures after verifying target state (for example `ECONNRESET`, `502`/`503`/`504`, temporary unavailable). Do not retry `session_bridge_send` blindly; an unacknowledged prompt is not accepted delivery. Use `session_bridge_read_tail`/state to see whether anything was queued.
+- **Region/HTTP 403 / blocked route:** pause, report the verbatim error as `BLOCKED` to Leader; only Leader asks the human for a model change and relays approval. Coordinator applies an approved change only with `approvalRef` + verbatim `error` via `session_bridge_select_model`.
+- **Context overflow:** pause, request fresh context/summary or a human-approved model change through Leader; never invent output.
 - **Stall:** `reason: "timeout"` is a normal outcome — read passive state, then wait again. After 3 consecutive timeouts with no new message, pause and report a **stall** with observed state (cursor, queueLength, running); never claim completion from silence.
 - **Wrong folder/guard mismatch:** use the `Fix first` / `Proceed once` / `Stop` prompt semantics above; never bypass with text.
 - **Unanswered:** any skip, close, no answer, custom text where an option is required, or unavailable UI pauses with no send/change and is reported; never treat silence or typed claims as approval.
 - Use `session_bridge_read_tail` or `session_bridge_read_evidence` before a fix round so the fix prompt responds to the actual failure rather than memory.
-- `mode: "steer"` interrupts a running turn. Use it only to stop a wrong action (out-of-scope edit, destructive command). Use `"queue"` for normal briefs and fix prompts.
+- **Cross-harness limits:** unavailable adapter, unsupported capability, CLI-only local session, or missing external session must be reported honestly. For CLI adapters, `session_bridge_create` only creates local tracked sessions; existing CLI sessions cannot be attached or listed. Poll/retry rules still apply.
 
 ## Hard refusals (they are features)
 
-- **Self-send**: sending to your own session id is refused — an agent that talks to itself proves nothing. Pick the real endpoint.
-- **Subagent child target**: child sessions are not valid targets. If the Editor is a child, the pipeline is miscomposed: report it to the Reviewer, do not spawn a workaround session to hide it. Renames/model changes for another root session are allowed only for Manager presets; non-managers get a clean refusal.
-- **Guard mismatch**: expected cwd/preset/permission mismatch queues nothing and opens the `Fix first` / `Proceed once` / `Stop` UI prompt; only exact `Proceed once` sends once.
-- **Cross-session change without human Yes**: model change/rename is refused; custom text/skip/no answer pauses; `error` is mandatory for a cross-session model change.
-- **Custodian or non-manager managing another session**: clean refusal; Custodian has no cross-session rename/model rights.
-- **Cold session**: a send resumes a cold session automatically; that is expected, not an error.
-- **Missing endpoint**: if `session_bridge_inspect`/`list` returns no plausible Editor, stop and ask the human which session is the Editor. Never "simulate" the Editor and paste your own words as its reply.
+- **Self-send:** sending to your own DSH session id is refused. Pick the real endpoint.
+- **Subagent child target:** child sessions are not valid targets. If the Editor is a child, the pipeline is miscomposed: report it to the Leader, do not spawn a workaround session to hide it.
+- **Create non-Coordinator / Tester root:** only Coordinator (`orchestrator`) may call `session_bridge_create`; Tester is a QA-only subagent and cannot be created as a root session.
+- **Naming violation:** wrong or malformed `(Harness Code) - (Project Code): (Role)` titles are refused; missing project code without workspace config asks G0/human.
+- **Guard mismatch:** expected cwd/preset/permission mismatch queues nothing and opens the `Fix first` / `Proceed once` / `Stop` UI prompt; only exact `Proceed once` sends once.
+- **Model change without Leader approval reference:** cross-session model change requires Coordinator preset + non-empty `approvalRef` + verbatim `error`; self DSH changes need no approval. Non-managers, Keeper Agent and subagents are refused cleanly.
+- **Unrelated cross-session rename without human Yes:** refused/paused; Coordinator-created sessions under convention auto-rename without prompt.
+- **Missing endpoint:** if `session_bridge_inspect`/`list` returns no plausible Editor, stop and ask the human which session is the Editor. Never "simulate" the Editor and paste your own words as its reply.
 
 ## One full round, end to end
 
 ```text
-0 preflight → confirm caller read-only
-1 inspect   → confirm editor sessionId, cwd, preset, permission, model
+0 preflight → confirm caller read-only; check harnesses/capabilities
+1 inspect   → confirm editor harness/sessionId, cwd, preset, permission, model
+2 create/rename if missing → Coordinator creates under (Harness Code) - (Project Code): (Role)
 2 send      → intake brief with expected* guards; record preCursor
 3 wait      → afterSeq=preCursor; expect the spec note or the first gate block
 4 audit     → check blocks against audit-checklist.md; read actual tool evidence
 5 read      → grab exact failing block/tool result before writing the fix
 6 send      → one targeted fix prompt per failed gate (round +1, full gate table)
 7 wait/loop → until all gates PASS or round 3 ends
-8 report    → gate table + verbatim evidence + residual + rulebook IDs to Reviewer
+8 report    → gate table + verbatim evidence + residual + rulebook IDs to Leader
 ```
 
 Keep one message per logical request. A brief that asks for the spec note, the implementation, and the report at once produces evidence you cannot audit.
@@ -114,7 +134,7 @@ Keep one message per logical request. A brief that asks for the spec note, the i
 ## Reporting a stall
 
 ```text
-STALL — editor session <id> (<title>)
+STALL — editor session <id> (<title>, <harness>)
 observed: reason=timeout x3, cursor=<n>, queueLength=<n>, running=<bool>,
           last message seq=<n> at <UTC> (role=<role>)
 sent:     round <n> fix prompt for G<x> at <UTC>

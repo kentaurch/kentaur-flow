@@ -7,7 +7,7 @@ their own:
 - **DeepSeek Harness (DSH)** — host runtime and preset/tool plugin packages
   (`@deepseek-ai/dsh-*`). Install a compatible DSH release separately.
 - **Playwright MCP** (`@playwright/mcp`, Apache-2.0, Microsoft) — optional
-  external browser MCP server used by QA/EGM and User Tester presets for
+  external browser MCP server used by QA/EGM and Tester presets for
   local-app UI checks.
 - **Kentaur AI Studio** (MIT, Kentaur Soft Inc.,
   https://github.com/kentaurch/kentaur-ai-studio) — companion external plugin

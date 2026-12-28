@@ -1,4 +1,6 @@
-# Reviewer intake, scope lock, and briefs
+> **OpenCode adapter:** This copy targets the OpenCode server plugin in this repository. Native tools: `kentaur_flow_preflight`, `kentaur_flow_session_list`, `kentaur_flow_session_inspect`, `kentaur_flow_session_send` (optional `expectedTitle`/`expectedAgent`/`expectedDirectory` guards refuse on mismatch; no interactive UI prompt), `kentaur_flow_session_context`, `kentaur_flow_graph_*`, `kentaur_flow_keeper_*`, `kentaur_flow_memory_brief`, `kentaur_flow_rulebook_*`, `kentaur_flow_qa_evidence_write`, plus OpenCode agents/subagents/commands. DSH-only tools (`kflow_run_*`, `kflow_gate_set`, `kflow_fix_round`, `designer_preflight`, `kentaur_ai_studio_*`, `session_bridge_harnesses`, `session_bridge_create`, `session_bridge_rename`, `session_bridge_models`, `session_bridge_select_model`, `session_bridge_wait`, `session_bridge_read_tail`, `session_bridge_read_evidence`, `playwright_target_approve`) are not provided by this adapter: report them unavailable/BLOCKED honestly or coordinate via a DSH Coordinator when available. Only Leader asks the human for per-session model choices and recommends; this adapter cannot create/rename sessions or apply model changes, so report that limit honestly. Coordinator names role sessions `(Harness Code) - (Project Code): (Role)` where the host supports it. QA (`kentaur-egm`, EGM Mode, Elephant) retains EGM memory, owns Playwright and final judgment, and spawns the fresh-context Tester (`kentaur-tester`, Goldfish; QA-scoped local-target Playwright + QA evidence only, no code/shell/EGM memory/project writes). Only Researcher (`kentaur-researcher`, Research Mode) may use `websearch`, `webfetch` and the OpenCode Desktop built-in `browser`; optional Playwright MCP (`mcp__playwright__*`) is local-app-only for `kentaur-egm`/`kentaur-tester`. Keeper Agent operates under the Custodian Mode preset (`kentaur-keeper`).
+
+# Leader intake, scope lock, and briefs
 
 ## Intake question set (G0)
 
@@ -17,25 +19,29 @@ without confirmation/probe.
    another service account) is the target.
 2. **Services & UI scope** — "Which services, units, containers, ports, or jobs
    are in scope (`none` is valid), and is Web/App UI/layout in scope? (QA is
-   always active for code/structure/file budget; Artist (`designer` preset)
+   always active for code/structure/file budget; Designer (`designer` preset)
    runs only for web/app UI/layout tasks, and QA UI/layout is `N/A` on
    non-UI/automation/MCP runs.)"
-3. **Mode, models & Artist** — "Pipeline mode (`backend/infra` or
-   `multi-stage/full-stack`), Artist (`designer` preset) activation when UI
-   is in scope (`N/A` otherwise), each role session's verified preset,
-   permission preset, and confirmed model route (Reviewer, Coordinator `orchestrator`,
-   Deep Scan Editor `deep-scan-editor` and/or Wide Scan Editor `wide-scan-editor`, QA `egm`, Custodian `custodian`, and `designer` if active)?" Give
+3. **Mode, project, harnesses, models & Designer** — "Pipeline mode
+   (`backend/infra` or `multi-stage/full-stack`), project code (`KT`, `KS`,
+   `KF` or configured uppercase code; read from workspace `.kentaur-flow.json`
+   when present), target harness per role (`DSH`/`OPD`/`CLC`/`CDX` from
+   `session_bridge_harnesses` + capability registry), Designer (`designer`)
+   activation when UI is in scope (`N/A` otherwise), each role session's
+   verified preset/permission, and confirmed per-session model from the target
+   harness live model list (`session_bridge_models({ harness })`). **Only Leader
+   asks the human per-session model choices and recommends** with reasons." Give
    numbered choices with `[RECOMMENDED]` and `Why:`.
 4. **Branch & budget** — "Target branch, and the current tracked-file count
    (`git ls-files | wc -l`) if the target is Git-backed?"
 5. **Endpoints** — "Which visible root sessions are the Coordinator and the Editor
-   (and Artist/QA/Custodian if separate root sessions)? Give a session id, a
+   (and Designer/QA/Keeper Agent if separate root sessions)? Give a session id, a
    title, or say 'create a Coordinator session' (I will ask before calling
    `session_bridge_create`). Each will be verified with
    `kentaur_flow_session_inspect` for cwd/preset/permission/model."
 6. **Authority edges** — "Anything explicitly forbidden this run: a protected
    account or bot, a production system, a push, a migration?"
-7. **Preset verification / mismatch** — inspect each role session with `kentaur_flow_session_inspect` and confirm the dedicated preset (`evaluator` Reviewer, `orchestrator` Coordinator, `designer` Artist, `deep-scan-editor` Deep Scan Editor and/or `wide-scan-editor` Wide Scan Editor, `egm` QA/EGM, `custodian` Custodian) and read-only boundary. If any session is mismatched, ask the human: **fix sessions first [RECOMMENDED]**, proceed with an explicit waiver recorded verbatim in the ledger, or abort.
+7. **Preset verification / mismatch** — inspect each role session with `kentaur_flow_session_inspect` and confirm harness, dedicated preset (`kflow` Leader, `orchestrator` Coordinator, `designer` Designer, `deep-scan-editor`/`wide-scan-editor` Editors, `egm` QA/EGM Elephant, `custodian` Keeper Agent, `research` Researcher; Tester is a QA-only subagent, never a root session) and read-only boundary. If any session is mismatched, ask the human: **fix sessions first [RECOMMENDED]**, proceed with an explicit waiver recorded verbatim in the ledger, or abort.
 
 If an answer is missing, ask again in one focused question. Do not infer it "to
 save a round trip": an inferred scope is an out-of-scope mutation waiting to
@@ -51,19 +57,20 @@ path:       /absolute/path            host: <hostname>
 account:    <os user / tenant / account boundary>
 services:   <units | containers | ports | jobs | none>
 mode:       backend/infra | multi-stage/full-stack
-designer:   <designer | N/A>
-permissions: reviewer=read-only/read-only/<approval>
-             coordinator=<preset>/<permission>/<approval>
-             editors=deep-scan-editor|wide-scan-editor/<permission>/<approval>
+project:    <ProjectCode>             ui: <active | N/A>
+permissions: leader=kflow:read-only
+             coordinator=orchestrator:<permission>
+             editors=deep-scan-editor|wide-scan-editor:<permission>
              merge-owner=<deep-scan-editor|wide-scan-editor|named-role>
-             qa=<preset>/<permission>/<approval>
-             designer=<designer|N/A>/<permission>/<approval>
-models:     reviewer=<route>  coordinator=<route>  editor=<route>  qa=<route>  designer=<route|N/A>
+             qa=egm:<permission>  keeper=custodian:<permission>
+             researcher=research:<permission>  designer=<designer|N/A>:<permission>
+sessions:   leader=<harness:id|title>  coordinator=<harness:id|title>
+             editors=<harness:id|title>  qa=<harness:id|title>
+             keeper=<harness:id|title>  researcher=<harness:id|title>
+             designer=<harness:id|title|N/A>
+models:     per-session routes approved by human via Leader; Coordinator applies
+            with session_bridge_select_model(approvalRef + verbatim error)
 branch:     <branch>                  budget baseline: <n> tracked files
-coordinator:     <sessionId | title | create-after-approval>
-editor:     <sessionId | title>
-qa:         <sessionId | title | N/A if unavailable>
-designer:   <sessionId | title | N/A>
 forbidden:  <everything the human ruled out this run>
 human said: "<quoted confirmation>"
 ```
@@ -82,12 +89,14 @@ INTAKE <run-id>
 SCOPE      <the LOCKED SCOPE block, pasted>
 DO         <one sentence: what the assigned Editor(s) must produce>
 EDITOR(S)  sessionId=<id>  (or: title=<title>)  — you drive this session over
-           dsh-session-bridge; never edit target files yourself.
-QA         always active (egm/EGM mode; direct six-lens critique, no hidden
-           reviewer subagent; UI/layout = N/A when designer=N/A)
-RESEARCH   Internet Mode (internet-mode, role Researcher) only role allowed
+           cross-harness session bridge; never edit target files yourself.
+QA         always active (egm, EGM Mode, Elephant; retains EGM memory, owns
+           Playwright and final judgment; direct six-lens critique, no hidden
+           reviewer subagent; spawns fresh-context Tester Goldfish subagent for
+           UI/UX walkthroughs; UI/layout = N/A when designer=N/A)
+RESEARCH   Research Mode (research, role Researcher) only role allowed
            web search/fetch/built-in browser; saves sourced Keeper research
-ARTIST     when UI active: must run designer_preflight and use Kentaur AI Studio
+DESIGNER   when UI active: must run designer_preflight and use Kentaur AI Studio
            (kentaur_ai_studio_targets + kentaur_ai_studio_screenshot + read_image),
            desktop/mobile annotated screenshots, no shell/web/browser tools,
            no fallback; human "go" before Editor layout edits; clicked states

@@ -1176,7 +1176,7 @@ export function summarizeGraph(model, args = {}) {
   }
 }
 
-// ── Internal Keeper service (Custodian + Keeper Agent) ──────────────────
+// ── Internal Keeper store (Keeper Agent records) ───────────────────────────
 
 const MAX_KEEPER_RECORDS = 500
 const MAX_KEEPER_FIELDS = {

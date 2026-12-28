@@ -57,10 +57,10 @@ every proof against these failure shapes before grading PASS:
   a simulated outcome presented as observed. Grade `BLOCKED` until the human
   approves the substitution.
 - **Self-grading.** The producer's own verdict used as the audit's verdict. The
-  Reviewer re-picks the command and re-runs it; if a re-run is impossible, the
+  Leader re-picks the command and re-runs it; if a re-run is impossible, the
   gate is `BLOCKED` with the reason, not `PASS`.
 
-## Independent verification recipe (Reviewer)
+## Independent verification recipe (Leader)
 
 For each gate, run at least one probe the producer did not run, and one that
 would fail loudly if the claim were false:
@@ -83,7 +83,7 @@ Redact at the source and prefer probes that never read the value:
 - If a secret reaches the transcript, say so plainly in the report, name the
   variable (not the value), and ask the human to rotate it.
 
-## Report skeleton (both Coordinator and Reviewer)
+## Report skeleton (both Coordinator and Leader)
 
 ```text
 SCOPE     <the locked tuple, one line>   MODE <pipeline mode>   BRANCH <branch>

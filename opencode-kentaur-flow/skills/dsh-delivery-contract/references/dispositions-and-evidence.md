@@ -1,3 +1,5 @@
+> **OpenCode adapter:** This copy targets the OpenCode server plugin in this repository. Native tools: `kentaur_flow_preflight`, `kentaur_flow_session_list`, `kentaur_flow_session_inspect`, `kentaur_flow_session_send` (optional `expectedTitle`/`expectedAgent`/`expectedDirectory` guards refuse on mismatch; no interactive UI prompt), `kentaur_flow_session_context`, `kentaur_flow_graph_*`, `kentaur_flow_keeper_*`, `kentaur_flow_memory_brief`, `kentaur_flow_rulebook_*`, `kentaur_flow_qa_evidence_write`, plus OpenCode agents/subagents/commands. DSH-only tools (`kflow_run_*`, `kflow_gate_set`, `kflow_fix_round`, `designer_preflight`, `kentaur_ai_studio_*`, `session_bridge_harnesses`, `session_bridge_create`, `session_bridge_rename`, `session_bridge_models`, `session_bridge_select_model`, `session_bridge_wait`, `session_bridge_read_tail`, `session_bridge_read_evidence`, `playwright_target_approve`) are not provided by this adapter: report them unavailable/BLOCKED honestly or coordinate via a DSH Coordinator when available. Only Leader asks the human for per-session model choices and recommends; this adapter cannot create/rename sessions or apply model changes, so report that limit honestly. Coordinator names role sessions `(Harness Code) - (Project Code): (Role)` where the host supports it. QA (`kentaur-egm`, EGM Mode, Elephant) retains EGM memory, owns Playwright and final judgment, and spawns the fresh-context Tester (`kentaur-tester`, Goldfish; QA-scoped local-target Playwright + QA evidence only, no code/shell/EGM memory/project writes). Only Researcher (`kentaur-researcher`, Research Mode) may use `websearch`, `webfetch` and the OpenCode Desktop built-in `browser`; optional Playwright MCP (`mcp__playwright__*`) is local-app-only for `kentaur-egm`/`kentaur-tester`. Keeper Agent operates under the Custodian Mode preset (`kentaur-keeper`).
+
 # Dispositions, lenses, and trustworthy evidence
 
 ## The six EGM lenses
@@ -57,10 +59,10 @@ every proof against these failure shapes before grading PASS:
   a simulated outcome presented as observed. Grade `BLOCKED` until the human
   approves the substitution.
 - **Self-grading.** The producer's own verdict used as the audit's verdict. The
-  Reviewer re-picks the command and re-runs it; if a re-run is impossible, the
+  Leader re-picks the command and re-runs it; if a re-run is impossible, the
   gate is `BLOCKED` with the reason, not `PASS`.
 
-## Independent verification recipe (Reviewer)
+## Independent verification recipe (Leader)
 
 For each gate, run at least one probe the producer did not run, and one that
 would fail loudly if the claim were false:
@@ -83,7 +85,7 @@ Redact at the source and prefer probes that never read the value:
 - If a secret reaches the transcript, say so plainly in the report, name the
   variable (not the value), and ask the human to rotate it.
 
-## Report skeleton (both Coordinator and Reviewer)
+## Report skeleton (both Coordinator and Leader)
 
 ```text
 SCOPE     <the locked tuple, one line>   MODE <pipeline mode>   BRANCH <branch>

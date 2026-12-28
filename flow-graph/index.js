@@ -4,7 +4,7 @@
  * Registers read-only graph query tools for every primary role, permits only
  * the Codebase Editor presets (`deep-scan-editor` Standard Mode and
  * `wide-scan-editor` PTC Mode) to build/refresh a workspace graph, and exposes
- * the internal Keeper Agent store plus Internet Mode/Researcher, Custodian and
+ * the internal Keeper Agent store plus Researcher, Keeper Agent and
  * Editor record writes outside the target workspace. No external runtime,
  * binary, network, or API key is used.
  */
@@ -80,8 +80,8 @@ function activePreset(ctx, agent) {
 export function flowToolRefusal(ctx, toolName, agent) {
   if (typeof toolName !== 'string' || !FLOW_TOOL_NAMES.has(toolName)) return undefined
   const preset = agent ? activePreset(ctx, agent) : null
-  if (preset === 'user-tester') {
-    return `the "${toolName}" tool is not available to the restricted User Tester subagent; use Playwright browser tools only`
+  if (preset === 'tester') {
+    return `the "${toolName}" tool is not available to the restricted Tester subagent; use Playwright browser tools only`
   }
   return undefined
 }
@@ -473,7 +473,7 @@ export function createToolDefinitions(ctx) {
     {
       name: 'flow_memory_brief',
       description:
-        'Return one compact token-budgeted brief combining Flow Graph status/summary and recent Keeper Agent/Custodian records. Prefer this over reading whole files and transcripts. Read-only; available to every primary role.',
+        'Return one compact token-budgeted brief combining Flow Graph status/summary and recent Keeper Agent records. Prefer this over reading whole files and transcripts. Read-only; available to every primary role.',
       parameters: {
         type: 'object',
         properties: {
@@ -509,7 +509,7 @@ export function createToolDefinitions(ctx) {
       name: 'flow_keeper_add',
       description:
         'Keeper Agent memory write: save one compact decision, summary, handoff, rule reference, note, or sourced research outside the target workspace. ' +
-        'Allowed in Internet Mode/Researcher (internet-mode), Custodian Mode (custodian), or Codebase Editor presets (deep-scan-editor/wide-scan-editor). Secrets are rejected; size is bounded; old records are trimmed (max 500).',
+        'Allowed in Researcher (research), Custodian Mode (custodian, role Keeper Agent), or Codebase Editor presets (deep-scan-editor/wide-scan-editor). Secrets are rejected; size is bounded; old records are trimmed (max 500).',
       parameters: {
         type: 'object',
         properties: {
@@ -542,8 +542,8 @@ export function createToolDefinitions(ctx) {
         const agent = requireRole(
           ctx,
           exec,
-          ['internet-mode', 'custodian', ...EDITOR_PRESETS],
-          'flow_keeper_add requires Internet Mode/Researcher (internet-mode), Custodian Mode (custodian), or Codebase Editor presets (deep-scan-editor/wide-scan-editor)',
+          ['research', 'custodian', ...EDITOR_PRESETS],
+          'flow_keeper_add requires Researcher (research), Custodian Mode (custodian), or Codebase Editor presets (deep-scan-editor/wide-scan-editor)',
         )
         const workspace = agentWorkspace(agent)
         const record = await addKeeperRecord({ ...args, workspace }, { source: activePreset(ctx, agent) ?? 'tool' })
@@ -558,7 +558,7 @@ export function createToolDefinitions(ctx) {
     {
       name: 'flow_keeper_search',
       description:
-        'Search compact Keeper records saved by the Keeper Agent, Internet Mode/Researcher, Custodian and Editors (decisions, summaries, handoffs, rule references, graph-index snapshots, sourced research). Read-only; available to every primary role.',
+        'Search compact Keeper records saved by the Keeper Agent (Custodian Mode), Researcher and Codebase Editors (decisions, summaries, handoffs, rule references, graph-index snapshots, sourced research). Read-only; available to every primary role.',
       parameters: {
         type: 'object',
         properties: {
@@ -656,7 +656,7 @@ export function apply(ctx) {
         '## NATIVE KENTAUR FLOW CODE GRAPH & RECORD MEMORY\n' +
         'Use the native token-saving tools before reading large files: `flow_graph_status`, `flow_graph_query`, `flow_graph_node`, `flow_graph_neighbors`, `flow_graph_path`, `flow_graph_summary`, and `flow_memory_brief`. ' +
         'Only a Codebase Editor preset (`deep-scan-editor` or `wide-scan-editor`) may run `flow_graph_index` to build or refresh the local graph; the index lives under the Host DSH state directory, requires no external runtime or API key, and never writes project files. ' +
-        'Internet Mode/Researcher (`internet-mode`), Custodian (`custodian`) and either Editor (`deep-scan-editor`/`wide-scan-editor`) can save compact decisions/summaries/handoffs/sourced research with `flow_keeper_add`; every primary role can read them with `flow_keeper_search`/`flow_keeper_get`. ' +
+        'Researcher (`research`), Keeper Agent (`custodian`) and either Editor (`deep-scan-editor`/`wide-scan-editor`) can save compact decisions/summaries/handoffs/sourced research with `flow_keeper_add`; every primary role can read them with `flow_keeper_search`/`flow_keeper_get`. ' +
         'The graph and records are compact navigation aids: source files remain authoritative, report stale/missing indexes honestly, and never claim a check you did not run.',
     }), `${name}: native code-graph prompt`)
   }

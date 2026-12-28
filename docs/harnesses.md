@@ -470,9 +470,27 @@ Replit Agent runs in the browser/Replit workspace at https://replit.com (no loca
 The 20 harnesses above are the GUI-capable Kentaur AI Studio list. Kentaur Flow supports the
 union of **37 harness families**; the 17 additional families below have CLI and/or SDK surfaces.
 For all of them, Kentaur Flow ships the **portable role pack** (skills/contract). Host-enforced
-guards and the session bridge only run in the native DeepSeek Harness and OpenCode plugins; if a
-harness lacks a feature, report it as unavailable/BLOCKED rather than simulating it. Install
-commands below were checked against the linked official sources in December 2026.
+guards run only in the native DeepSeek Harness and OpenCode plugins; if a harness lacks a feature,
+report it as unavailable/BLOCKED rather than simulating it. Install commands below were checked
+against the linked official sources in December 2026.
+
+## Cross-harness session bridge adapters (Kentaur Flow DSH Host)
+
+The DSH edition of Kentaur Flow exposes eleven `session_bridge_*` tools with optional `harness`
+selection and an editable capability/benchmark registry (`capabilities/harnesses.json`, surfaced by
+`session_bridge_harnesses`). Adapter support is intentionally honest:
+
+| Harness | Code | Bridge adapter status | Limits / configuration |
+|---|---|---|---|
+| DeepSeek Harness | `DSH` | Full live Host `sessionController` | Visible UI prompts, cold-session resume, create/rename/model/read-back; presets locked read-only as configured |
+| OpenCode Desktop | `OPD` | Live OpenCode server HTTP API | Set `KENTAUR_FLOW_OPENCODE_URL` plus `KENTAUR_FLOW_OPENCODE_PASSWORD` (+ optional `_USERNAME`) or `KENTAUR_FLOW_OPENCODE_AUTH`; supports list/inspect/create/rename/prompt/wait/model catalog/select-model read-back. Sessions report `permissionPreset: "opencode-session"`; verify role permissions manually. |
+| Claude Code | `CLC` | Local CLI adapter | Prompts/resumes only sessions created through this Host process (`KENTAUR_FLOW_CLAUDE_CODE_BIN`, default `claude`); local-only rename/model tracking; configured-only model catalog via `KENTAUR_FLOW_CLAUDE_CODE_MODELS` JSON; no GUI live control or external session attach |
+| Codex | `CDX` | Local CLI adapter | Prompts/resumes only sessions created through this Host process (`KENTAUR_FLOW_CODEX_BIN`, default `codex`); local-only rename/model tracking; configured-only model catalog via `KENTAUR_FLOW_CODEX_MODELS` JSON; no GUI live control or external session attach |
+
+The OpenCode server plugin itself (`opencode-kentaur-flow/`) also provides native session
+list/inspect/send/context tools, but not create/rename/model/wait/evidence-read tools; the DSH
+Coordinator can use the live OpenCode HTTP adapter when configured. All other harnesses remain
+portable role-skill installations (harness-native permissions; no Kentaur bridge adapter).
 
 ## 21. Pi
 

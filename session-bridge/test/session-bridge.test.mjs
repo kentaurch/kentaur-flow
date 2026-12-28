@@ -98,7 +98,7 @@ function assistantRecord(seq, text) {
 }
 
 describe('tool inventory', () => {
-  it('registers exactly the ten bounded bridge tools with declared deadlines', () => {
+  it('registers exactly the eleven bounded bridge tools with declared deadlines', () => {
     const { tools } = makeTools()
     assert.deepEqual(Object.keys(tools).sort(), [...TOOL_NAMES].sort())
     assert.equal(tools.session_bridge_wait.timeoutMs, 65000)

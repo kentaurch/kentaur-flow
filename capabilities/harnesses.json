@@ -1,0 +1,133 @@
+{
+  "version": 1,
+  "description": "Kentaur Flow harness capability and benchmark registry. Editable by operators; benchmark scores are intentionally unset until sourced. Researcher can refresh sourced benchmark notes into Keeper records when asked.",
+  "updatedAt": "2026-12-28",
+  "harnesses": {
+    "dsh": {
+      "code": "DSH",
+      "name": "DeepSeek Harness",
+      "adapter": "dsh",
+      "surfaces": [
+        "desktop",
+        "web",
+        "cli"
+      ],
+      "capabilities": {
+        "standardTools": true,
+        "ptcMode": true,
+        "browser": false,
+        "subagents": true,
+        "mcp": true,
+        "modelList": true,
+        "selectModel": true,
+        "liveSessionList": true,
+        "liveSessionCreate": true,
+        "liveSessionRename": true,
+        "liveSessionPrompt": true,
+        "liveSessionRead": true
+      },
+      "benchmark": {
+        "source": null,
+        "asOf": null,
+        "scores": {},
+        "notes": "No benchmark score bundled; Leader recommends from live provider model lists and this capability registry, and reports uncertainty."
+      }
+    },
+    "opencode": {
+      "code": "OPD",
+      "name": "OpenCode Desktop",
+      "adapter": "opencode",
+      "surfaces": [
+        "desktop",
+        "tui",
+        "server"
+      ],
+      "capabilities": {
+        "standardTools": true,
+        "ptcMode": true,
+        "browser": true,
+        "subagents": true,
+        "mcp": true,
+        "modelList": true,
+        "selectModel": true,
+        "liveSessionList": true,
+        "liveSessionCreate": true,
+        "liveSessionRename": true,
+        "liveSessionPrompt": true,
+        "liveSessionRead": true
+      },
+      "benchmark": {
+        "source": null,
+        "asOf": null,
+        "scores": {},
+        "notes": "Live session control uses the OpenCode server HTTP API configured with KENTAUR_FLOW_OPENCODE_URL and auth environment variables."
+      }
+    },
+    "claude-code": {
+      "code": "CLC",
+      "name": "Claude Code",
+      "adapter": "claude-code",
+      "surfaces": [
+        "cli"
+      ],
+      "capabilities": {
+        "standardTools": true,
+        "ptcMode": false,
+        "browser": false,
+        "subagents": true,
+        "mcp": true,
+        "modelList": "configured-only",
+        "selectModel": "local-only",
+        "liveSessionList": "local-only",
+        "liveSessionCreate": "local-only",
+        "liveSessionRename": "local-only",
+        "liveSessionPrompt": true,
+        "liveSessionRead": "cli-result"
+      },
+      "benchmark": {
+        "source": null,
+        "asOf": null,
+        "scores": {},
+        "notes": "CLI adapter only; GUI live control and external session attach/rename are not exposed. Sessions tracked by this adapter are local to the running Host process; model catalog comes from KENTAUR_FLOW_CLAUDE_CODE_MODELS."
+      }
+    },
+    "codex": {
+      "code": "CDX",
+      "name": "Codex",
+      "adapter": "codex",
+      "surfaces": [
+        "cli"
+      ],
+      "capabilities": {
+        "standardTools": true,
+        "ptcMode": false,
+        "browser": false,
+        "subagents": true,
+        "mcp": true,
+        "modelList": "configured-only",
+        "selectModel": "local-only",
+        "liveSessionList": "local-only",
+        "liveSessionCreate": "local-only",
+        "liveSessionRename": "local-only",
+        "liveSessionPrompt": true,
+        "liveSessionRead": "cli-result"
+      },
+      "benchmark": {
+        "source": null,
+        "asOf": null,
+        "scores": {},
+        "notes": "CLI adapter only; GUI live control and external session attach/rename are not exposed. Sessions tracked by this adapter are local to the running Host process; model catalog comes from KENTAUR_FLOW_CODEX_MODELS."
+      }
+    }
+  },
+  "roleGuidance": {
+    "leader": "Use live model lists from the target harness and this registry; recommend a model per session and ask the human only as Leader.",
+    "coordinator": "Create and rename role sessions under (Harness Code) - (Project Code): (Role); apply only Leader-approved model changes.",
+    "deep-scan-editor": "Standard Mode focused deep work; Standard tool loop is portable to harnesses without PTC.",
+    "wide-scan-editor": "PTC Mode broad repo-wide/multi-file work; prefer harnesses with PTC/Code Mode; use documented fallback when unavailable.",
+    "designer": "Use Kentaur AI Studio MCP/UI for visual evidence.",
+    "qa": "EGM Mode Elephant retains EGM memory and Playwright ownership; Tester is its fresh-context Goldfish subagent.",
+    "keeper": "Custodian Mode preset role is Keeper Agent: curates rulebook and compact Keeper memory/research records.",
+    "researcher": "Research Mode preset role is Researcher: sole internet role, saves sourced findings via Keeper kind research."
+  }
+}

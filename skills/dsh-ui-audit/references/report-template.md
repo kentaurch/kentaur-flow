@@ -10,7 +10,7 @@ does not invent legacy template sections that were not provided.
 UI AUDIT REPORT
 Target URL: <url>
 Run Mode: INITIAL AUDIT | RE-TEST
-Operator: QA/EGM (egm) with user_tester subagent(s)
+Operator: QA/EGM (egm, Elephant) with Tester (Goldfish) subagent(s)
 Tested viewports: <list every size actually tested>
 Login: needed yes/no; succeeded yes/no; authenticated routes tested or NOT TESTED
 Routes tested: <count> (list route map or attach in evidence folder)
@@ -21,7 +21,7 @@ Rule IDs applied: <T-#### / A-#### or none recorded>
 
 1. SUMMARY
 - Verdict/status: DSH gate word only (PASS | FAIL | BLOCKED | N/A | WAIVED)
-  (Reviewer owns final sign-off; QA reports findings/recommendation)
+  (Leader owns final sign-off; QA reports findings/recommendation)
 - Issue counts: Critical <n> | High <n> | Medium <n> | Low <n>
 - Global/shared component findings: <n> | Page-specific findings: <n>
 - Mobile-specific defects: <n> | Desktop-specific defects: <n>

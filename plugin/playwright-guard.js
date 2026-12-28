@@ -1,5 +1,5 @@
 /**
- * Fail-closed Playwright target guard for Kentaur Flow QA/User Tester.
+ * Fail-closed Playwright target guard for Kentaur Flow QA/Tester.
  *
  * No target is approved by default. A target origin can only be added through
  * the Host UI approval card (`playwright_target_approve`), whose parser

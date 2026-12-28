@@ -1,3 +1,5 @@
+> **OpenCode adapter:** This copy targets the OpenCode server plugin in this repository. Native tools: `kentaur_flow_preflight`, `kentaur_flow_session_list`, `kentaur_flow_session_inspect`, `kentaur_flow_session_send` (optional `expectedTitle`/`expectedAgent`/`expectedDirectory` guards refuse on mismatch; no interactive UI prompt), `kentaur_flow_session_context`, `kentaur_flow_graph_*`, `kentaur_flow_keeper_*`, `kentaur_flow_memory_brief`, `kentaur_flow_rulebook_*`, `kentaur_flow_qa_evidence_write`, plus OpenCode agents/subagents/commands. DSH-only tools (`kflow_run_*`, `kflow_gate_set`, `kflow_fix_round`, `designer_preflight`, `kentaur_ai_studio_*`, `session_bridge_harnesses`, `session_bridge_create`, `session_bridge_rename`, `session_bridge_models`, `session_bridge_select_model`, `session_bridge_wait`, `session_bridge_read_tail`, `session_bridge_read_evidence`, `playwright_target_approve`) are not provided by this adapter: report them unavailable/BLOCKED honestly or coordinate via a DSH Coordinator when available. Only Leader asks the human for per-session model choices and recommends; this adapter cannot create/rename sessions or apply model changes, so report that limit honestly. Coordinator names role sessions `(Harness Code) - (Project Code): (Role)` where the host supports it. QA (`kentaur-egm`, EGM Mode, Elephant) retains EGM memory, owns Playwright and final judgment, and spawns the fresh-context Tester (`kentaur-tester`, Goldfish; QA-scoped local-target Playwright + QA evidence only, no code/shell/EGM memory/project writes). Only Researcher (`kentaur-researcher`, Research Mode) may use `websearch`, `webfetch` and the OpenCode Desktop built-in `browser`; optional Playwright MCP (`mcp__playwright__*`) is local-app-only for `kentaur-egm`/`kentaur-tester`. Keeper Agent operates under the Custodian Mode preset (`kentaur-keeper`).
+
 # DSH-compatible UI audit report template
 
 Use only the QA evidence folder for saved screenshots/reports (`kentaur_flow_qa_evidence_write`
@@ -10,7 +12,7 @@ does not invent legacy template sections that were not provided.
 UI AUDIT REPORT
 Target URL: <url>
 Run Mode: INITIAL AUDIT | RE-TEST
-Operator: QA/EGM (egm) with user_tester subagent(s)
+Operator: QA/EGM (egm, Elephant) with Tester (Goldfish) subagent(s)
 Tested viewports: <list every size actually tested>
 Login: needed yes/no; succeeded yes/no; authenticated routes tested or NOT TESTED
 Routes tested: <count> (list route map or attach in evidence folder)
@@ -21,7 +23,7 @@ Rule IDs applied: <T-#### / A-#### or none recorded>
 
 1. SUMMARY
 - Verdict/status: DSH gate word only (PASS | FAIL | BLOCKED | N/A | WAIVED)
-  (Reviewer owns final sign-off; QA reports findings/recommendation)
+  (Leader owns final sign-off; QA reports findings/recommendation)
 - Issue counts: Critical <n> | High <n> | Medium <n> | Low <n>
 - Global/shared component findings: <n> | Page-specific findings: <n>
 - Mobile-specific defects: <n> | Desktop-specific defects: <n>

@@ -1,7 +1,7 @@
 # Detailed UI audit procedure
 
 Adapted from the legacy UI audit material for DSH tools (`egm`, safe Playwright
-MCP browser tools, restricted `user_tester` subagents, `qa_evidence_write`, one
+MCP browser tools, restricted `tester` subagents, `qa_evidence_write`, one
 QA evidence folder). Loaded only when UI testing is in scope.
 
 ## Step 0 — Plan and evidence set-up
@@ -22,7 +22,7 @@ QA evidence folder). Loaded only when UI testing is in scope.
    breadcrumbs, sidebars, footers and internal CTAs. No fixed page cap; stop
    archive pagination after 3 pages. Publish the route map.
 5. Plan independent slices/waves for existing DSH capacity (no fixed subagent
-   minimum). Use `user_tester` plain-goal briefs for independent UI walkthroughs
+   minimum). Use `tester` plain-goal briefs for independent UI walkthroughs
    and QA read-only checks for supporting evidence; run independent slices in
    parallel where capacity allows, otherwise in small sequential waves. No two
    subagents edit files (QA/testers never edit project files).
@@ -116,7 +116,7 @@ If a prior report exists for the target URL:
    `FIXED`, `PARTIALLY FIXED`, or `STILL BROKEN` with verification notes.
 2. Run a full sweep across all routes, features, console logs and viewports for
    new visual/layout/functional/console regressions.
-3. Present the re-test table and regression findings; let Coordinator/Reviewer
+3. Present the re-test table and regression findings; let Coordinator/Leader
    decide closure using DSH gate statuses. Do not close or claim PASS on your
    own.
 
@@ -146,6 +146,6 @@ If a prior report exists for the target URL:
   UX/layout defects. Report highest severity first with exact evidence.
 - Verify at least every Critical/High finding before reporting; never invent
   issues or fill evidence gaps. Report unverified items explicitly.
-- Send findings, evidence paths, rule IDs and reviewer lifecycle state to the
+- Send findings, evidence paths, rule IDs and Leader lifecycle state to the
   Coordinator via mandatory-guarded `session_bridge_send`; never grade final
   sign-off.

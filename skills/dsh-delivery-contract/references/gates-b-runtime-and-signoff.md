@@ -75,7 +75,7 @@ $ git -C /abs/repo ls-files | awk -F/ '{print $1}' | sort | uniq -c | sort -rn |
 $ git -C /abs/repo log --oneline -1 && git -C /abs/repo tag --list 'pre-budget-*'
 ```
 
-The Reviewer re-runs the count itself; a number quoted by the Editor or the
+The Leader re-runs the count itself; a number quoted by the Editor or the
 Coordinator is a claim until reproduced. Deletions additionally require zero-reference
 proof (imports, exports, configs, tests, runtime callers); merges additionally
 require same-domain and same-lifecycle parity proof (imports, callers, tests, and

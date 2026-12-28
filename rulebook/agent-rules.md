@@ -1,8 +1,8 @@
 # Agent & Codebase Rules
 
 > Universal conduct and codebase rules for every DSH web-profile session,
-> regardless of agent preset. Maintained only through Custodian Mode
-> (`rulebook_add` / `rulebook_update`).
+> regardless of agent preset. Maintained only through the Keeper Agent
+> (Custodian Mode preset; `rulebook_add` / `rulebook_update`).
 
 ## Always Do
 

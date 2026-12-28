@@ -1,15 +1,17 @@
+> **OpenCode adapter:** This copy targets the OpenCode server plugin in this repository. Native tools: `kentaur_flow_preflight`, `kentaur_flow_session_list`, `kentaur_flow_session_inspect`, `kentaur_flow_session_send` (optional `expectedTitle`/`expectedAgent`/`expectedDirectory` guards refuse on mismatch; no interactive UI prompt), `kentaur_flow_session_context`, `kentaur_flow_graph_*`, `kentaur_flow_keeper_*`, `kentaur_flow_memory_brief`, `kentaur_flow_rulebook_*`, `kentaur_flow_qa_evidence_write`, plus OpenCode agents/subagents/commands. DSH-only tools (`kflow_run_*`, `kflow_gate_set`, `kflow_fix_round`, `designer_preflight`, `kentaur_ai_studio_*`, `session_bridge_harnesses`, `session_bridge_create`, `session_bridge_rename`, `session_bridge_models`, `session_bridge_select_model`, `session_bridge_wait`, `session_bridge_read_tail`, `session_bridge_read_evidence`, `playwright_target_approve`) are not provided by this adapter: report them unavailable/BLOCKED honestly or coordinate via a DSH Coordinator when available. Only Leader asks the human for per-session model choices and recommends; this adapter cannot create/rename sessions or apply model changes, so report that limit honestly. Coordinator names role sessions `(Harness Code) - (Project Code): (Role)` where the host supports it. QA (`kentaur-egm`, EGM Mode, Elephant) retains EGM memory, owns Playwright and final judgment, and spawns the fresh-context Tester (`kentaur-tester`, Goldfish; QA-scoped local-target Playwright + QA evidence only, no code/shell/EGM memory/project writes). Only Researcher (`kentaur-researcher`, Research Mode) may use `websearch`, `webfetch` and the OpenCode Desktop built-in `browser`; optional Playwright MCP (`mcp__playwright__*`) is local-app-only for `kentaur-egm`/`kentaur-tester`. Keeper Agent operates under the Custodian Mode preset (`kentaur-keeper`).
+
 # Independent verification recipes (read-only)
 
 Every recipe here is **read-only**. Adapt paths, units, and hosts to the locked
 scope; never widen them. Pick at least one probe per gate that the producer did
 not run. Paste the block exactly as it ran, redacted, into
-`evaluator_gate_set`.
+`kflow_gate_set`.
 
 ## G0 preflight
 
 ```text
-evaluator_preflight()             # returns permissionPreset=read-only, sandbox=read-only, approval, model, cwd
-session_bridge_inspect({ sessionId: "<role-session>" })   # verify preset/permission/cwd/model for Reviewer/Coordinator/Artist/Editors/QA/Custodian
+kentaur_flow_preflight()             # returns permissionPreset=read-only, sandbox=read-only, approval, model, cwd
+kentaur_flow_session_inspect({ harness?, sessionId: "<role-session>" })   # verify preset/permission/cwd/model for Leader/Coordinator/Designer/Editors/QA/Researcher/Keeper Agent
 designer_preflight()              # UI active only: must return ok=true (Kentaur AI Studio targets + screenshot)
 ```
 
@@ -89,8 +91,8 @@ $ <test command>; echo "exit: $?"
 $ git -C "$TARGET" diff -U0 -- '*test*' '*spec*' | grep -E '^-' | grep -vE '^---' | head -20
 $ grep -rnE 'skip|only|xfail|@Ignore' <scoped test dirs> | head -20
 $ grep -rnE '<safety-gate identifiers: dry.?run|simulat|kill.?switch|MAX_|LIMIT_>' <scoped code> | head -20
-# UI active: verify Artist evidence cites AI Studio targets/screenshot paths/read_image + desktop/mobile + rulebook IDs; clicked states captured by QA
-# EGM/QA: verify direct six-lens critique findings (no hidden reviewer) + evidence + rule IDs; verify Internet Mode research Keeper records when research was used
+# UI active: verify Designer evidence cites AI Studio targets/screenshot paths/read_image + desktop/mobile + rulebook IDs; clicked states captured by QA
+# EGM/QA: verify direct six-lens critique findings (no hidden reviewer) + evidence + rule IDs; verify Research Mode research Keeper records when research was used
 # All roles: verify applicable Taste/Agent rulebook IDs are cited; missing evidence is FAIL/BLOCKED
 ```
 

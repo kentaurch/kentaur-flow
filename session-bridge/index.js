@@ -1,24 +1,27 @@
 /**
  * dsh-session-bridge — Host half.
  *
- * A DeepSeek Harness Cordis plugin that exposes ten bounded tools so role
- * sessions can visibly coordinate ANOTHER root DSH chat session:
+ * A DeepSeek Harness Cordis plugin that exposes eleven bounded tools so role
+ * sessions can visibly coordinate root chat sessions in DSH or an external
+ * harness adapter (OpenCode live server HTTP API, Claude Code/Codex CLI):
  *
- *   - `session_bridge_list`         — list root sessions (opt-in subagents)
- *   - `session_bridge_inspect`      — verified metadata + passive state
- *   - `session_bridge_create`       — create a titled role session (absolute cwd)
- *   - `session_bridge_rename`       — rename self, or another root session as Manager with human Yes
- *   - `session_bridge_models`       — list routable models and supported efforts
- *   - `session_bridge_select_model` — session-local model/effort change + read-back; cross-session needs human Yes + error context
- *   - `session_bridge_send`         — queue/steer one prompt with mandatory guards; mismatch asks Fix first/Proceed once/Stop
- *   - `session_bridge_wait`         — bounded wait with compact assistant summary
- *   - `session_bridge_read_tail`    — bounded tail read with afterSeq filtering
+ *   - `session_bridge_harnesses`   — adapter availability, capabilities and registry notes
+ *   - `session_bridge_list`        — list root sessions across adapters (opt-in subagents)
+ *   - `session_bridge_inspect`     — harness-aware verified metadata + passive state
+ *   - `session_bridge_create`      — Coordinator-only role-session creation under the naming convention
+ *   - `session_bridge_rename`      — rename self, auto-rename Coordinator-created sessions, or human-Yes other renames
+ *   - `session_bridge_models`      — list routable models and supported efforts per harness
+ *   - `session_bridge_select_model`— self change, or Coordinator applies Leader-approved cross-session change with approvalRef + error + read-back
+ *   - `session_bridge_send`        — queue/steer one prompt with mandatory guards; mismatch asks Fix first/Proceed once/Stop
+ *   - `session_bridge_wait`        — bounded wait with compact assistant summary
+ *   - `session_bridge_read_tail`   — bounded tail read with afterSeq filtering
  *   - `session_bridge_read_evidence`— bounded redacted tool call/result evidence
  *
  * Nothing else is exposed: no shell, no caller-supplied paths, no arbitrary
- * command. All state flows through the Host `sessionController` service, so
+ * command. DSH state flows through the Host `sessionController` service, so
  * bridge prompts appear visibly in the target chat session inside the DSH Web
- * UI and cold sessions resume automatically.
+ * UI and cold sessions resume automatically. External adapters use the
+ * configured HTTP/CLI surface and report their capability limits honestly.
  *
  * Registration follows the same Host plugin tool-registration contract as
  * plugin uses: `ctx.tools.register(definition)` inside a `ctx.effect`, so the

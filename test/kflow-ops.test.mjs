@@ -1,7 +1,7 @@
 /**
- * Unit tests for the Evaluator operations plugin: read-only preflight,
+ * Unit tests for the KFlow operations plugin: read-only preflight,
  * Designer Mode AI Studio preflight, the durable run ledger, the universal
- * Taste/Agent rulebook tools and the Internet Mode/Researcher boundary. Uses temporary
+ * Taste/Agent rulebook tools and the Researcher boundary. Uses temporary
  * directories and mocked Host services; never contacts DSH or target files.
  */
 
@@ -32,7 +32,7 @@ import {
   createToolDefinitions,
   graphifyCommandRefusal,
   isInternetOnlyToolName,
-  isUserTesterToolAllowed,
+  isTesterToolAllowed,
   playwrightApprovedTargets,
   playwrightTargetGuardRefusal,
   qaBrowserToolRefusal,
@@ -57,18 +57,18 @@ let previousQaEvidenceDir
 
 beforeEach(async () => {
   resetPlaywrightTargetsForTests()
-  root = await fs.mkdtemp(path.join(os.tmpdir(), 'evaluator-ops-test-'))
-  previousRunsDir = process.env.DSH_EVALUATOR_RUNS_DIR
+  root = await fs.mkdtemp(path.join(os.tmpdir(), 'kflow-ops-test-'))
+  previousRunsDir = process.env.DSH_KFLOW_RUNS_DIR
   previousRulebookDir = process.env.DSH_RULEBOOK_DIR
   previousQaEvidenceDir = process.env.DSH_QA_EVIDENCE_DIR
-  process.env.DSH_EVALUATOR_RUNS_DIR = path.join(root, 'runs')
+  process.env.DSH_KFLOW_RUNS_DIR = path.join(root, 'runs')
   process.env.DSH_RULEBOOK_DIR = path.join(root, 'rulebook')
   process.env.DSH_QA_EVIDENCE_DIR = path.join(root, 'qa-evidence')
 })
 
 afterEach(async () => {
-  if (previousRunsDir === undefined) delete process.env.DSH_EVALUATOR_RUNS_DIR
-  else process.env.DSH_EVALUATOR_RUNS_DIR = previousRunsDir
+  if (previousRunsDir === undefined) delete process.env.DSH_KFLOW_RUNS_DIR
+  else process.env.DSH_KFLOW_RUNS_DIR = previousRunsDir
   if (previousRulebookDir === undefined) delete process.env.DSH_RULEBOOK_DIR
   else process.env.DSH_RULEBOOK_DIR = previousRulebookDir
   if (previousQaEvidenceDir === undefined) delete process.env.DSH_QA_EVIDENCE_DIR
@@ -77,7 +77,7 @@ afterEach(async () => {
 })
 
 function makeHarness({
-  preset = 'evaluator',
+  preset = 'kflow',
   permission = 'danger-full-access',
   subagents,
   toolsRegistry,
@@ -167,7 +167,7 @@ function evidenceFor(label, overrides = {}) {
 }
 
 function initRun(h, runId, extra = {}) {
-  return h.tools.evaluator_run_init.execute({
+  return h.tools.kflow_run_init.execute({
     runId,
     scope: scopeFor(),
     evidence: [evidenceFor('G0')],
@@ -382,8 +382,8 @@ describe('session-start permission lock', () => {
       agents.set(id, agent)
       return agent
     }
-    assert.deepEqual([...START_LOCKED_PRESETS].sort(), ['custodian', 'designer', 'egm', 'evaluator', 'internet-mode', 'orchestrator', 'user-tester'])
-    for (const preset of ['evaluator', 'orchestrator', 'designer', 'custodian', 'egm', 'user-tester', 'internet-mode']) {
+    assert.deepEqual([...START_LOCKED_PRESETS].sort(), ['custodian', 'designer', 'egm', 'kflow', 'orchestrator', 'research', 'tester'])
+    for (const preset of ['kflow', 'orchestrator', 'designer', 'custodian', 'egm', 'tester', 'research']) {
       listeners.get('agent/created')({ agent: makeAgent(`sess-${preset}`, preset) })
     }
     assert.deepEqual(locked.map((item) => item.preset), Array(7).fill('read-only'))
@@ -391,8 +391,8 @@ describe('session-start permission lock', () => {
       listeners.get('agent/created')({ agent: makeAgent(`sess-${preset}`, preset) })
     }
     assert.equal(locked.length, 7)
-    const selected = makeAgent('sess-selected', 'evaluator')
-    listeners.get('agent-preset/selected')(selected.id, 'evaluator')
+    const selected = makeAgent('sess-selected', 'kflow')
+    listeners.get('agent-preset/selected')(selected.id, 'kflow')
     assert.equal(locked.length, 8)
     assert.deepEqual(locked[7], { sessionId: 'sess-selected', preset: 'read-only' })
     listeners.get('agent-preset/selected')(selected.id, 'deep-scan-editor')
@@ -400,24 +400,24 @@ describe('session-start permission lock', () => {
   })
 })
 
-describe('evaluator_preflight', () => {
-  it('enforces the read-only permission preset on an evaluator session and reports the boundary', async () => {
-    const h = makeHarness({ preset: 'evaluator', permission: 'danger-full-access' })
-    const result = await h.tools.evaluator_preflight.execute({}, h.exec)
+describe('kflow_preflight', () => {
+  it('enforces the read-only permission preset on an kflow session and reports the boundary', async () => {
+    const h = makeHarness({ preset: 'kflow', permission: 'danger-full-access' })
+    const result = await h.tools.kflow_preflight.execute({}, h.exec)
     assert.equal(result.permissionPreset, 'read-only')
     assert.equal(result.sandbox, 'read-only')
     assert.equal(result.approval, 'ask')
     assert.equal(result.enforcedReadOnly, true)
     assert.equal(result.readOnly, true)
-    assert.equal(result.agentPreset, 'evaluator')
+    assert.equal(result.agentPreset, 'kflow')
     assert.equal(result.model, 'deepseek-v4.1-flash')
     assert.deepEqual(h.calls.set, ['read-only'])
   })
 
   it('locks all dedicated read-only role presets read-only', async () => {
-    for (const preset of ['orchestrator', 'designer', 'custodian', 'egm', 'user-tester', 'internet-mode']) {
+    for (const preset of ['orchestrator', 'designer', 'custodian', 'egm', 'tester', 'research']) {
       const h = makeHarness({ preset, permission: 'danger-full-access' })
-      const result = await h.tools.evaluator_preflight.execute({}, h.exec)
+      const result = await h.tools.kflow_preflight.execute({}, h.exec)
       assert.equal(result.permissionPreset, 'read-only')
       assert.equal(result.agentPreset, preset)
       assert.deepEqual(h.calls.set, ['read-only'])
@@ -428,18 +428,18 @@ describe('evaluator_preflight', () => {
     for (const preset of EDITOR_PRESETS) {
       const h = makeHarness({ preset, permission: 'workspace-write' })
       await assert.rejects(
-        h.tools.evaluator_preflight.execute({}, h.exec),
+        h.tools.kflow_preflight.execute({}, h.exec),
         (error) => error.message.includes('Codebase Editor') && error.message.includes('writer'),
       )
       assert.deepEqual(h.calls.set, [])
-      const observed = await h.tools.evaluator_preflight.execute({ enforceReadOnly: false }, h.exec)
+      const observed = await h.tools.kflow_preflight.execute({ enforceReadOnly: false }, h.exec)
       assert.equal(observed.readOnly, false)
       assert.equal(observed.agentPreset, preset)
     }
     for (const preset of ['standard', 'ptc']) {
       const generic = makeHarness({ preset, permission: 'danger-full-access' })
       await assert.rejects(
-        generic.tools.evaluator_preflight.execute({}, generic.exec),
+        generic.tools.kflow_preflight.execute({}, generic.exec),
         (error) => error.message.includes('not a read-only role preset'),
       )
       assert.deepEqual(generic.calls.set, [])
@@ -449,7 +449,7 @@ describe('evaluator_preflight', () => {
 
 describe('designer_preflight', () => {
   it('requires Designer Mode and a read-only session', async () => {
-    const wrongPreset = makeHarness({ preset: 'evaluator', permission: 'read-only' })
+    const wrongPreset = makeHarness({ preset: 'kflow', permission: 'read-only' })
     await assert.rejects(
       wrongPreset.tools.designer_preflight.execute({}, wrongPreset.exec),
       (error) => error.message.includes('Designer Mode'),
@@ -508,14 +508,14 @@ describe('designer_preflight', () => {
   })
 })
 
-describe('evaluator run ledger', () => {
+describe('kflow run ledger', () => {
   it('refuses to initialize while not read-only, then initializes once preflight locked the session', async () => {
-    const h = makeHarness({ preset: 'evaluator', permission: 'danger-full-access' })
+    const h = makeHarness({ preset: 'kflow', permission: 'danger-full-access' })
     await assert.rejects(
-      h.tools.evaluator_run_init.execute({ runId: 'run-001', scope: scopeFor() }, h.exec),
+      h.tools.kflow_run_init.execute({ runId: 'run-001', scope: scopeFor() }, h.exec),
       (error) => error.message.includes('read-only'),
     )
-    await h.tools.evaluator_preflight.execute({}, h.exec)
+    await h.tools.kflow_preflight.execute({}, h.exec)
     const result = await initRun(h, 'run-001')
     assert.equal(result.runId, 'run-001')
     assert.equal(result.status, 'active')
@@ -531,13 +531,13 @@ describe('evaluator run ledger', () => {
     assert.equal(mode & 0o077, 0, 'ledger file is private')
   })
 
-  it('refuses non-Evaluator presets and duplicate run ids', async () => {
+  it('refuses non-KFlow presets and duplicate run ids', async () => {
     const h = makeHarness({ preset: 'standard', permission: 'read-only' })
     await assert.rejects(
       initRun(h, 'run-002'),
-      (error) => error.message.includes('Evaluator Mode'),
+      (error) => error.message.includes('KFlow Mode'),
     )
-    const h2 = makeHarness({ preset: 'evaluator', permission: 'read-only' })
+    const h2 = makeHarness({ preset: 'kflow', permission: 'read-only' })
     await initRun(h2, 'run-003')
     await assert.rejects(
       initRun(h2, 'run-003'),
@@ -546,21 +546,21 @@ describe('evaluator run ledger', () => {
   })
 
   it('requires evidence for PASS, rejects secret shapes, and records redacted evidence', async () => {
-    const h = makeHarness({ preset: 'evaluator', permission: 'read-only' })
+    const h = makeHarness({ preset: 'kflow', permission: 'read-only' })
     await initRun(h, 'run-004')
     await assert.rejects(
-      h.tools.evaluator_gate_set.execute({ runId: 'run-004', gate: 'G1', status: 'PASS', justification: 'ok' }, h.exec),
+      h.tools.kflow_gate_set.execute({ runId: 'run-004', gate: 'G1', status: 'PASS', justification: 'ok' }, h.exec),
       (error) => error.message.includes('requires at least one'),
     )
     await assert.rejects(
-      h.tools.evaluator_gate_set.execute({
+      h.tools.kflow_gate_set.execute({
         runId: 'run-004', gate: 'G1', status: 'PASS', justification: 'ok',
         evidence: [{ command: 'cat x', cwd: root, exitCode: 0, output: MOCK_SECRET }],
       }, h.exec),
       (error) => error.message.includes('secret-shaped'),
     )
     assert.equal(containsSecretShape(MOCK_SECRET), true)
-    const result = await h.tools.evaluator_gate_set.execute({
+    const result = await h.tools.kflow_gate_set.execute({
       runId: 'run-004', gate: 'G1', status: 'PASS', justification: 'backup verified',
       evidence: [{ command: 'sha256sum backup', cwd: root, exitCode: 0, output: 'abc123  backup' }],
     }, h.exec)
@@ -575,29 +575,29 @@ describe('evaluator run ledger', () => {
   })
 
   it('caps fix rounds at three and finalizes only when all required gates are PASS/N/A', async () => {
-    const h = makeHarness({ preset: 'evaluator', permission: 'read-only' })
+    const h = makeHarness({ preset: 'kflow', permission: 'read-only' })
     await initRun(h, 'run-005')
     for (let i = 0; i < 3; i++) {
-      const result = await h.tools.evaluator_fix_round.execute({
+      const result = await h.tools.kflow_fix_round.execute({
         runId: 'run-005', gate: 'G2', reason: 'secret hygiene', request: 'redact and rerun',
       }, h.exec)
       assert.equal(result.round, i + 1)
     }
     await assert.rejects(
-      h.tools.evaluator_fix_round.execute({ runId: 'run-005', gate: 'G2', reason: 'more', request: 'again' }, h.exec),
+      h.tools.kflow_fix_round.execute({ runId: 'run-005', gate: 'G2', reason: 'more', request: 'again' }, h.exec),
       (error) => error.message.includes('maximum 3'),
     )
     await assert.rejects(
-      h.tools.evaluator_run_finalize.execute({ runId: 'run-005', verdict: 'PASS', summary: 'all good' }, h.exec),
+      h.tools.kflow_run_finalize.execute({ runId: 'run-005', verdict: 'PASS', summary: 'all good' }, h.exec),
       (error) => error.message.includes('cannot finalize PASS'),
     )
     for (const gate of ['G1', 'G2', 'G3', 'G4', 'G5', 'G_BUDGET', 'GN']) {
-      await h.tools.evaluator_gate_set.execute({
+      await h.tools.kflow_gate_set.execute({
         runId: 'run-005', gate, status: 'PASS', justification: `${gate} verified`,
         evidence: [{ command: 'probe', cwd: root, exitCode: 0, output: `${gate} ok` }],
       }, h.exec)
     }
-    const final = await h.tools.evaluator_run_finalize.execute({
+    const final = await h.tools.kflow_run_finalize.execute({
       runId: 'run-005', verdict: 'PASS', summary: 'all gates verified', residual: ['none'],
     }, h.exec)
     assert.equal(final.verdict, 'PASS')
@@ -605,11 +605,11 @@ describe('evaluator run ledger', () => {
     const report = await fs.readFile(final.reportPath, 'utf8')
     assert.match(report, /VERDICT: PASS/)
     assert.match(report, /\| GN \| PASS \|/)
-    const shown = await h.tools.evaluator_run_show.execute({ runId: 'run-005' }, h.exec)
+    const shown = await h.tools.kflow_run_show.execute({ runId: 'run-005' }, h.exec)
     const parsed = JSON.parse(shown.json)
     assert.equal(parsed.result.verdict, 'PASS')
     assert.equal('output' in parsed.evidence[0], false)
-    const full = await h.tools.evaluator_run_show.execute({ runId: 'run-005', includeEvidence: true }, h.exec)
+    const full = await h.tools.kflow_run_show.execute({ runId: 'run-005', includeEvidence: true }, h.exec)
     const fullState = JSON.parse(full.json)
     assert.equal(fullState.evidence.find((item) => item.gate === 'G1').output, 'G1 ok')
   })
@@ -617,15 +617,15 @@ describe('evaluator run ledger', () => {
 
 describe('Phase 1 honest verdicts', () => {
   it('refuses G0 PASS with no evidence at init and gate_set', async () => {
-    const h = makeHarness({ preset: 'evaluator', permission: 'read-only' })
+    const h = makeHarness({ preset: 'kflow', permission: 'read-only' })
     await assert.rejects(
-      h.tools.evaluator_run_init.execute({ runId: 'g0-none', scope: scopeFor() }, h.exec),
+      h.tools.kflow_run_init.execute({ runId: 'g0-none', scope: scopeFor() }, h.exec),
       (error) => error.message.includes('PASS for G0 requires at least one evidence block'),
     )
     await assert.rejects(fs.access(path.join(root, 'runs', 'g0-none', 'run.json')))
     await initRun(h, 'g0-run')
     await assert.rejects(
-      h.tools.evaluator_gate_set.execute({
+      h.tools.kflow_gate_set.execute({
         runId: 'g0-run', gate: 'G0', status: 'PASS', justification: 'no evidence supplied',
       }, h.exec),
       (error) => error.message.includes('requires at least one evidence block'),
@@ -636,17 +636,17 @@ describe('Phase 1 honest verdicts', () => {
   })
 
   it('allows N/A only for G_BUDGET and only without a Git repository', async () => {
-    const h = makeHarness({ preset: 'evaluator', permission: 'read-only' })
+    const h = makeHarness({ preset: 'kflow', permission: 'read-only' })
     await initRun(h, 'na-run')
     for (const gate of ['G0', 'G1', 'G2', 'G3', 'G4', 'G5', 'GN']) {
       await assert.rejects(
-        h.tools.evaluator_gate_set.execute({
+        h.tools.kflow_gate_set.execute({
           runId: 'na-run', gate, status: 'N/A', justification: 'not applicable',
         }, h.exec),
         (error) => error.message.includes(`N/A is not allowed for ${gate}`),
       )
     }
-    const ok = await h.tools.evaluator_gate_set.execute({
+    const ok = await h.tools.kflow_gate_set.execute({
       runId: 'na-run', gate: 'G_BUDGET', status: 'N/A', justification: 'scope is not a Git repository',
     }, h.exec)
     assert.equal(ok.status, 'N/A')
@@ -654,7 +654,7 @@ describe('Phase 1 honest verdicts', () => {
     assert.equal(state.gates.G_BUDGET.status, 'N/A')
     await fs.mkdir(path.join(root, '.git'))
     await assert.rejects(
-      h.tools.evaluator_gate_set.execute({
+      h.tools.kflow_gate_set.execute({
         runId: 'na-run', gate: 'G_BUDGET', status: 'N/A', justification: 'trying to skip git budget',
       }, h.exec),
       (error) => error.message.includes('contains a Git repository'),
@@ -665,32 +665,32 @@ describe('Phase 1 honest verdicts', () => {
 
   it('refuses final PASS when no verification gate is actually PASS, and records approved waivers', async () => {
     const questions = approveWaiverQuestions()
-    const h = makeHarness({ preset: 'evaluator', permission: 'read-only', userQuestions: questions })
+    const h = makeHarness({ preset: 'kflow', permission: 'read-only', userQuestions: questions })
     await initRun(h, 'waive-final')
     for (const gate of ['G1', 'G2', 'G3', 'G4', 'GN']) {
-      await h.tools.evaluator_gate_set.execute({
+      await h.tools.kflow_gate_set.execute({
         runId: 'waive-final', gate, status: 'WAIVED',
         justification: `${gate} skipped by human`, remainingRisk: 'residual risk accepted',
       }, h.exec)
     }
-    await h.tools.evaluator_gate_set.execute({
+    await h.tools.kflow_gate_set.execute({
       runId: 'waive-final', gate: 'G_BUDGET', status: 'N/A', justification: 'not a Git repository',
     }, h.exec)
-    await h.tools.evaluator_gate_set.execute({
+    await h.tools.kflow_gate_set.execute({
       runId: 'waive-final', gate: 'G5', status: 'WAIVED',
       justification: 'G5 skipped by human', remainingRisk: 'no health proof',
     }, h.exec)
     await assert.rejects(
-      h.tools.evaluator_run_finalize.execute({
+      h.tools.kflow_run_finalize.execute({
         runId: 'waive-final', verdict: 'PASS', summary: 'waivers only',
       }, h.exec),
       (error) => error.message.includes('at least one verification gate') && error.message.includes('must be PASS'),
     )
-    await h.tools.evaluator_gate_set.execute({
+    await h.tools.kflow_gate_set.execute({
       runId: 'waive-final', gate: 'G5', status: 'PASS', justification: 'G5 verified',
       evidence: [evidenceFor('G5', { output: 'G5 verified' })],
     }, h.exec)
-    const final = await h.tools.evaluator_run_finalize.execute({
+    const final = await h.tools.kflow_run_finalize.execute({
       runId: 'waive-final', verdict: 'PASS', summary: 'verification gate passed with waivers',
     }, h.exec)
     assert.equal(final.verdict, 'PASS')
@@ -711,7 +711,7 @@ describe('Phase 1 honest verdicts', () => {
   })
 
   it('refuses a legacy free-text waiver record instead of accepting stored words as approval', async () => {
-    const h = makeHarness({ preset: 'evaluator', permission: 'read-only' })
+    const h = makeHarness({ preset: 'kflow', permission: 'read-only' })
     await initRun(h, 'legacy-free-waiver')
     const runFile = path.join(root, 'runs', 'legacy-free-waiver', 'run.json')
     const state = JSON.parse(await fs.readFile(runFile, 'utf8'))
@@ -726,16 +726,16 @@ describe('Phase 1 honest verdicts', () => {
     }
     await fs.writeFile(runFile, JSON.stringify(state, null, 2), { mode: 0o600 })
     await assert.rejects(
-      h.tools.evaluator_run_finalize.execute({ runId: 'legacy-free-waiver', verdict: 'PASS', summary: 'legacy words' }, h.exec),
+      h.tools.kflow_run_finalize.execute({ runId: 'legacy-free-waiver', verdict: 'PASS', summary: 'legacy words' }, h.exec),
       (error) => error.message.includes('G1 WAIVED without an exact human Yes decision'),
     )
   })
 
   it('requires an exact human UI Yes selection plus a separate reason for WAIVED; typed text never approves', async () => {
-    const noService = makeHarness({ preset: 'evaluator', permission: 'read-only' })
+    const noService = makeHarness({ preset: 'kflow', permission: 'read-only' })
     await initRun(noService, 'waive-no-service')
     await assert.rejects(
-      noService.tools.evaluator_gate_set.execute({
+      noService.tools.kflow_gate_set.execute({
         runId: 'waive-no-service', gate: 'G1', status: 'WAIVED',
         justification: 'Owner approved this waiver in chat', remainingRisk: 'risk',
       }, noService.exec),
@@ -743,10 +743,10 @@ describe('Phase 1 honest verdicts', () => {
     )
 
     const g0Questions = approveWaiverQuestions()
-    const g0 = makeHarness({ preset: 'evaluator', permission: 'read-only', userQuestions: g0Questions })
+    const g0 = makeHarness({ preset: 'kflow', permission: 'read-only', userQuestions: g0Questions })
     await initRun(g0, 'waive-g0')
     await assert.rejects(
-      g0.tools.evaluator_gate_set.execute({
+      g0.tools.kflow_gate_set.execute({
         runId: 'waive-g0', gate: 'G0', status: 'WAIVED', justification: 'waive scope', remainingRisk: 'risk',
       }, g0.exec),
       (error) => error.message.includes('G0 cannot be WAIVED'),
@@ -775,10 +775,10 @@ describe('Phase 1 honest verdicts', () => {
     for (const [label, userQuestions, pattern] of variants) {
       index += 1
       const runId = `waive-refuse-${index}`
-      const h = makeHarness({ preset: 'evaluator', permission: 'read-only', userQuestions })
+      const h = makeHarness({ preset: 'kflow', permission: 'read-only', userQuestions })
       await initRun(h, runId)
       await assert.rejects(
-        h.tools.evaluator_gate_set.execute({
+        h.tools.kflow_gate_set.execute({
           runId, gate: 'G1', status: 'WAIVED', justification: 'needs waiver', remainingRisk: 'residual risk',
         }, h.exec),
         (error) => error instanceof Error && pattern.test(error.message),
@@ -790,17 +790,17 @@ describe('Phase 1 honest verdicts', () => {
 
     const validQuestions = approveWaiverQuestions('Rollback window accepted by owner')
     const valid = makeHarness({
-      preset: 'evaluator', permission: 'read-only', userQuestions: validQuestions,
+      preset: 'kflow', permission: 'read-only', userQuestions: validQuestions,
     })
     await initRun(valid, 'waive-valid')
     await assert.rejects(
-      valid.tools.evaluator_gate_set.execute({
+      valid.tools.kflow_gate_set.execute({
         runId: 'waive-valid', gate: 'G1', status: 'WAIVED', justification: 'missing risk',
       }, valid.exec),
       (error) => error.message.includes('remainingRisk'),
     )
     assert.equal(validQuestions.calls.length, 0, 'missing remainingRisk must not open a card')
-    const result = await valid.tools.evaluator_gate_set.execute({
+    const result = await valid.tools.kflow_gate_set.execute({
       runId: 'waive-valid', gate: 'G1', status: 'WAIVED',
       justification: 'backup not available', remainingRisk: 'rollback risk remains',
     }, valid.exec)
@@ -825,21 +825,21 @@ describe('Phase 1 honest verdicts', () => {
   })
 
   it('refuses nonzero-exit PASS evidence unless the gate declares expectedExitCodes', async () => {
-    const h = makeHarness({ preset: 'evaluator', permission: 'read-only' })
+    const h = makeHarness({ preset: 'kflow', permission: 'read-only' })
     await initRun(h, 'exit-codes')
     await assert.rejects(
-      h.tools.evaluator_gate_set.execute({
+      h.tools.kflow_gate_set.execute({
         runId: 'exit-codes', gate: 'G1', status: 'PASS', justification: 'grep returned 1',
         evidence: [evidenceFor('grep', { exitCode: 1, output: 'no match' })],
       }, h.exec),
       (error) => error.message.includes('exitCode 1') && error.message.includes('expectedExitCodes'),
     )
-    const zero = await h.tools.evaluator_gate_set.execute({
+    const zero = await h.tools.kflow_gate_set.execute({
       runId: 'exit-codes', gate: 'G2', status: 'PASS', justification: 'zero exit accepted',
       evidence: [evidenceFor('zero', { exitCode: 0 })],
     }, h.exec)
     assert.equal(zero.status, 'PASS')
-    const declared = await h.tools.evaluator_gate_set.execute({
+    const declared = await h.tools.kflow_gate_set.execute({
       runId: 'exit-codes', gate: 'G1', status: 'PASS', justification: 'grep 1 is expected',
       expectedExitCodes: [1],
       evidence: [evidenceFor('grep', { exitCode: 1, output: 'no match' })],
@@ -851,20 +851,20 @@ describe('Phase 1 honest verdicts', () => {
     assert.equal(g1Evidence.exitCode, 1)
     assert.equal(g1Evidence.source, 'model-typed')
     await assert.rejects(
-      h.tools.evaluator_gate_set.execute({
+      h.tools.kflow_gate_set.execute({
         runId: 'exit-codes', gate: 'G3', status: 'PASS', justification: 'duplicate expected code',
         expectedExitCodes: [1, 1], evidence: [evidenceFor('dup', { exitCode: 1 })],
       }, h.exec),
       (error) => error.message.includes('duplicate'),
     )
     await assert.rejects(
-      h.tools.evaluator_gate_set.execute({
+      h.tools.kflow_gate_set.execute({
         runId: 'exit-codes', gate: 'G3', status: 'PASS', justification: 'invalid expected code',
         expectedExitCodes: [999], evidence: [evidenceFor('bad', { exitCode: 0 })],
       }, h.exec),
       (error) => error.message.includes('between 0 and 255'),
     )
-    const fail = await h.tools.evaluator_gate_set.execute({
+    const fail = await h.tools.kflow_gate_set.execute({
       runId: 'exit-codes', gate: 'G3', status: 'FAIL', justification: 'probe failed',
       evidence: [evidenceFor('failed', { exitCode: 1 })],
     }, h.exec)
@@ -875,10 +875,10 @@ describe('Phase 1 honest verdicts', () => {
     const shell = mockShell({ stdout: 'host-verified output', stderr: 'warn', exitCode: 0 })
     const sandbox = mockSandboxPolicy('read-only')
     const h = makeHarness({
-      preset: 'evaluator', permission: 'read-only', shell: shell.shell, sandboxPolicy: sandbox.service,
+      preset: 'kflow', permission: 'read-only', shell: shell.shell, sandboxPolicy: sandbox.service,
     })
     await initRun(h, 'host-run')
-    const result = await h.tools.evaluator_gate_set.execute({
+    const result = await h.tools.kflow_gate_set.execute({
       runId: 'host-run', gate: 'G1', status: 'PASS', justification: 'host-captured backup probe',
       hostCaptures: [{ command: 'sha256sum backup', cwd: root, timeoutMs: 5000 }],
     }, h.exec)
@@ -908,9 +908,9 @@ describe('Phase 1 honest verdicts', () => {
   it('accepts hostCaptures for G0 init and marks the recorded source host', async () => {
     const shell = mockShell({ stdout: 'head-sha', exitCode: 0 })
     const h = makeHarness({
-      preset: 'evaluator', permission: 'read-only', shell: shell.shell, sandboxPolicy: mockSandboxPolicy('read-only').service,
+      preset: 'kflow', permission: 'read-only', shell: shell.shell, sandboxPolicy: mockSandboxPolicy('read-only').service,
     })
-    const result = await h.tools.evaluator_run_init.execute({
+    const result = await h.tools.kflow_run_init.execute({
       runId: 'host-init', scope: scopeFor(),
       hostCaptures: [{ command: 'git rev-parse HEAD', cwd: root }],
     }, h.exec)
@@ -923,10 +923,10 @@ describe('Phase 1 honest verdicts', () => {
   })
 
   it('fails closed for unavailable shell, non-read-only policy, bad host results and secrets', async () => {
-    const base = makeHarness({ preset: 'evaluator', permission: 'read-only' })
+    const base = makeHarness({ preset: 'kflow', permission: 'read-only' })
     await initRun(base, 'host-errors')
     await assert.rejects(
-      base.tools.evaluator_gate_set.execute({
+      base.tools.kflow_gate_set.execute({
         runId: 'host-errors', gate: 'G1', status: 'PASS', justification: 'no shell',
         hostCaptures: [{ command: 'true', cwd: root }],
       }, base.exec),
@@ -935,12 +935,12 @@ describe('Phase 1 honest verdicts', () => {
 
     const unconfinedShell = mockShell({ sandboxMode: null })
     const unconfined = makeHarness({
-      preset: 'evaluator', permission: 'read-only',
+      preset: 'kflow', permission: 'read-only',
       shell: unconfinedShell.shell, sandboxPolicy: mockSandboxPolicy('read-only').service,
     })
     await initRun(unconfined, 'host-unconfined')
     await assert.rejects(
-      unconfined.tools.evaluator_gate_set.execute({
+      unconfined.tools.kflow_gate_set.execute({
         runId: 'host-unconfined', gate: 'G1', status: 'PASS', justification: 'unconfined',
         hostCaptures: [{ command: 'true', cwd: root }],
       }, unconfined.exec),
@@ -949,12 +949,12 @@ describe('Phase 1 honest verdicts', () => {
 
     const writableShell = mockShell()
     const writable = makeHarness({
-      preset: 'evaluator', permission: 'read-only',
+      preset: 'kflow', permission: 'read-only',
       shell: writableShell.shell, sandboxPolicy: mockSandboxPolicy('workspace-write').service,
     })
     await initRun(writable, 'host-writable')
     await assert.rejects(
-      writable.tools.evaluator_gate_set.execute({
+      writable.tools.kflow_gate_set.execute({
         runId: 'host-writable', gate: 'G1', status: 'PASS', justification: 'writable policy',
         hostCaptures: [{ command: 'true', cwd: root }],
       }, writable.exec),
@@ -972,13 +972,13 @@ describe('Phase 1 honest verdicts', () => {
     ]
     for (const item of failures) {
       const h = makeHarness({
-        preset: 'evaluator', permission: 'read-only',
+        preset: 'kflow', permission: 'read-only',
         shell: item.shell.shell, sandboxPolicy: mockSandboxPolicy('read-only').service,
       })
       const runId = `host-${item.label}`
       await initRun(h, runId)
       await assert.rejects(
-        h.tools.evaluator_gate_set.execute({
+        h.tools.kflow_gate_set.execute({
           runId, gate: 'G1', status: 'PASS', justification: item.label,
           hostCaptures: [{ command: 'true', cwd: root }],
         }, h.exec),
@@ -990,18 +990,18 @@ describe('Phase 1 honest verdicts', () => {
 
     const nonzeroShell = mockShell({ stdout: 'no match', exitCode: 1 })
     const nonzero = makeHarness({
-      preset: 'evaluator', permission: 'read-only',
+      preset: 'kflow', permission: 'read-only',
       shell: nonzeroShell.shell, sandboxPolicy: mockSandboxPolicy('read-only').service,
     })
     await initRun(nonzero, 'host-nonzero')
     await assert.rejects(
-      nonzero.tools.evaluator_gate_set.execute({
+      nonzero.tools.kflow_gate_set.execute({
         runId: 'host-nonzero', gate: 'G1', status: 'PASS', justification: 'grep exit 1 undeclared',
         hostCaptures: [{ command: 'grep missing file', cwd: root }],
       }, nonzero.exec),
       (error) => error.message.includes('exitCode 1') && error.message.includes('expectedExitCodes'),
     )
-    const declared = await nonzero.tools.evaluator_gate_set.execute({
+    const declared = await nonzero.tools.kflow_gate_set.execute({
       runId: 'host-nonzero', gate: 'G1', status: 'PASS', justification: 'grep exit 1 declared',
       expectedExitCodes: [1], hostCaptures: [{ command: 'grep missing file', cwd: root }],
     }, nonzero.exec)
@@ -1013,12 +1013,12 @@ describe('Phase 1 honest verdicts', () => {
 
     const secretCommandShell = mockShell()
     const secretCommand = makeHarness({
-      preset: 'evaluator', permission: 'read-only',
+      preset: 'kflow', permission: 'read-only',
       shell: secretCommandShell.shell, sandboxPolicy: mockSandboxPolicy('read-only').service,
     })
     await initRun(secretCommand, 'host-secret-command')
     await assert.rejects(
-      secretCommand.tools.evaluator_gate_set.execute({
+      secretCommand.tools.kflow_gate_set.execute({
         runId: 'host-secret-command', gate: 'G1', status: 'PASS', justification: 'secret command',
         hostCaptures: [{ command: `echo ${MOCK_SECRET}`, cwd: root }],
       }, secretCommand.exec),
@@ -1028,7 +1028,7 @@ describe('Phase 1 honest verdicts', () => {
   })
 
   it('loads legacy run files on disk without source, waiver, or expectedExitCodes fields', async () => {
-    const h = makeHarness({ preset: 'evaluator', permission: 'read-only' })
+    const h = makeHarness({ preset: 'kflow', permission: 'read-only' })
     const dir = path.join(root, 'runs', 'legacy-run')
     await fs.mkdir(dir, { recursive: true, mode: 0o700 })
     const gates = {
@@ -1061,14 +1061,14 @@ describe('Phase 1 honest verdicts', () => {
       result: { verdict: 'PASS', summary: 'legacy pass', residual: [], finalizedAt: '2026-12-20T01:00:00.000Z' },
     }
     await fs.writeFile(path.join(dir, 'run.json'), JSON.stringify(legacy, null, 2), { mode: 0o600 })
-    const shown = await h.tools.evaluator_run_show.execute({ runId: 'legacy-run' }, h.exec)
+    const shown = await h.tools.kflow_run_show.execute({ runId: 'legacy-run' }, h.exec)
     assert.equal(shown.status, 'finalized')
     const parsed = JSON.parse(shown.json)
     assert.equal(parsed.result.verdict, 'PASS')
     assert.equal(parsed.evidence[0].id, 'ev-001')
     assert.equal('source' in parsed.evidence[0], false)
     assert.equal('output' in parsed.evidence[0], false)
-    const full = await h.tools.evaluator_run_show.execute({ runId: 'legacy-run', includeEvidence: true }, h.exec)
+    const full = await h.tools.kflow_run_show.execute({ runId: 'legacy-run', includeEvidence: true }, h.exec)
     assert.equal(JSON.parse(full.json).evidence[0].output, 'legacy ok')
 
     const activeDir = path.join(root, 'runs', 'legacy-active')
@@ -1076,7 +1076,7 @@ describe('Phase 1 honest verdicts', () => {
     const activeLegacy = { ...legacy, runId: 'legacy-active', status: 'active', result: null }
     await fs.writeFile(path.join(activeDir, 'run.json'), JSON.stringify(activeLegacy, null, 2), { mode: 0o600 })
     await assert.rejects(
-      h.tools.evaluator_run_finalize.execute({ runId: 'legacy-active', verdict: 'PASS', summary: 'old run' }, h.exec),
+      h.tools.kflow_run_finalize.execute({ runId: 'legacy-active', verdict: 'PASS', summary: 'old run' }, h.exec),
       (error) => error.message.includes('G0 PASS has no evidence blocks'),
     )
   })
@@ -1243,8 +1243,8 @@ describe('universal rulebook tools', () => {
 })
 
 describe('QA evidence writer and browser tool guard', () => {
-  it('writes reports only inside the QA evidence folder for egm and user-tester read-only sessions', async () => {
-    for (const preset of ['egm', 'user-tester']) {
+  it('writes reports only inside the QA evidence folder for egm and tester read-only sessions', async () => {
+    for (const preset of ['egm', 'tester']) {
       const h = makeHarness({ preset, permission: 'read-only' })
       const first = await h.tools.qa_evidence_write.execute({
         filename: `${preset}/report.md`,
@@ -1272,11 +1272,11 @@ describe('QA evidence writer and browser tool guard', () => {
   })
 
   it('refuses non-QA roles, writable sessions, traversal, symlinks, secrets and oversize writes', async () => {
-    for (const preset of ['evaluator', 'orchestrator', 'designer', 'custodian', 'internet-mode']) {
+    for (const preset of ['kflow', 'orchestrator', 'designer', 'custodian', 'research']) {
       const h = makeHarness({ preset, permission: 'read-only' })
       await assert.rejects(
         h.tools.qa_evidence_write.execute({ filename: 'report.md', content: 'ok' }, h.exec),
-        (error) => error.message.includes('requires QA/EGM (egm) or User Tester'),
+        (error) => error.message.includes('requires QA/EGM (egm) or Tester'),
       )
     }
     const writable = makeHarness({ preset: 'egm', permission: 'danger-full-access' })
@@ -1322,7 +1322,7 @@ describe('QA evidence writer and browser tool guard', () => {
     const ctx = {
       get: (key) => key === 'agentPresets' ? { composedPreset: (agentCtx) => agentCtx?.preset } : undefined,
     }
-    assert.deepEqual([...QA_BROWSER_PRESETS], ['egm', 'user-tester'])
+    assert.deepEqual([...QA_BROWSER_PRESETS], ['egm', 'tester'])
     assert.deepEqual([...PLAYWRIGHT_DENIED_TOOLS].sort(), [
       'mcp__playwright__browser_drop',
       'mcp__playwright__browser_evaluate',
@@ -1330,7 +1330,7 @@ describe('QA evidence writer and browser tool guard', () => {
       'mcp__playwright__browser_run_code_unsafe',
     ].sort())
     const egmAgent = { ctx: { preset: 'egm' }, session: { id: 's-egm' } }
-    const testerAgent = { ctx: { preset: 'user-tester' }, session: { id: 's-tester' } }
+    const testerAgent = { ctx: { preset: 'tester' }, session: { id: 's-tester' } }
     const designerAgent = { ctx: { preset: 'designer' }, session: { id: 's-designer' } }
     const internetAgent = { ctx: { preset: INTERNET_MODE_PRESET }, session: { id: 's-internet' } }
     assert.deepEqual([...INTERNET_ONLY_TOOLS], ['web_search', 'web_fetch', 'websearch', 'webfetch'])
@@ -1338,23 +1338,23 @@ describe('QA evidence writer and browser tool guard', () => {
       assert.equal(isInternetOnlyToolName(tool), true)
       assert.equal(qaToolRefusal(ctx, tool, internetAgent), undefined)
       for (const agent of [egmAgent, testerAgent, designerAgent]) {
-        assert.match(qaToolRefusal(ctx, tool, agent), /restricted to Internet Mode\/Researcher/)
+        assert.match(qaToolRefusal(ctx, tool, agent), /restricted to Researcher \(preset "research"\)/)
       }
-      assert.match(qaToolRefusal(ctx, tool, null), /restricted to Internet Mode\/Researcher/)
-      assert.equal(shouldHideGlobalTool('internet-mode', tool), false)
-      for (const preset of ['evaluator', 'orchestrator', 'designer', 'deep-scan-editor', 'wide-scan-editor', 'egm', 'custodian', 'user-tester', 'standard', 'ptc', null]) {
+      assert.match(qaToolRefusal(ctx, tool, null), /restricted to Researcher \(preset "research"\)/)
+      assert.equal(shouldHideGlobalTool('research', tool), false)
+      for (const preset of ['kflow', 'orchestrator', 'designer', 'deep-scan-editor', 'wide-scan-editor', 'egm', 'custodian', 'tester', 'standard', 'ptc', null]) {
         assert.equal(shouldHideGlobalTool(preset, tool), true, `${tool} must be hidden for ${preset}`)
       }
     }
     assert.equal(isInternetOnlyToolName('browser'), true)
     assert.equal(isInternetOnlyToolName('mcp__playwright__browser_click'), false)
-    assert.equal(shouldHideGlobalTool('internet-mode', 'mcp__playwright__browser_click'), true)
+    assert.equal(shouldHideGlobalTool('research', 'mcp__playwright__browser_click'), true)
     assert.equal(shouldHideGlobalTool('egm', 'mcp__playwright__browser_click'), false)
     for (const agent of [egmAgent, testerAgent]) {
       assert.equal(qaBrowserToolRefusal(ctx, 'mcp__playwright__browser_click', agent), undefined)
       assert.equal(qaBrowserToolRefusal(ctx, 'mcp__playwright__browser_take_screenshot', agent), undefined)
       for (const denied of PLAYWRIGHT_DENIED_TOOLS) {
-        assert.match(qaBrowserToolRefusal(ctx, denied, agent), /disabled for QA\/user-tester safety/)
+        assert.match(qaBrowserToolRefusal(ctx, denied, agent), /disabled for QA\/tester safety/)
       }
     }
     for (const tool of ['mcp__playwright__browser_click', ...PLAYWRIGHT_DENIED_TOOLS]) {
@@ -1363,12 +1363,12 @@ describe('QA evidence writer and browser tool guard', () => {
     assert.equal(qaBrowserToolRefusal(ctx, 'read', egmAgent), undefined)
     assert.equal(qaBrowserToolRefusal(ctx, 'mcp__other__tool', egmAgent), undefined)
 
-    assert.equal(isUserTesterToolAllowed('mcp__playwright__browser_click'), true)
-    assert.equal(isUserTesterToolAllowed('qa_evidence_write'), true)
-    assert.equal(isUserTesterToolAllowed(PLAYWRIGHT_DENIED_TOOLS[0]), false)
-    assert.equal(isUserTesterToolAllowed('read'), false)
-    assert.match(qaToolRefusal(ctx, 'read', testerAgent), /not available to the restricted User Tester/)
-    assert.match(qaToolRefusal(ctx, 'session_bridge_send', testerAgent), /not available to the restricted User Tester/)
+    assert.equal(isTesterToolAllowed('mcp__playwright__browser_click'), true)
+    assert.equal(isTesterToolAllowed('qa_evidence_write'), true)
+    assert.equal(isTesterToolAllowed(PLAYWRIGHT_DENIED_TOOLS[0]), false)
+    assert.equal(isTesterToolAllowed('read'), false)
+    assert.match(qaToolRefusal(ctx, 'read', testerAgent), /not available to the restricted Tester/)
+    assert.match(qaToolRefusal(ctx, 'session_bridge_send', testerAgent), /not available to the restricted Tester/)
     assert.equal(qaToolRefusal(ctx, 'qa_evidence_write', testerAgent), undefined)
     assert.match(qaToolRefusal(ctx, 'mcp__playwright__browser_click', testerAgent), /no test target is approved/)
     assert.match(qaToolRefusal(ctx, 'mcp__playwright__browser_click', egmAgent), /no test target is approved/)
@@ -1418,7 +1418,7 @@ describe('QA evidence writer and browser tool guard', () => {
       id: 'sess-tester',
       session: { id: 'sess-tester', header: {} },
       ctx: {
-        preset: 'user-tester',
+        preset: 'tester',
         effect: (run) => run(),
         tools: {
           schemas: () => [
@@ -1435,8 +1435,8 @@ describe('QA evidence writer and browser tool guard', () => {
     agents.set(tester.id, tester)
     listeners.get('agent/created')({ agent: tester })
     assert.deepEqual(restricted, [{ deny: [...PLAYWRIGHT_DENIED_TOOLS, 'read', 'session_bridge_send'] }])
-    assert.match(guard({ name: PLAYWRIGHT_DENIED_TOOLS[0], agent: tester }), /disabled for QA\/user-tester safety/)
-    assert.match(guard({ name: 'read', agent: tester }), /not available to the restricted User Tester/)
+    assert.match(guard({ name: PLAYWRIGHT_DENIED_TOOLS[0], agent: tester }), /disabled for QA\/tester safety/)
+    assert.match(guard({ name: 'read', agent: tester }), /not available to the restricted Tester/)
     assert.match(guard({ name: 'mcp__playwright__browser_click', agent: tester }), /no test target is approved/)
     assert.equal(guard({ name: 'qa_evidence_write', agent: tester }), undefined)
     assert.match(guard({ name: 'mcp__playwright__browser_click', agent: { ctx: { preset: 'designer' }, session: { id: 'x' } } }), /restricted to QA\/EGM/)
@@ -1498,14 +1498,14 @@ describe('QA evidence writer and browser tool guard', () => {
       }
     }
 
-    const evaluator = makeAgent('sess-eval', 'evaluator', external)
-    listeners.get('agent/created')({ agent: evaluator.agent })
+    const kflow = makeAgent('sess-eval', 'kflow', external)
+    listeners.get('agent/created')({ agent: kflow.agent })
     assert.deepEqual(restricted, [{ deny: external }])
-    assert.equal(schemaScopes.at(-1), evaluator.agent, 'schema hide must inspect the agent-scoped view, not the global view')
+    assert.equal(schemaScopes.at(-1), kflow.agent, 'schema hide must inspect the agent-scoped view, not the global view')
     for (const name of external) {
-      assert.match(guard({ name, agent: evaluator.agent }), /external subagent delegation/i)
+      assert.match(guard({ name, agent: kflow.agent }), /external subagent delegation/i)
     }
-    assert.equal(guard({ name: 'read', agent: evaluator.agent }), undefined)
+    assert.equal(guard({ name: 'read', agent: kflow.agent }), undefined)
     for (const preset of EDITOR_PRESETS) {
       assert.equal(qaToolRefusal(ctx, 'subagent_commandcode_review', { ctx: { preset }, session: { id: `sess-${preset}` } }), undefined)
     }
@@ -1518,7 +1518,7 @@ describe('QA evidence writer and browser tool guard', () => {
     listeners.get('tools/change')()
     const laterDeny = restricted.slice(1).map((filter) => filter.deny)
     assert.deepEqual(laterDeny, [['mcp__playwright__browser_evaluate', 'subagent_codex']])
-    assert.match(guard({ name: 'mcp__playwright__browser_evaluate', agent: egm.agent }), /disabled for QA\/user-tester safety/)
+    assert.match(guard({ name: 'mcp__playwright__browser_evaluate', agent: egm.agent }), /disabled for QA\/tester safety/)
     assert.match(guard({ name: 'subagent_codex', agent: egm.agent }), /external subagent delegation/i)
 
     let expectedRestricted = 2
@@ -1573,7 +1573,7 @@ describe('Playwright target approval and fail-closed proxy', () => {
     const wrongRole = makeHarness({ preset: 'designer', permission: 'read-only', userQuestions: mockUserQuestions() })
     await assert.rejects(
       wrongRole.tools.playwright_target_approve.execute({ target: 'http://127.0.0.1:4321' }, wrongRole.exec),
-      (error) => error instanceof Error && /requires QA\/EGM \(egm\) or Reviewer \(evaluator\)/.test(error.message),
+      (error) => error instanceof Error && /requires QA\/EGM \(egm\) or Leader \(kflow\)/.test(error.message),
     )
 
     const variants = [
@@ -1846,14 +1846,14 @@ describe('Graphify build command guard and query tools', () => {
     assert.deepEqual([...EDITOR_PRESETS], ['deep-scan-editor', 'wide-scan-editor'])
     assert.equal(GRAPHIFY_COMMAND_NAME, 'graphify')
     for (const preset of EDITOR_PRESETS) assert.equal(graphifyCommandRefusal(preset), undefined)
-    for (const preset of ['evaluator', 'orchestrator', 'designer', 'custodian', 'egm', 'user-tester', 'internet-mode', 'standard', 'ptc', 'minimal', null]) {
+    for (const preset of ['kflow', 'orchestrator', 'designer', 'custodian', 'egm', 'tester', 'research', 'standard', 'ptc', 'minimal', null]) {
       const refusal = graphifyCommandRefusal(preset)
       assert.match(refusal, /restricted to the Codebase Editor presets \(deep-scan-editor, wide-scan-editor\)/)
       assert.match(refusal, /query tools only/)
     }
   })
 
-  it('keeps Graphify query tools available to primary roles and denied for User Tester', () => {
+  it('keeps Graphify query tools available to primary roles and denied for Tester', () => {
     const ctx = {
       get: (key) => key === 'agentPresets' ? { composedPreset: (agentCtx) => agentCtx?.preset } : undefined,
     }
@@ -1865,16 +1865,16 @@ describe('Graphify build command guard and query tools', () => {
       'graphify_status',
       'graphify_project_resource',
     ])
-    for (const preset of ['evaluator', 'orchestrator', 'designer', 'deep-scan-editor', 'wide-scan-editor', 'egm', 'custodian']) {
+    for (const preset of ['kflow', 'orchestrator', 'designer', 'deep-scan-editor', 'wide-scan-editor', 'egm', 'custodian']) {
       const agent = { ctx: { preset }, session: { id: `s-${preset}` } }
       for (const tool of GRAPHIFY_QUERY_TOOLS) {
         assert.equal(qaToolRefusal(ctx, tool, agent), undefined, `${tool} should be available in ${preset}`)
       }
     }
-    const tester = { ctx: { preset: 'user-tester' }, session: { id: 's-tester' } }
+    const tester = { ctx: { preset: 'tester' }, session: { id: 's-tester' } }
     for (const tool of GRAPHIFY_QUERY_TOOLS) {
-      assert.match(qaToolRefusal(ctx, tool, tester), /not available to the restricted User Tester/)
-      assert.equal(isUserTesterToolAllowed(tool), false)
+      assert.match(qaToolRefusal(ctx, tool, tester), /not available to the restricted Tester/)
+      assert.equal(isTesterToolAllowed(tool), false)
     }
   })
 
@@ -1916,7 +1916,7 @@ describe('Graphify build command guard and query tools', () => {
                 },
               },
             }
-            if (def.name === 'dsh-evaluator-ops:graphify-command-guard') {
+            if (def.name === 'dsh-kflow-ops:graphify-command-guard') {
               assert.deepEqual(def.inject, ['commands'])
               def.apply(child)
             }
@@ -1928,7 +1928,7 @@ describe('Graphify build command guard and query tools', () => {
       agents.set(id, agent)
       return agent
     }
-    const reviewer = makeAgent('sess-reviewer', 'evaluator')
+    const reviewer = makeAgent('sess-reviewer', 'kflow')
     listeners.get('agent/created')({ agent: reviewer })
     assert.equal(reviewer.guardDefinitions.length, 1)
     assert.equal(registeredCommands.length, 1)
@@ -1951,8 +1951,8 @@ describe('Graphify build command guard and query tools', () => {
     listeners.get('agent-preset/selected')(reviewer.id, 'wide-scan-editor')
     assert.equal(disposals.length, 1)
     // Switching back to a read-only role mounts a fresh refusal guard.
-    reviewer.ctx.preset = 'evaluator'
-    listeners.get('agent-preset/selected')(reviewer.id, 'evaluator')
+    reviewer.ctx.preset = 'kflow'
+    listeners.get('agent-preset/selected')(reviewer.id, 'kflow')
     assert.equal(reviewer.guardDefinitions.length, 2)
     assert.equal(reviewer.guardDefinitions[1].disposed, false)
     // Edge: both editor presets get no shadow; generic standard/ptc presets do.

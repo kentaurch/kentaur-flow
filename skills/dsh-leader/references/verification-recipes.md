@@ -3,13 +3,13 @@
 Every recipe here is **read-only**. Adapt paths, units, and hosts to the locked
 scope; never widen them. Pick at least one probe per gate that the producer did
 not run. Paste the block exactly as it ran, redacted, into
-`evaluator_gate_set`.
+`kflow_gate_set`.
 
 ## G0 preflight
 
 ```text
-kentaur_flow_preflight()             # returns permissionPreset=read-only, sandbox=read-only, approval, model, cwd
-kentaur_flow_session_inspect({ sessionId: "<role-session>" })   # verify preset/permission/cwd/model for Reviewer/Coordinator/Artist/Editors/QA/Custodian
+kflow_preflight()             # returns permissionPreset=read-only, sandbox=read-only, approval, model, cwd
+session_bridge_inspect({ harness?, sessionId: "<role-session>" })   # verify preset/permission/cwd/model for Leader/Coordinator/Designer/Editors/QA/Researcher/Keeper Agent
 designer_preflight()              # UI active only: must return ok=true (Kentaur AI Studio targets + screenshot)
 ```
 
@@ -89,8 +89,8 @@ $ <test command>; echo "exit: $?"
 $ git -C "$TARGET" diff -U0 -- '*test*' '*spec*' | grep -E '^-' | grep -vE '^---' | head -20
 $ grep -rnE 'skip|only|xfail|@Ignore' <scoped test dirs> | head -20
 $ grep -rnE '<safety-gate identifiers: dry.?run|simulat|kill.?switch|MAX_|LIMIT_>' <scoped code> | head -20
-# UI active: verify Artist evidence cites AI Studio targets/screenshot paths/read_image + desktop/mobile + rulebook IDs; clicked states captured by QA
-# EGM/QA: verify direct six-lens critique findings (no hidden reviewer) + evidence + rule IDs; verify Internet Mode research Keeper records when research was used
+# UI active: verify Designer evidence cites AI Studio targets/screenshot paths/read_image + desktop/mobile + rulebook IDs; clicked states captured by QA
+# EGM/QA: verify direct six-lens critique findings (no hidden reviewer) + evidence + rule IDs; verify Research Mode research Keeper records when research was used
 # All roles: verify applicable Taste/Agent rulebook IDs are cited; missing evidence is FAIL/BLOCKED
 ```
 

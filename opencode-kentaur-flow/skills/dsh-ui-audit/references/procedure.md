@@ -1,7 +1,9 @@
+> **OpenCode adapter:** This copy targets the OpenCode server plugin in this repository. Native tools: `kentaur_flow_preflight`, `kentaur_flow_session_list`, `kentaur_flow_session_inspect`, `kentaur_flow_session_send` (optional `expectedTitle`/`expectedAgent`/`expectedDirectory` guards refuse on mismatch; no interactive UI prompt), `kentaur_flow_session_context`, `kentaur_flow_graph_*`, `kentaur_flow_keeper_*`, `kentaur_flow_memory_brief`, `kentaur_flow_rulebook_*`, `kentaur_flow_qa_evidence_write`, plus OpenCode agents/subagents/commands. DSH-only tools (`kflow_run_*`, `kflow_gate_set`, `kflow_fix_round`, `designer_preflight`, `kentaur_ai_studio_*`, `session_bridge_harnesses`, `session_bridge_create`, `session_bridge_rename`, `session_bridge_models`, `session_bridge_select_model`, `session_bridge_wait`, `session_bridge_read_tail`, `session_bridge_read_evidence`, `playwright_target_approve`) are not provided by this adapter: report them unavailable/BLOCKED honestly or coordinate via a DSH Coordinator when available. Only Leader asks the human for per-session model choices and recommends; this adapter cannot create/rename sessions or apply model changes, so report that limit honestly. Coordinator names role sessions `(Harness Code) - (Project Code): (Role)` where the host supports it. QA (`kentaur-egm`, EGM Mode, Elephant) retains EGM memory, owns Playwright and final judgment, and spawns the fresh-context Tester (`kentaur-tester`, Goldfish; QA-scoped local-target Playwright + QA evidence only, no code/shell/EGM memory/project writes). Only Researcher (`kentaur-researcher`, Research Mode) may use `websearch`, `webfetch` and the OpenCode Desktop built-in `browser`; optional Playwright MCP (`mcp__playwright__*`) is local-app-only for `kentaur-egm`/`kentaur-tester`. Keeper Agent operates under the Custodian Mode preset (`kentaur-keeper`).
+
 # Detailed UI audit procedure
 
 Adapted from the legacy UI audit material for DSH tools (`egm`, safe Playwright
-MCP browser tools, restricted `user_tester` subagents, `kentaur_flow_qa_evidence_write`, one
+MCP browser tools, restricted `tester` subagents, `kentaur_flow_qa_evidence_write`, one
 QA evidence folder). Loaded only when UI testing is in scope.
 
 ## Step 0 — Plan and evidence set-up
@@ -22,7 +24,7 @@ QA evidence folder). Loaded only when UI testing is in scope.
    breadcrumbs, sidebars, footers and internal CTAs. No fixed page cap; stop
    archive pagination after 3 pages. Publish the route map.
 5. Plan independent slices/waves for existing DSH capacity (no fixed subagent
-   minimum). Use `user_tester` plain-goal briefs for independent UI walkthroughs
+   minimum). Use `tester` plain-goal briefs for independent UI walkthroughs
    and QA read-only checks for supporting evidence; run independent slices in
    parallel where capacity allows, otherwise in small sequential waves. No two
    subagents edit files (QA/testers never edit project files).
@@ -116,7 +118,7 @@ If a prior report exists for the target URL:
    `FIXED`, `PARTIALLY FIXED`, or `STILL BROKEN` with verification notes.
 2. Run a full sweep across all routes, features, console logs and viewports for
    new visual/layout/functional/console regressions.
-3. Present the re-test table and regression findings; let Coordinator/Reviewer
+3. Present the re-test table and regression findings; let Coordinator/Leader
    decide closure using DSH gate statuses. Do not close or claim PASS on your
    own.
 
@@ -146,6 +148,6 @@ If a prior report exists for the target URL:
   UX/layout defects. Report highest severity first with exact evidence.
 - Verify at least every Critical/High finding before reporting; never invent
   issues or fill evidence gaps. Report unverified items explicitly.
-- Send findings, evidence paths, rule IDs and reviewer lifecycle state to the
-  Coordinator via mandatory-guarded `kentaur_flow_session_send`; never grade final
+- Send findings, evidence paths, rule IDs and Leader lifecycle state to the
+  Coordinator via guarded `kentaur_flow_session_send`; never grade final
   sign-off.

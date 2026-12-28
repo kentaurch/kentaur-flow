@@ -15,7 +15,7 @@ SCOPE (locked, do not widen)
   path:      <absolute path>
   host:      <host>            account: <user>
   services:  <units|containers|ports|jobs|none>
-  ui:        active | N/A      artist: <designer|N/A>
+  ui:        active | N/A      designer: <designer|N/A>
   branch:    <branch>          budget: <=950 tracked files (warn >900)
   forbidden: <protected account/bot, prod, push, migration, other repos>
 

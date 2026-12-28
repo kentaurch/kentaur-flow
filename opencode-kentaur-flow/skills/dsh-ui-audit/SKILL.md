@@ -3,7 +3,7 @@ name: dsh-ui-audit
 description: UI audit procedure loaded only when UI/layout testing is in scope — live rendered evidence, zero emojis/custom SVG, no AI-slop/token consistency, distinct mobile vs desktop UX, full feature and zero-console-error verification across the required viewports, retest/regression mode, evidence-folder reporting and safety.
 ---
 
-> **OpenCode adapter:** Native ported tools use the `kentaur_flow_*` prefix. DSH-only tools such as `evaluator_run_*`, `designer_preflight`, `session_bridge_wait`, `session_bridge_read_evidence` and `playwright_target_approve` are not provided by this server adapter; use OpenCode permissions, agents and `subagent`, and report unavailable checks honestly. EGM/QA critiques directly with `kentaur-egm` (no hidden reviewer subagent). Only Internet Mode (`internet-mode`, role Researcher) may use `websearch`, `webfetch` and the OpenCode Desktop built-in `browser`; other agents coordinate with Internet Mode via `kentaur_flow_session_send`. Optional Playwright MCP (`mcp__playwright__*`, local app targets only) is available to `kentaur-egm` when configured.
+> **OpenCode adapter:** This copy targets the OpenCode server plugin in this repository. Native tools: `kentaur_flow_preflight`, `kentaur_flow_session_list`, `kentaur_flow_session_inspect`, `kentaur_flow_session_send` (optional `expectedTitle`/`expectedAgent`/`expectedDirectory` guards refuse on mismatch; no interactive UI prompt), `kentaur_flow_session_context`, `kentaur_flow_graph_*`, `kentaur_flow_keeper_*`, `kentaur_flow_memory_brief`, `kentaur_flow_rulebook_*`, `kentaur_flow_qa_evidence_write`, plus OpenCode agents/subagents/commands. DSH-only tools (`kflow_run_*`, `kflow_gate_set`, `kflow_fix_round`, `designer_preflight`, `kentaur_ai_studio_*`, `session_bridge_harnesses`, `session_bridge_create`, `session_bridge_rename`, `session_bridge_models`, `session_bridge_select_model`, `session_bridge_wait`, `session_bridge_read_tail`, `session_bridge_read_evidence`, `playwright_target_approve`) are not provided by this adapter: report them unavailable/BLOCKED honestly or coordinate via a DSH Coordinator when available. Only Leader asks the human for per-session model choices and recommends; this adapter cannot create/rename sessions or apply model changes, so report that limit honestly. Coordinator names role sessions `(Harness Code) - (Project Code): (Role)` where the host supports it. QA (`kentaur-egm`, EGM Mode, Elephant) retains EGM memory, owns Playwright and final judgment, and spawns the fresh-context Tester (`kentaur-tester`, Goldfish; QA-scoped local-target Playwright + QA evidence only, no code/shell/EGM memory/project writes). Only Researcher (`kentaur-researcher`, Research Mode) may use `websearch`, `webfetch` and the OpenCode Desktop built-in `browser`; optional Playwright MCP (`mcp__playwright__*`) is local-app-only for `kentaur-egm`/`kentaur-tester`. Keeper Agent operates under the Custodian Mode preset (`kentaur-keeper`).
 
 # UI audit procedure (UI testing only)
 
@@ -17,9 +17,9 @@ backend, API, automation, MCP or non-UI runs.
   run shell, PTC/run_code or fix code. Use only `kentaur_flow_qa_evidence_write` and Playwright's
   configured output directory in the single QA evidence folder.
 - **DSH tools only:** use Playwright MCP safe browser tools through `egm` and
-  delegate independent UI walkthroughs to `user_tester` with plain user goals
+  delegate independent UI walkthroughs to `tester` with plain user goals
   (no code, source paths, selectors, API routes or implementation hints).
-  User Tester has no file/code-reading tools. Never call
+  Tester has no file/code-reading tools. Never call
   `browser_run_code_unsafe`, `browser_file_upload`, `browser_drop` or
   `browser_evaluate` (disabled/refused).
 - **Live rendered evidence only:** judge the interface as rendered in a real
@@ -63,7 +63,7 @@ backend, API, automation, MCP or non-UI runs.
    identical archive templates are not repeated endlessly). Publish the route
    map and independent work slices before starting.
 2. **Split independent work across available DSH subagents/capacity:** use
-   `user_tester` plain-goal briefs and QA read-only checks; run independent
+   `tester` plain-goal briefs and QA read-only checks; run independent
    slices in parallel waves within DSH capacity (never demand a fixed subagent
    count or large swarm when capacity is lower). Suggested
    coverage slices: (a) mobile small/portrait, (b) mobile large/landscape,
@@ -95,7 +95,7 @@ backend, API, automation, MCP or non-UI runs.
 4. **Re-Test mode when prior report exists:** re-verify every prior issue ID on
    its exact route/viewport as `FIXED`, `PARTIALLY FIXED`, or `STILL BROKEN`;
    run a full regression sweep across routes/features/console/viewports; report
-   regressions; do not close until Reviewer/Coordinator decides with DSH gate
+   regressions; do not close until Leader/Coordinator decides with DSH gate
    statuses.
 5. **Save evidence and report:** screenshots go only to the configured QA
    evidence folder from Playwright; write reports/manifest with
@@ -103,7 +103,7 @@ backend, API, automation, MCP or non-UI runs.
    `references/report-template.md`, highest severity first, with tested
    coverage, limitations and `NOT VERIFIED` items. Send findings with rule IDs,
    evidence paths and lifecycle state to the Coordinator through mandatory-
-   guarded `kentaur_flow_session_send`; Reviewer owns final PASS/FAIL/BLOCKED.
+   guarded `kentaur_flow_session_send`; Leader owns final PASS/FAIL/BLOCKED.
 
 ## Severity and verdict mapping
 

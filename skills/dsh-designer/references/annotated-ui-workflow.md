@@ -1,6 +1,6 @@
 # Annotated UI & Pre-Go Design Workflow
 
-* **Artist (Designer Mode) boundary:** Use the dedicated read-only `designer` preset. Call `evaluator_preflight` (read-only) then `designer_preflight`; no target writes, shell, web tool, or browser navigation. No shell/web/browser tools are mounted.
+* **Designer (Designer Mode) boundary:** Use the dedicated read-only `designer` preset. Call `kflow_preflight` (read-only) then `designer_preflight`; no target writes, shell, web tool, or browser navigation. No shell/web/browser tools are mounted.
 * **Scope gate:** Only run when website/app UI/layout is part of the locked scope. Mark non-UI/backend/automation/MCP tasks `N/A`.
 * **Required subagents:** Use subagents whenever a UI task has two or more independent parts; state why if a single small step did not. No two subagents edit the same file. Subagents run only the restricted `designer` preset and inherit your read-only/no-shell/no-browser boundary; never delegate to another preset.
 * **Kentaur AI Studio is hard mandatory:**

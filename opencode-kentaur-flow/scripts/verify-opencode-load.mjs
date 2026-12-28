@@ -21,14 +21,14 @@ import { fileURLToPath } from 'node:url'
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const BIN = process.env.OPENCODE_BIN || 'opencode'
 const REQUIRED_AGENTS = [
-  'kentaur-reviewer', 'kentaur-coordinator', 'kentaur-designer',
+  'kentaur-leader', 'kentaur-coordinator', 'kentaur-designer',
   'kentaur-deep-scan-editor', 'kentaur-wide-scan-editor',
-  'internet-mode', 'kentaur-egm', 'kentaur-custodian',
+  'kentaur-researcher', 'kentaur-egm', 'kentaur-keeper', 'kentaur-tester',
 ]
 const REQUIRED_SKILLS = [
-  'dsh-agent-rules', 'dsh-coordinator', 'dsh-custodian', 'dsh-delivery-contract',
-  'dsh-deep-scan-editor', 'dsh-designer', 'dsh-internet-mode', 'dsh-qa-egm',
-  'dsh-reviewer', 'dsh-taste', 'dsh-ui-audit', 'dsh-wide-scan-editor',
+  'dsh-agent-rules', 'dsh-coordinator', 'dsh-keeper', 'dsh-delivery-contract',
+  'dsh-deep-scan-editor', 'dsh-designer', 'dsh-researcher', 'dsh-qa-egm',
+  'dsh-leader', 'dsh-taste', 'dsh-tester', 'dsh-ui-audit', 'dsh-wide-scan-editor',
 ]
 const REQUIRED_COMMANDS = ['kentaur-flow-status', 'kentaur-flow-index', 'kentaur-flow-brief', 'kentaur-flow-roles']
 const REQUIRED_TOOLS = [
@@ -151,6 +151,8 @@ async function main() {
     ])
     const agentIds = new Set((agentsBody?.data ?? []).map((item) => item.id))
     const removed = ['kentaur', 'egm', 'reviewer'].join('-')
+    const removedLegacy = ['kentaur', 'reviewer'].join('-')
+    if (agentIds.has(removedLegacy) || agentIds.has('kentaur-custodian')) throw new Error('legacy OpenCode role agent still registered')
     if (agentIds.has(removed)) throw new Error(`removed agent ${removed} is still registered`)
     const skillIds = new Set((skillsBody?.data ?? []).map((item) => item.id))
     const commandNames = new Set((commandsBody?.data ?? []).map((item) => item.name))

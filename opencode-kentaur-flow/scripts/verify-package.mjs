@@ -27,9 +27,9 @@ const FORBIDDEN_PATTERNS = [
   ['session identifier', /\bsession-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/],
 ]
 const REQUIRED_SKILLS = [
-  'dsh-agent-rules', 'dsh-coordinator', 'dsh-custodian', 'dsh-delivery-contract',
-  'dsh-deep-scan-editor', 'dsh-designer', 'dsh-internet-mode', 'dsh-qa-egm',
-  'dsh-reviewer', 'dsh-taste', 'dsh-ui-audit', 'dsh-wide-scan-editor',
+  'dsh-agent-rules', 'dsh-coordinator', 'dsh-keeper', 'dsh-delivery-contract',
+  'dsh-deep-scan-editor', 'dsh-designer', 'dsh-researcher', 'dsh-qa-egm',
+  'dsh-leader', 'dsh-taste', 'dsh-tester', 'dsh-ui-audit', 'dsh-wide-scan-editor',
 ]
 
 async function walk(dir, skip = new Set()) {
@@ -79,18 +79,21 @@ export async function verifyPackage() {
   const readme = await fs.readFile(path.join(ROOT, 'README.md'), 'utf8')
   check('README OpenCode Desktop', readme.includes('OpenCode Desktop') && readme.includes('kentaur_flow_'), 'README must document Desktop and tool namespace')
   check('README install config', readme.includes('opencode.jsonc') && readme.includes('"plugins"'), 'README missing plugin config')
-  check('README scope limits', readme.includes('not ported') && readme.includes('Internet Mode') && readme.includes('Researcher'), 'README must state ported scope/limits and Internet Mode/Researcher')
+  check('README scope limits', readme.includes('not ported') && readme.includes('Research Mode') && readme.includes('Researcher'), 'README must state ported scope/limits and Researcher')
   check('README Keeper Agent', readme.includes('Keeper Agent') && readme.includes('kentaur_flow_keeper_add'), 'README must document Keeper Agent and keeper tools')
   check('README editor modes', readme.includes('Deep Scan Editor') && readme.includes('Wide Scan Editor') && readme.includes('Standard Mode') && readme.includes('PTC Mode'), 'README must document Deep Scan (Standard Mode) and Wide Scan (PTC Mode) editors')
-  check('README no legacy editor', !readme.includes('kentaur-editor') && !readme.includes('dsh-editor-implementer'), 'README still references legacy editor')
+  check('README roles', readme.includes('Leader') && readme.includes('Keeper Agent') && readme.includes('Tester') && readme.includes('Researcher') && readme.includes('Research Mode'), 'README missing renamed roles')
+  check('README no legacy roles', !readme.includes('kentaur-editor') && !readme.includes('kentaur-reviewer') && !readme.includes('kentaur-custodian') && !readme.includes('dsh-editor-implementer') && !readme.includes('Internet Mode'), 'README still references legacy names')
 
   const source = await fs.readFile(path.join(ROOT, 'src', 'index.js'), 'utf8')
   check('native tools registered', ['preflight', 'graph_index', 'graph_query', 'memory_brief', 'keeper_add', 'keeper_search', 'keeper_get', 'rulebook_add', 'qa_evidence_write', 'session_send'].every((name) => source.includes(`'${name}'`)), 'missing tool definition')
-  check('role agents defined', ['kentaur-reviewer', 'kentaur-coordinator', 'kentaur-designer', 'kentaur-deep-scan-editor', 'kentaur-wide-scan-editor', 'internet-mode', 'kentaur-egm', 'kentaur-custodian'].every((id) => source.includes(`'${id}'`)), 'missing role agent')
-  check('no legacy single editor agent', !source.includes("'kentaur-editor'") && !source.includes("'kentaur-ptc'"), 'legacy single editor agent still registered')
+  check('role agents defined', ['kentaur-leader', 'kentaur-coordinator', 'kentaur-designer', 'kentaur-deep-scan-editor', 'kentaur-wide-scan-editor', 'kentaur-researcher', 'kentaur-egm', 'kentaur-keeper', 'kentaur-tester'].every((id) => source.includes(`'${id}'`)), 'missing role agent')
+  check('no legacy role agents', !source.includes("'kentaur-reviewer'") && !source.includes("'kentaur-custodian'") && !source.includes("'kentaur-editor'") && !source.includes("'kentaur-ptc'"), 'legacy role agents still registered')
   check('editor roles include modes', source.includes('kentaur-deep-scan-editor') && source.includes('kentaur-wide-scan-editor') && source.includes('Standard Mode') && source.includes('PTC Mode'), 'missing Standard/PTC editor modes')
-  check('editor graph/keeper permissions', source.includes("const EDITOR_AGENTS = ['kentaur-deep-scan-editor', 'kentaur-wide-scan-editor']") && source.includes("const KEEPER_WRITE_AGENTS = ['internet-mode', 'kentaur-custodian', 'kentaur-deep-scan-editor', 'kentaur-wide-scan-editor']"), 'editor permissions must cover both editors only')
-  check('internet permission boundary', source.includes("INTERNET_ONLY_ACTIONS = Object.freeze(['websearch', 'webfetch', 'browser'])") && source.includes('internetActionRefusal') && source.includes("ctx.permission.hook('evaluate'"), 'missing strict Internet Mode permission hook')
+  check('editor graph/keeper permissions', source.includes("const EDITOR_AGENTS = ['kentaur-deep-scan-editor', 'kentaur-wide-scan-editor']") && source.includes("const KEEPER_WRITE_AGENTS = ['kentaur-researcher', 'kentaur-keeper', 'kentaur-deep-scan-editor', 'kentaur-wide-scan-editor']"), 'editor permissions must cover both editors only')
+  check('tester subagent role', source.includes("id: 'kentaur-tester'") && source.includes("mode: 'subagent'") && source.includes("resource: 'kentaur-tester'"), 'Tester subagent role missing')
+  check('leader role id', source.includes("id: 'kentaur-leader'") && source.includes("id: 'kentaur-keeper'") && source.includes("id: 'kentaur-researcher'"), 'legacy/renamed role ids missing')
+  check('internet permission boundary', source.includes("INTERNET_ONLY_ACTIONS = Object.freeze(['websearch', 'webfetch', 'browser'])") && source.includes('internetActionRefusal') && source.includes("ctx.permission.hook('evaluate'"), 'missing strict Research Mode permission hook')
   check('optional Playwright MCP', source.includes('options.playwrightMcp') && source.includes("editor.set('playwright', config)"), 'missing optional Playwright MCP registration')
 
   const files = await walk(ROOT, new Set(['.git', 'node_modules']))
@@ -107,8 +110,8 @@ export async function verifyPackage() {
     for (const [label, pattern] of [...SECRET_PATTERNS, ...FORBIDDEN_PATTERNS]) {
       if (pattern.test(text)) problems.push(`${label} found in ${path.relative(ROOT, file)}`)
     }
-    const removedReviewerPattern = new RegExp('egm[_-]' + 'reviewer|kentaur-egm-' + 'reviewer', 'iu')
-    if (removedReviewerPattern.test(text)) {
+    const removedLeaderPattern = new RegExp('egm[_-]' + 'reviewer|kentaur-egm-' + 'reviewer', 'iu')
+    if (removedLeaderPattern.test(text)) {
       problems.push(`removed hidden reviewer reference found in ${path.relative(ROOT, file)}`)
     }
   }
