@@ -347,6 +347,7 @@ describe('Flow Graph Host plugin tools', () => {
     assert.equal(pathResult.found, true)
     const summary = await registered.get('flow_graph_summary').execute({ maxChars: 900 }, readOnlyExec)
     assert.ok(summary.chars <= 900)
+    assert.deepEqual(Object.keys(summary).sort(), ['chars', 'estimatedTokens', 'text'])
     const status = await registered.get('flow_graph_status').execute({}, readOnlyExec)
     assert.equal(status.indexed, true)
     assert.equal(status.fresh, true)

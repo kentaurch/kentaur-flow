@@ -463,7 +463,8 @@ export function createToolDefinitions(ctx) {
         const agent = callerAgent(exec)
         const loaded = await loadWorkspaceGraph(agentWorkspace(agent))
         if (!loaded.model) throw new FlowToolInputError('no native Flow Graph index exists for this workspace; Codebase Editor (ptc) must run flow_graph_index first')
-        return summarizeGraph(loaded.model, args ?? {})
+        const summary = summarizeGraph(loaded.model, args ?? {})
+        return { text: summary.text, chars: summary.chars, estimatedTokens: summary.estimatedTokens }
       },
     },
     {
