@@ -7,8 +7,10 @@ import { describe, it } from 'node:test'
 
 import {
   CAPABILITY_REGISTRY_PATH,
+  CLI_SANDBOX_BY_PRESET,
   HarnessCapabilityError,
   HarnessUnavailableError,
+  cliSandboxForPreset,
   createClaudeCodeAdapter,
   createCodexAdapter,
   createExternalAdapters,
@@ -255,10 +257,12 @@ describe('CLI harness adapters and registry', () => {
       ]
       const calls = []
       const spawnImpl = (command, args, options) => {
-        calls.push({ command, args, options })
+        const call = { command, args, options, stdin: '' }
+        calls.push(call)
         const child = new EventEmitter()
         child.stdout = new EventEmitter()
         child.stderr = new EventEmitter()
+        child.stdin = { on() {}, end(chunk) { call.stdin += chunk ?? '' } }
         child.kill = () => {}
         const response = responses.shift() ?? { stdout: '', stderr: '', code: 1 }
         queueMicrotask(() => {
@@ -277,7 +281,8 @@ describe('CLI harness adapters and registry', () => {
       await adapter.applyModelSelection(created.sessionId, { provider: 'openai', model: 'gpt-5-codex', reasoningEffort: 'high' })
       await adapter.prompt({ sessionId: created.sessionId, content: [{ type: 'text', text: 'hello' }] })
       const waited = await adapter.wait({ sessionId: created.sessionId, timeoutMs: 2000 })
-      assert.deepEqual(calls[0].args, ['exec', '--json', '--full-auto', '--model', 'gpt-5-codex', 'hello'])
+      assert.deepEqual(calls[0].args, ['exec', '--json', '--sandbox', 'workspace-write', '--model', 'gpt-5-codex', '-'])
+      assert.equal(calls[0].stdin, 'hello')
       const assistant = waited.output.records.map((record) => record.event).filter((event) => event.type === 'assistant/message')
       assert.equal(assistant.length, 1)
       assert.match(assistant[0].data.message.content[0].text, /CLI reply/)
@@ -285,7 +290,160 @@ describe('CLI harness adapters and registry', () => {
       await adapter.prompt({ sessionId: created.sessionId, content: [{ type: 'text', text: 'fail next' }] })
       await assert.rejects(adapter.wait({ sessionId: created.sessionId, timeoutMs: 2000 }), /exited 1.*403/s)
       await assert.rejects(adapter.wait({ sessionId: created.sessionId, timeoutMs: 2000 }), /CLI failed/)
-      assert.deepEqual(calls[1].args, ['exec', 'resume', '--json', '--model', 'gpt-5-codex', 'thr_123', 'fail next'])
+      assert.deepEqual(calls[1].args, ['exec', 'resume', '--json', '-c', 'sandbox_mode="workspace-write"', '--model', 'gpt-5-codex', 'thr_123', '-'])
+      assert.equal(calls[1].stdin, 'fail next')
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('defines the complete explicit role-preset sandbox map and refuses unknown/missing presets', () => {
+    assert.deepEqual(CLI_SANDBOX_BY_PRESET, {
+      kflow: 'read-only',
+      orchestrator: 'read-only',
+      designer: 'read-only',
+      custodian: 'read-only',
+      egm: 'read-only',
+      tester: 'read-only',
+      research: 'read-only',
+      'deep-scan-editor': 'workspace-write',
+      'wide-scan-editor': 'workspace-write',
+    })
+    assert.equal(cliSandboxForPreset('egm'), 'read-only')
+    assert.equal(cliSandboxForPreset('deep-scan-editor'), 'workspace-write')
+    for (const bad of [undefined, null, '', 'unknown', 'ptc', 'standard']) {
+      assert.throws(() => cliSandboxForPreset(bad), (error) => error instanceof HarnessCapabilityError && /unknown or missing preset/.test(error.message))
+    }
+  })
+
+  it('enforces Codex sandbox flags for every preset on new and resumed runs and sends prompts via stdin', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'kflow-codex-sandbox-'))
+    try {
+      const bin = path.join(dir, 'codex')
+      await fs.writeFile(bin, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+      const presets = Object.keys(CLI_SANDBOX_BY_PRESET).filter((preset) => preset !== 'tester')
+      for (const preset of presets) {
+        const calls = []
+        const responses = [
+          { stdout: `${JSON.stringify({ type: 'thread.started', thread_id: `thr-${preset}` })}\n`, stderr: '', code: 0 },
+          { stdout: `${JSON.stringify({ type: 'thread.started', thread_id: `thr-${preset}` })}\n`, stderr: '', code: 0 },
+        ]
+        const spawnImpl = (command, args, options) => {
+          const call = { command, args, options, stdin: '' }
+          calls.push(call)
+          const child = new EventEmitter()
+          child.stdout = new EventEmitter()
+          child.stderr = new EventEmitter()
+          child.stdin = { on() {}, end(chunk) { call.stdin += chunk ?? '' } }
+          child.kill = () => {}
+          const response = responses.shift() ?? { stdout: '', stderr: '', code: 1 }
+          queueMicrotask(() => {
+            if (response.stdout) child.stdout.emit('data', Buffer.from(response.stdout))
+            if (response.stderr) child.stderr.emit('data', Buffer.from(response.stderr))
+            child.emit('close', response.code)
+          })
+          return child
+        }
+        const adapter = createCodexAdapter({ env: { PATH: dir }, spawnImpl })
+        const created = await adapter.create({ cwd: dir, agentPreset: preset, title: 'CDX - KT: Role' })
+        assert.equal(created.sandbox, CLI_SANDBOX_BY_PRESET[preset])
+        await adapter.prompt({ sessionId: created.sessionId, content: [{ type: 'text', text: '--dangerously-skip-permissions' }] })
+        await adapter.wait({ sessionId: created.sessionId, timeoutMs: 1000 })
+        assert.deepEqual(calls[0].args, ['exec', '--json', '--sandbox', CLI_SANDBOX_BY_PRESET[preset], '-'])
+        assert.equal(calls[0].args.includes('--full-auto'), false)
+        assert.equal(calls[0].args.includes('--dangerously-skip-permissions'), false)
+        assert.equal(calls[0].stdin, '--dangerously-skip-permissions')
+        await adapter.prompt({ sessionId: created.sessionId, content: [{ type: 'text', text: '--resume-stdin' }] })
+        await adapter.wait({ sessionId: created.sessionId, timeoutMs: 1000 })
+        assert.deepEqual(calls[1].args, ['exec', 'resume', '--json', '-c', `sandbox_mode="${CLI_SANDBOX_BY_PRESET[preset]}"`, `thr-${preset}`, '-'])
+        assert.equal(calls[1].args.includes('--resume-stdin'), false)
+        assert.equal(calls[1].stdin, '--resume-stdin')
+      }
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('enforces Claude Code restricted permission modes for every preset on new and resumed runs and sends prompts via stdin', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'kflow-claude-sandbox-'))
+    try {
+      const bin = path.join(dir, 'claude')
+      await fs.writeFile(bin, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+      const presets = Object.keys(CLI_SANDBOX_BY_PRESET).filter((preset) => preset !== 'tester')
+      for (const preset of presets) {
+        const calls = []
+        const responses = [
+          { stdout: JSON.stringify({ type: 'result', result: 'ok', session_id: `claude-${preset}` }), stderr: '', code: 0 },
+          { stdout: JSON.stringify({ type: 'result', result: 'ok again', session_id: `claude-${preset}` }), stderr: '', code: 0 },
+        ]
+        const spawnImpl = (command, args, options) => {
+          const call = { command, args, options, stdin: '' }
+          calls.push(call)
+          const child = new EventEmitter()
+          child.stdout = new EventEmitter()
+          child.stderr = new EventEmitter()
+          child.stdin = { on() {}, end(chunk) { call.stdin += chunk ?? '' } }
+          child.kill = () => {}
+          const response = responses.shift() ?? { stdout: '', stderr: '', code: 1 }
+          queueMicrotask(() => {
+            if (response.stdout) child.stdout.emit('data', Buffer.from(response.stdout))
+            if (response.stderr) child.stderr.emit('data', Buffer.from(response.stderr))
+            child.emit('close', response.code)
+          })
+          return child
+        }
+        const adapter = createClaudeCodeAdapter({ env: { PATH: dir }, spawnImpl })
+        const created = await adapter.create({ cwd: dir, agentPreset: preset, title: 'CLC - KT: Role' })
+        const sandbox = CLI_SANDBOX_BY_PRESET[preset]
+        const mode = sandbox === 'read-only' ? 'plan' : 'acceptEdits'
+        const tools = sandbox === 'read-only' ? 'Read,Glob,Grep' : 'Read,Write,Edit,Glob,Grep,Bash'
+        assert.equal(created.sandbox, sandbox)
+        await adapter.prompt({ sessionId: created.sessionId, content: [{ type: 'text', text: '--help' }] })
+        await adapter.wait({ sessionId: created.sessionId, timeoutMs: 1000 })
+        assert.deepEqual(calls[0].args, [
+          '-p', '--output-format', 'json', '--restricted',
+          '--permission-mode', mode, '--permission-prompts', 'none', '--tools', tools,
+          '--session-id', created.sessionId,
+        ])
+        assert.equal(calls[0].args.includes('--help'), false)
+        assert.equal(calls[0].stdin, '--help')
+        await adapter.prompt({ sessionId: created.sessionId, content: [{ type: 'text', text: '--resume prompt' }] })
+        await adapter.wait({ sessionId: created.sessionId, timeoutMs: 1000 })
+        assert.deepEqual(calls[1].args, [
+          '-p', '--output-format', 'json', '--restricted',
+          '--permission-mode', mode, '--permission-prompts', 'none', '--tools', tools,
+          '--resume', `claude-${preset}`,
+        ])
+        assert.equal(calls[1].args.includes('--resume prompt'), false)
+        assert.equal(calls[1].stdin, '--resume prompt')
+      }
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects unknown/missing presets and root Tester for both CLI adapters before spawning', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'kflow-cli-reject-'))
+    try {
+      for (const [name, factory] of [['codex', createCodexAdapter], ['claude', createClaudeCodeAdapter]]) {
+        const bin = path.join(dir, name)
+        await fs.writeFile(bin, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+        let spawned = 0
+        const adapter = factory({ env: { PATH: dir }, spawnImpl: () => { spawned += 1; throw new Error('must not spawn') } })
+        await assert.rejects(
+          adapter.create({ cwd: dir, title: 'Bad' }),
+          (error) => error instanceof HarnessCapabilityError && /unknown or missing preset/.test(error.message),
+        )
+        await assert.rejects(
+          adapter.create({ cwd: dir, agentPreset: 'unknown', title: 'Bad' }),
+          (error) => error instanceof HarnessCapabilityError && /unknown or missing preset/.test(error.message),
+        )
+        await assert.rejects(
+          adapter.create({ cwd: dir, agentPreset: 'tester', title: 'Bad' }),
+          (error) => error instanceof HarnessCapabilityError && /QA-only subagent/.test(error.message),
+        )
+        assert.equal(spawned, 0)
+      }
     } finally {
       await fs.rm(dir, { recursive: true, force: true })
     }

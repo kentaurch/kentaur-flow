@@ -28,6 +28,27 @@ export class HarnessCapabilityError extends Error {
   }
 }
 
+/** Explicit role-preset to CLI sandbox mapping; unknown/missing presets are refused. */
+export const CLI_SANDBOX_BY_PRESET = Object.freeze({
+  kflow: 'read-only',
+  orchestrator: 'read-only',
+  designer: 'read-only',
+  custodian: 'read-only',
+  egm: 'read-only',
+  tester: 'read-only',
+  research: 'read-only',
+  'deep-scan-editor': 'workspace-write',
+  'wide-scan-editor': 'workspace-write',
+})
+
+/** Return the CLI sandbox mode for a role preset, refusing unknown/missing values. */
+export function cliSandboxForPreset(preset) {
+  if (typeof preset !== 'string' || !Object.prototype.hasOwnProperty.call(CLI_SANDBOX_BY_PRESET, preset)) {
+    throw new HarnessCapabilityError(`CLI adapter requires a known role preset; unknown or missing preset ${JSON.stringify(preset)}`)
+  }
+  return CLI_SANDBOX_BY_PRESET[preset]
+}
+
 export async function loadCapabilityRegistry(registryPath = CAPABILITY_REGISTRY_PATH) {
   try {
     const text = await fs.readFile(registryPath, 'utf8')
@@ -622,10 +643,10 @@ function createCliAdapter({
     cwd: session.cwd,
     updatedAt: session.updatedAt,
   })
-  const run = (args, cwd, signal) => new Promise((resolve, reject) => {
+  const run = (args, cwd, signal, input) => new Promise((resolve, reject) => {
     let stdout = ''
     let stderr = ''
-    const child = spawnImpl(bin(), args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawnImpl(bin(), args, { cwd, env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'] })
     const timeout = setTimeout(() => { try { child.kill('SIGKILL') } catch { /* ignore */ } ; reject(new Error(`${label} CLI timed out`)) }, 120000)
     const cleanup = () => clearTimeout(timeout)
     if (signal && typeof signal.addEventListener === 'function') {
@@ -635,6 +656,10 @@ function createCliAdapter({
     }
     child.stdout?.on('data', (chunk) => { stdout += chunk.toString() })
     child.stderr?.on('data', (chunk) => { stderr += chunk.toString() })
+    if (child.stdin && typeof child.stdin.end === 'function') {
+      child.stdin.on('error', () => {})
+      child.stdin.end(input ?? '', 'utf8')
+    }
     child.on('error', (error) => { cleanup(); reject(error) })
     child.on('close', (exitCode) => {
       cleanup()
@@ -673,10 +698,11 @@ function createCliAdapter({
       session.messages.push({ role: 'user', text, time: now })
       session.updatedAt = now
       session.lastError = null
-      const args = buildArgs({ session, text })
+      const sandbox = cliSandboxForPreset(session.agentPreset)
+      const args = buildArgs({ session, sandbox, text })
       session.pending = (async () => {
         try {
-          const { stdout } = await run(args, session.cwd, signal)
+          const { stdout } = await run(args, session.cwd, signal, text)
           const parsed = parseCliOutput(stdout)
           if (parsed.sessionId) session.remoteSessionId = parsed.sessionId
           if (parsed.text !== '') {
@@ -734,6 +760,7 @@ function createCliAdapter({
       const av = availability()
       if (!av.available) throw new HarnessUnavailableError(`${label} adapter unavailable: ${av.reason}`)
       if (agentPreset === 'tester') throw new HarnessCapabilityError('Tester is a QA-only subagent; do not create a root Tester session')
+      const sandbox = cliSandboxForPreset(agentPreset)
       const sessionId = randomUUID()
       sessions.set(sessionId, {
         sessionId,
@@ -741,13 +768,14 @@ function createCliAdapter({
         title: title ?? null,
         cwd,
         agentPreset,
+        sandbox,
         model: null,
         messages: [],
         pending: null,
         lastError: null,
         updatedAt: Date.now(),
       })
-      return { sessionId, agentPreset, title: title ?? null }
+      return { sessionId, agentPreset, title: title ?? null, sandbox }
     },
     async rename({ sessionId, title }) {
       const session = getSession(sessionId)
@@ -812,8 +840,21 @@ export function createClaudeCodeAdapter({ env = process.env, spawnImpl = spawnCh
     modelEnv: 'KENTAUR_FLOW_CLAUDE_CODE_MODELS',
     env,
     spawnImpl,
-    buildArgs: ({ session, text }) => {
-      const args = ['-p', text, '--output-format', 'json']
+    buildArgs: ({ session, sandbox }) => {
+      if (sandbox !== 'read-only' && sandbox !== 'workspace-write') {
+        throw new HarnessCapabilityError(`unsupported Claude Code sandbox mode ${JSON.stringify(sandbox)}`)
+      }
+      // Verified against Claude Code 2.1.358 help: --restricted removes code-running/network tools and confines file tools;
+      // --permission-prompts none denies anything that would prompt; --tools makes the read-only/workspace tool set explicit.
+      const readOnly = sandbox === 'read-only'
+      const args = [
+        '-p',
+        '--output-format', 'json',
+        '--restricted',
+        '--permission-mode', readOnly ? 'plan' : 'acceptEdits',
+        '--permission-prompts', 'none',
+        '--tools', readOnly ? 'Read,Glob,Grep' : 'Read,Write,Edit,Glob,Grep,Bash',
+      ]
       if (session.remoteSessionId) args.push('--resume', session.remoteSessionId)
       else args.push('--session-id', session.sessionId)
       if (session.model?.model) args.push('--model', session.model.model)
@@ -832,13 +873,18 @@ export function createCodexAdapter({ env = process.env, spawnImpl = spawnChild }
     modelEnv: 'KENTAUR_FLOW_CODEX_MODELS',
     env,
     spawnImpl,
-    buildArgs: ({ session, text }) => {
+    buildArgs: ({ session, sandbox }) => {
+      if (sandbox !== 'read-only' && sandbox !== 'workspace-write') {
+        throw new HarnessCapabilityError(`unsupported Codex sandbox mode ${JSON.stringify(sandbox)}`)
+      }
+      // Verified against Codex CLI 0.180.0 help: exec supports --sandbox; exec resume has no --sandbox flag,
+      // so the concrete mode is overridden via -c sandbox_mode on every resumed turn. Prompt text goes via stdin.
       const args = session.remoteSessionId
-        ? ['exec', 'resume', '--json']
-        : ['exec', '--json', '--full-auto']
+        ? ['exec', 'resume', '--json', '-c', `sandbox_mode="${sandbox}"`]
+        : ['exec', '--json', '--sandbox', sandbox]
       if (session.model?.model) args.push('--model', session.model.model)
       if (session.remoteSessionId) args.push(session.remoteSessionId)
-      args.push(text)
+      args.push('-')
       return args
     },
   })
