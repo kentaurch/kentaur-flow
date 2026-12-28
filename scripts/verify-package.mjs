@@ -177,7 +177,7 @@ export async function verifyPackage() {
   check('configurable guard port', patch.includes('KENTAUR_FLOW_GUARD_PORT'), 'guard port must be configurable by environment')
   check('configurable Playwright CLI', patch.includes('DSH_PLAYWRIGHT_MCP_CLI'), 'Playwright MCP command must be configurable')
 
-  for (const file of ['plugin/index.js', 'plugin/playwright-guard.js', 'plugin/tools-training.js', 'session-bridge/index.js', 'session-bridge/tools.js', 'session-bridge/naming.js', 'session-bridge/harnesses.js', 'session-bridge/tool-shared.js', 'session-bridge/bridge-context.js', 'session-bridge/tools-discovery.js', 'session-bridge/tools-messaging.js', 'session-bridge/tools-bootstrap.js', 'session-bridge/model-policy.js', 'plugin/constants.js', 'plugin/runtime.js', 'plugin/guards.js', 'plugin/rulebook.js', 'plugin/approvals.js', 'plugin/ledger.js', 'plugin/tools-run.js', 'plugin/tools-rulebook.js', 'plugin/tools-playwright.js', 'capabilities/harnesses.json', 'flow-graph/index.js', 'flow-graph/engine.js', 'opencode-kentaur-flow/src/training.js', 'cordis.patch.template.yml', 'prompts/kflow.md', 'prompts/cybersecurity.md', 'prompts/teaching.md', 'harness-runtime/mcp-server.mjs', 'harness-runtime/install.mjs', 'scripts/build-cordis-patch.mjs', 'scripts/generate-opencode-skills.mjs', 'scripts/benchmark-flow-graph.mjs', 'docs/benchmarks.md']) {
+  for (const file of ['plugin/index.js', 'plugin/playwright-guard.js', 'plugin/tools-training.js', 'session-bridge/index.js', 'session-bridge/tools.js', 'session-bridge/naming.js', 'session-bridge/harnesses.js', 'session-bridge/tool-shared.js', 'session-bridge/bridge-context.js', 'session-bridge/tools-discovery.js', 'session-bridge/tools-messaging.js', 'session-bridge/tools-bootstrap.js', 'session-bridge/model-policy.js', 'plugin/constants.js', 'plugin/runtime.js', 'plugin/guards.js', 'plugin/rulebook.js', 'plugin/approvals.js', 'plugin/ledger.js', 'plugin/tools-run.js', 'plugin/tools-rulebook.js', 'plugin/tools-playwright.js', 'capabilities/harnesses.json', 'flow-graph/index.js', 'flow-graph/engine.js', 'opencode-kentaur-flow/src/training.js', 'cordis.patch.template.yml', 'prompts/kflow.md', 'prompts/cybersecurity.md', 'prompts/teaching.md', 'harness-runtime/mcp-server.mjs', 'harness-runtime/install.mjs', 'scripts/build-cordis-patch.mjs', 'scripts/generate-opencode-skills.mjs', 'scripts/benchmark-flow-graph.mjs', 'scripts/verify-harness-matrix.mjs', 'docs/benchmarks.md', 'docs/harnesses.md', 'docs/guides/dsh.md']) {
     check(`module ${file}`, await fs.stat(path.join(ROOT, file)).then(() => true, () => false), 'missing')
   }
   check('compat patch removed', !(await fs.stat(path.join(ROOT, 'compat', 'apply-dsh-egm-compat.mjs')).then(() => true, () => false)), 'compat patch must be removed')
@@ -226,30 +226,120 @@ export async function verifyPackage() {
 
   const readmePath = path.join(ROOT, 'README.md')
   const readme = await fs.readFile(readmePath, 'utf8')
+  const harnessGuide = await fs.readFile(path.join(ROOT, 'docs', 'harnesses.md'), 'utf8')
+  const dshGuide = await fs.readFile(path.join(ROOT, 'docs', 'guides', 'dsh.md'), 'utf8')
+  const benchmarksDoc = await fs.readFile(path.join(ROOT, 'docs', 'benchmarks.md'), 'utf8')
   check('README title', /^# Kentaur Flow\s*$/m.test(readme), 'README H1 must be Kentaur Flow')
-  check('README flowchart', (readme.match(/```mermaid\b/g) ?? []).length >= 2, 'README must include Mermaid architecture and data-flow diagrams')
-  check('README data graph', readme.includes('flow_monitor') || (readme.includes('Flow Graph') && readme.includes('.kentaur-flow/keeper') && readme.includes('session bridge')), 'README must document the data graph across graph/Keeper/bridge')
+  check('README branding logo', readme.includes('docs/assets/branding/kentaur-flow-mark-dark.svg'), 'README must show the Kentaur Flow ocean-wave branding mark')
+  check('README flowchart', (readme.match(/```mermaid\b/g) ?? []).length >= 3 && readme.includes('classDef'), 'README must include colored Mermaid architecture, data-flow and lifecycle diagrams')
+  check('README data graph', readme.includes('Flow Graph') && readme.includes('.kentaur-flow/keeper') && readme.includes('session bridge'), 'README must document the data graph across graph/Keeper/bridge')
   check('README native graph', readme.includes('flow_graph_index') && readme.includes('flow_keeper_add'), 'README must document native Flow Graph/Keeper tools')
   check('README AI Studio repo', readme.includes('https://github.com/kentaurch/kentaur-ai-studio'), 'README must link kentaur-ai-studio repository')
-  check('README OpenCode plugin location', readme.includes('https://github.com/kentaurch/kentaur-flow/tree/main/opencode-kentaur-flow'), 'README must link opencode-kentaur-flow inside kentaur-flow repository')
+  check('README OpenCode plugin location', readme.includes('https://github.com/kentaurch/kentaur-flow/tree/main/opencode-kentaur-flow') || readme.includes('(opencode-kentaur-flow/README.md)'), 'README must link the in-repo opencode-kentaur-flow guide')
   check('README no separate OpenCode repo link', !readme.includes('github.com/kentaurch/opencode-kentaur-flow'), 'README must not link a separate opencode-kentaur-flow repository')
-  check('README roles', readme.includes('Leader') && readme.includes('Keeper Agent') && readme.includes('Tester') && readme.includes('Research Mode') && readme.includes('Researcher') && readme.includes('Deep Scan Editor') && readme.includes('Wide Scan Editor') && readme.includes('Standard Mode') && readme.includes('PTC Mode') && readme.includes('Pentester') && readme.includes('Cybersecurity Mode') && readme.includes('Trainer') && readme.includes('Teaching Mode'), 'README must document all roles/modes including Pentester and Trainer')
+  check('README roles', ['Leader', 'Keeper Agent', 'Tester', 'Research Mode', 'Researcher', 'Deep Scan Editor', 'Wide Scan Editor', 'Standard Mode', 'PTC Mode', 'Pentester', 'Cybersecurity Mode', 'Trainer', 'Teaching Mode'].every((word) => readme.includes(word)), 'README must document all roles/modes including Pentester and Trainer')
   check('README keeper markdown', readme.includes('.kentaur-flow/keeper/') && readme.includes('decisions.md') && readme.includes('research.md'), 'README must document project Keeper Markdown KB')
-  check('README internet boundary', readme.includes('Leader (`kflow`) and Researcher (`research`)') || readme.includes('Leader (`kflow`) + Researcher (`research`)') || (readme.includes('Leader') && readme.includes('Researcher') && readme.includes('only internet-authorized roles')), 'README must document Leader+Researcher-only internet')
-  check('README model policy', readme.includes('$1 per 1M input') && readme.includes('free') && readme.includes('artificialanalysis.ai') && readme.includes('arena.ai') && readme.includes('openrouter.ai') && readme.includes('benchlm.ai') && readme.includes('session_bridge_bootstrap_roles') && readme.includes('Approve'), 'README must document Leader bootstrap and model policy/cost cap/citations')
-  check('README benchmarks', readme.includes('scripts/benchmark-flow-graph.mjs') && readme.includes('NOT VERIFIED') && readme.includes('Measured locally') && readme.includes('docs/benchmarks.md'), 'README must document reproducible benchmarks with honest NOT VERIFIED labels')
-  check('docs benchmarks honest', (await fs.readFile(path.join(ROOT, 'docs', 'benchmarks.md'), 'utf8')).includes('NOT VERIFIED') && (await fs.readFile(path.join(ROOT, 'docs', 'benchmarks.md'), 'utf8')).includes('node scripts/benchmark-flow-graph.mjs'), 'docs/benchmarks.md must document reproducibility and NOT VERIFIED labels')
-  check('README no legacy role/preset names', !readme.includes('kentaur-editor') && !readme.includes('kentaur-reviewer') && !readme.includes('kentaur-custodian') && !readme.includes('dsh-editor-implementer') && !readme.includes('`evaluator`') && !readme.includes('`user-tester`') && !readme.includes('`internet-mode`'), 'README still references legacy role/preset names')
+  check('README internet boundary', readme.includes('Leader (`kflow`) and Researcher (`research`)') || readme.includes('Leader (`kflow`) + Researcher (`research`)') || readme.includes('Leader (`kflow`) and Researcher (`research`) may'), 'README must document Leader+Researcher-only internet')
+  check('README model policy', readme.includes('$1 per 1M input') && readme.includes('free') && readme.includes('artificialanalysis.ai') && readme.includes('arena.ai') && readme.includes('openrouter.ai') && readme.includes('benchlm.ai') && readme.includes('session_bridge_bootstrap_roles') && readme.includes('approvalRef'), 'README must document Leader bootstrap and model policy/cost cap/citations')
+  check('README local verification', readme.includes('scripts/verify-harness-matrix.mjs') && readme.includes('docs/data/harness-comparison.json') && readme.includes('docs/assets/charts/harness-comparison.svg') && readme.includes('VERIFIED') && readme.includes('NOT VERIFIED'), 'README must document local verification data/chart and honest NOT VERIFIED scope')
+  check('README no DSH-only install block', !readme.includes('Installation for DeepSeek Harness') && !readme.includes('dsh plugin --profile') && !readme.includes('DSH_HOME='), 'DSH-specific installation must live in docs/guides/dsh.md, not the general README')
+  check('README legacy names', !readme.includes('kentaur-editor') && !readme.includes('kentaur-reviewer') && !readme.includes('kentaur-custodian') && !readme.includes('dsh-editor-implementer') && !readme.includes('`evaluator`') && !readme.includes('`user-tester`') && !readme.includes('`internet-mode`') && !readme.includes('egr-readonly'), 'README still references legacy role/preset names')
   check('README cross-harness', readme.includes('GUI') && readme.includes('CLI') && readme.includes('portable'), 'README must document cross-harness GUI/CLI support')
   for (const client of ['DeepSeek Harness', 'OpenCode', 'OpenHands', 'OpenHarness', 'Goose', 'Hermes Agent', 'OpenClaw', 'Cline', 'Kentaur AI Studio']) {
-    check(`README install ${client}`, readme.toLowerCase().includes(client.toLowerCase()), `README missing install guidance for ${client}`)
+    check(`README install ${client}`, readme.toLowerCase().includes(client.toLowerCase()), `README missing harness entry for ${client}`)
   }
-  const harnessGuide = await fs.readFile(path.join(ROOT, 'docs', 'harnesses.md'), 'utf8')
-  check('docs harness guide', ['OpenHands', 'OpenHarness', 'Goose', 'Hermes Agent', 'OpenClaw', 'Cline', 'NOT VERIFIED', 'mcp/server.mjs'].every((word) => harnessGuide.includes(word)), 'docs/harnesses.md must document all packages and limits')
-  const docTexts = [readme, harnessGuide, await fs.readFile(path.join(ROOT, 'docs', 'benchmarks.md'), 'utf8')].join('\n')
+
+  const guideLinks = [
+    ['dsh-kentaur-flow', 'docs/guides/dsh.md'],
+    ['opencode-kentaur-flow', 'opencode-kentaur-flow/README.md'],
+    ['openhands-kentaur-flow', 'openhands-kentaur-flow/README.md'],
+    ['openharness-kentaur-flow', 'openharness-kentaur-flow/README.md'],
+    ['goose-kentaur-flow', 'goose-kentaur-flow/README.md'],
+    ['hermesagent-kentaur-flow', 'hermesagent-kentaur-flow/README.md'],
+    ['openclaw-kentaur-flow', 'openclaw-kentaur-flow/README.md'],
+    ['cline-kentaur-flow', 'cline-kentaur-flow/README.md'],
+  ]
+  for (const [pkg, target] of guideLinks) {
+    const pattern = `\`${pkg}\` ([guide](${target}))`
+    check(`README guide link ${pkg}`, readme.includes(pattern), `README must show ${pkg} (guide) with guide hyperlinked to ${target}`)
+    check(`guide exists ${pkg}`, await fs.stat(path.join(ROOT, target)).then(() => true, () => false), `missing guide ${target}`)
+    check(`docs/harnesses index ${pkg}`, harnessGuide.includes(pkg) && harnessGuide.includes(target.replace(/^docs\//, '').replace(/^\.\.\//, '') ) || harnessGuide.includes(pkg), `docs/harnesses.md missing ${pkg} guide entry`)
+  }
+  check('DSH install guide', dshGuide.includes('## Requirements') && dshGuide.includes('bin/install.mjs') && dshGuide.includes('dsh plugin --profile') && dshGuide.includes('## Uninstall') && dshGuide.includes('DSH_HOME='), 'docs/guides/dsh.md must be a complete DSH installation guide')
+  check('docs guide index', harnessGuide.includes('Harness guide index') && harnessGuide.includes('mcp/server.mjs') && harnessGuide.includes('KENTAUR_FLOW_ROLE'), 'docs/harnesses.md must be a concise guide index with shared MCP notes')
+
+  const logos = [
+    'deepseek-harness.svg', 'opencode.svg', 'openhands.svg', 'openharness.svg', 'goose.svg',
+    'hermes-agent.svg', 'openclaw.svg', 'cline.svg', 'kentaur-ai-studio.svg',
+  ]
+  for (const logo of logos) {
+    const rel = `docs/assets/logos/${logo}`
+    const logoPath = path.join(ROOT, rel)
+    const exists = await fs.stat(logoPath).then(() => true, () => false)
+    check(`logo file ${logo}`, exists, `missing ${rel}`)
+    if (exists) {
+      const text = await fs.readFile(logoPath, 'utf8')
+      check(`logo svg ${logo}`, /^(?:<\?xml[^>]*>\s*)?<svg\b/i.test(text.trimStart()) && !/<script\b/i.test(text) && !/\son\w+\s*=/i.test(text) && !/href="https?:/i.test(text), `${rel} must be a self-contained safe SVG`)
+      check(`README logo ${logo}`, readme.includes(rel), `README must display ${logo}`)
+    }
+  }
+  for (const asset of ['kentaur-flow-mark-dark.svg', 'kentaur-flow-mark-light.svg', 'kentaur-flow-wordmark-dark.svg', 'kentaur-flow-wordmark-light.svg']) {
+    const rel = `docs/assets/branding/${asset}`
+    const file = path.join(ROOT, rel)
+    const exists = await fs.stat(file).then(() => true, () => false)
+    check(`branding ${asset}`, exists, `missing ${rel}`)
+    if (exists) {
+      const text = await fs.readFile(file, 'utf8')
+      check(`branding svg ${asset}`, text.trimStart().startsWith('<svg') && !/<script\b/i.test(text) && !/\son\w+\s*=/i.test(text), `${rel} must be a safe SVG`)
+    }
+  }
+
+  const matrixPath = path.join(ROOT, 'docs', 'data', 'harness-comparison.json')
+  const chartPath = path.join(ROOT, 'docs', 'assets', 'charts', 'harness-comparison.svg')
+  const matrixExists = await fs.stat(matrixPath).then(() => true, () => false)
+  const chartExists = await fs.stat(chartPath).then(() => true, () => false)
+  check('matrix data exists', matrixExists, 'missing docs/data/harness-comparison.json')
+  check('matrix chart exists', chartExists, 'missing docs/assets/charts/harness-comparison.svg')
+  if (matrixExists) {
+    let matrix = null
+    try { matrix = JSON.parse(await fs.readFile(matrixPath, 'utf8')) } catch { matrix = null }
+    check('matrix data schema', matrix?.schemaVersion === 1 && matrix?.status === 'VERIFIED' && Array.isArray(matrix?.harnesses) && matrix.harnesses.length === 8, 'harness-comparison.json must contain 8 VERIFIED harness rows')
+    if (matrix?.harnesses?.length === 8) {
+      check('matrix rows verified', matrix.harnesses.every((row) => row.status === 'VERIFIED' && row.checks?.passed === row.checks?.total && row.checks?.total > 0), 'every harness row must have VERIFIED checks with passed=total')
+      check('matrix guides/logos', matrix.harnesses.every((row) => row.logo && row.guide), 'every harness row must reference its logo and guide')
+      check('matrix benchmark', Number.isFinite(matrix.benchmarks?.flowGraph?.indexMs) && matrix.benchmarks.flowGraph.indexMs > 0 && matrix.benchmarks?.flowGraphStatus === 'VERIFIED_LOCAL_MEASUREMENT', 'matrix must include real Flow Graph benchmark measurements')
+      check('matrix honest live runtime', matrix.harnesses.every((row) => row.liveExternalRuntime === 'NOT VERIFIED'), 'live external runtime must remain honestly NOT VERIFIED')
+    }
+  }
+  if (chartExists) {
+    const chart = await fs.readFile(chartPath, 'utf8')
+    check('matrix chart svg', chart.trimStart().startsWith('<svg') && chart.includes('Kentaur Flow') && chart.includes('VERIFIED') && chart.includes('#') && !/<script\b/i.test(chart) && !/href="https?:/i.test(chart), 'harness-comparison.svg must be a colored self-contained SVG chart')
+  }
+  check('docs benchmarks honest', benchmarksDoc.includes('NOT VERIFIED') && benchmarksDoc.includes('node scripts/verify-harness-matrix.mjs') && benchmarksDoc.includes('node scripts/benchmark-flow-graph.mjs') && benchmarksDoc.includes('docs/data/harness-comparison.json') && benchmarksDoc.includes('VERIFIED'), 'docs/benchmarks.md must document reproducibility, data links and VERIFIED/NOT VERIFIED labels')
+  check('docs brand attribution', (await fs.readFile(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8')).includes('Brand marks and logos') && (await fs.readFile(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8')).includes('openharness.svg'), 'THIRD_PARTY_NOTICES.md must attribute logos and sources')
+
   const removedVendors = [['c','l','a','u','d','e'], ['c','o','d','e','x'], ['c','h','a','t','g','p','t']].map((chars) => chars.join('')).join('|')
+  const docTexts = [readme, harnessGuide, dshGuide, benchmarksDoc].join('\n')
   check('docs no removed adapters', !new RegExp(removedVendors, 'i').test(docTexts), 'README/docs must not reference removed adapters/vendors')
-  check('README no legacy preset name', !readme.includes('egr-readonly') && !/\|\s*`egr`\s*\|/.test(readme), 'README still advertises legacy egr/egr-readonly naming')
+
+  const emojiPattern = /\p{Extended_Pictographic}/u
+  const emojiTargets = [readmePath, path.join(ROOT, 'docs'), path.join(ROOT, 'prompts'), path.join(ROOT, 'skills'), path.join(ROOT, 'opencode-kentaur-flow')]
+  let emojiHits = []
+  const scanEmoji = async (target) => {
+    const stat = await fs.lstat(target).catch(() => null)
+    if (!stat) return
+    if (stat.isDirectory()) {
+      for (const entry of await fs.readdir(target)) {
+        if (['node_modules', '.git'].includes(entry)) continue
+        await scanEmoji(path.join(target, entry))
+      }
+    } else if (stat.isFile() && /\.(?:md|svg|json|txt|js|mjs)$/u.test(target)) {
+      const text = await fs.readFile(target, 'utf8')
+      if (emojiPattern.test(text)) emojiHits.push(path.relative(ROOT, target))
+    }
+  }
+  for (const target of emojiTargets) await scanEmoji(target)
+  check('no emoji in docs or assets', emojiHits.length === 0, `emoji found in: ${emojiHits.join(', ')}`)
 
   const wrapper = path.join(ROOT, 'bin', 'graphify-code-only')
   const wrapperStat = await fs.stat(wrapper).catch(() => null)

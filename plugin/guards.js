@@ -9,8 +9,6 @@ import {
 } from './playwright-guard.js'
 import {
   EDITOR_PRESETS,
-  EXTERNAL_SUBAGENT_DENIED_PRESETS,
-  EXTERNAL_SUBAGENT_TOOLS,
   GRAPHIFY_COMMAND_NAME,
   INTERNET_ALLOWED_PRESETS,
   INTERNET_MODE_PRESET,
@@ -196,12 +194,6 @@ export function qaToolRefusal(ctx, toolName, agent, args) {
   if (typeof toolName === 'string' && agent && activePreset(ctx, agent) === 'tester' && !isTesterToolAllowed(toolName)) {
     return `the "${toolName}" tool is not available to the restricted Tester subagent; use Playwright browser tools only`
   }
-  if (typeof toolName === 'string' && EXTERNAL_SUBAGENT_TOOLS.includes(toolName)) {
-    const preset = agent ? activePreset(ctx, agent) : null
-    if (preset !== null && EXTERNAL_SUBAGENT_DENIED_PRESETS.includes(preset)) {
-      return `the "${toolName}" tool is not available in preset "${preset}"; external subagent delegation is restricted to the Codebase Editor presets (${EDITOR_PRESETS.join(', ')})`
-    }
-  }
   if (typeof toolName === 'string' && toolName.startsWith(PLAYWRIGHT_TOOL_PREFIX)) {
     const targetRefusal = playwrightTargetGuardRefusal(toolName, args, playwrightTargetState, agent ?? null)
     if (targetRefusal !== undefined) return targetRefusal
@@ -274,7 +266,6 @@ export function shouldHideGlobalTool(preset, toolName) {
   if (typeof toolName === 'string' && toolName.startsWith(PLAYWRIGHT_TOOL_PREFIX)) return !QA_BROWSER_PRESETS.includes(preset ?? '')
   if (isInternetOnlyToolName(toolName)) return !INTERNET_ALLOWED_PRESETS.includes(preset ?? '')
   if (preset === 'tester' && !isTesterToolAllowed(toolName)) return true
-  if (preset !== null && EXTERNAL_SUBAGENT_DENIED_PRESETS.includes(preset) && EXTERNAL_SUBAGENT_TOOLS.includes(toolName)) return true
   return false
 }
 

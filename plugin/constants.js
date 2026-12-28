@@ -11,7 +11,7 @@ export const REQUIRED_FINAL_GATES = Object.freeze(['G1', 'G2', 'G3', 'G4', 'G5',
 export const READ_ONLY_ROLES = Object.freeze(['kflow', 'orchestrator', 'designer', 'custodian', 'egm', 'tester', 'research', 'cybersecurity', 'teaching'])
 /** Dedicated role presets whose new sessions are locked read-only at creation. */
 export const START_LOCKED_PRESETS = Object.freeze(['kflow', 'orchestrator', 'designer', 'custodian', 'egm', 'tester', 'research', 'cybersecurity', 'teaching'])
-/** The only agent preset allowed to use internet search/fetch tools. */
+/** Legacy single-preset alias retained for compatibility; actual allowlist is INTERNET_ALLOWED_PRESETS. */
 export const INTERNET_MODE_PRESET = 'research'
 /** Presets allowed to use public internet tools: Researcher (deep research) and Leader (verification/model research). */
 export const INTERNET_ALLOWED_PRESETS = Object.freeze(['research', 'kflow'])
@@ -32,22 +32,6 @@ export const PLAYWRIGHT_DENIED_TOOLS = Object.freeze([
   'mcp__playwright__browser_file_upload',
   'mcp__playwright__browser_drop',
   'mcp__playwright__browser_evaluate',
-])
-/** Global CLI delegation tools that must stay out of no-delegation role presets. */
-export const EXTERNAL_SUBAGENT_TOOLS = Object.freeze([
-  'subagent_commandcode_review',
-])
-/** KFlow-mode role presets that must not expose external CLI delegation tools. */
-export const EXTERNAL_SUBAGENT_DENIED_PRESETS = Object.freeze([
-  'kflow',
-  'orchestrator',
-  'designer',
-  'custodian',
-  'egm',
-  'tester',
-  'research',
-  'cybersecurity',
-  'teaching',
 ])
 export const QA_EVIDENCE_PRESETS = Object.freeze(['egm', 'tester'])
 /** Graphify command name registered by the profile's pinned dsh-graphify plugin. */

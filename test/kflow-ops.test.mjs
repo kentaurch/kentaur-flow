@@ -1460,8 +1460,7 @@ describe('QA evidence writer and browser tool guard', () => {
     assert.match(guard({ name: 'mcp__playwright__browser_navigate', agent: tester, arguments: { url: 'http://127.0.0.1:3080/' } }), /blocked/i)
   })
 
-  it('keeps external CLI subagent tools only outside no-delegation roles and hides browser tools registered after agent creation', async () => {
-    const external = ['subagent_commandcode_review']
+  it('hides denied browser tools registered after agent creation', async () => {
     let guard
     const restricted = []
     const schemaScopes = []
@@ -1509,36 +1508,14 @@ describe('QA evidence writer and browser tool guard', () => {
       }
     }
 
-    const kflow = makeAgent('sess-eval', 'kflow', external)
-    listeners.get('agent/created')({ agent: kflow.agent })
-    assert.deepEqual(restricted, [{ deny: external }])
-    assert.equal(schemaScopes.at(-1), kflow.agent, 'schema hide must inspect the agent-scoped view, not the global view')
-    for (const name of external) {
-      assert.match(guard({ name, agent: kflow.agent }), /external subagent delegation/i)
-    }
-    assert.equal(guard({ name: 'read', agent: kflow.agent }), undefined)
-    for (const preset of EDITOR_PRESETS) {
-      assert.equal(qaToolRefusal(ctx, 'subagent_commandcode_review', { ctx: { preset }, session: { id: `sess-${preset}` } }), undefined)
-    }
-
     const egm = makeAgent('sess-egm', 'egm', ['mcp__playwright__browser_click'])
     listeners.get('agent/created')({ agent: egm.agent })
-    assert.equal(restricted.length, 1, 'no denied tools visible yet means no restriction call')
+    assert.equal(restricted.length, 0, 'allowed Playwright tools stay visible')
     egm.addTool('mcp__playwright__browser_evaluate')
-    egm.addTool('subagent_commandcode_review')
     listeners.get('tools/change')()
-    const laterDeny = restricted.slice(1).map((filter) => filter.deny)
-    assert.deepEqual(laterDeny, [['mcp__playwright__browser_evaluate', 'subagent_commandcode_review']])
+    assert.deepEqual(restricted.map((filter) => filter.deny), [['mcp__playwright__browser_evaluate']])
+    assert.equal(schemaScopes.at(-1), egm.agent, 'schema hide must inspect the agent-scoped view')
     assert.match(guard({ name: 'mcp__playwright__browser_evaluate', agent: egm.agent }), /disabled for QA\/tester safety/)
-    assert.match(guard({ name: 'subagent_commandcode_review', agent: egm.agent }), /external subagent delegation/i)
-
-    let expectedRestricted = 2
-    for (const preset of EDITOR_PRESETS) {
-      const editor = makeAgent(`sess-${preset}`, preset, external)
-      listeners.get('agent/created')({ agent: editor.agent })
-      assert.equal(restricted.length, expectedRestricted, `${preset} keeps external delegation tools visible`)
-      expectedRestricted = restricted.length
-    }
   })
 })
 

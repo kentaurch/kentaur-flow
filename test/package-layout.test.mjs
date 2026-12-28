@@ -34,6 +34,12 @@ describe('standalone package layout and source checks', () => {
       'scripts/skill-overrides/dsh-coordinator/references/bridge-protocol.md',
       'scripts/generate-opencode-skills.mjs',
       'scripts/build-cordis-patch.mjs',
+      'scripts/verify-harness-matrix.mjs',
+      'docs/guides/dsh.md',
+      'docs/data/harness-comparison.json',
+      'docs/assets/charts/harness-comparison.svg',
+      'docs/assets/logos/opencode.svg',
+      'docs/assets/branding/kentaur-flow-mark-dark.svg',
     ]) {
       assert.equal(files.has(required), true, `Flow package missing ${required}`)
     }

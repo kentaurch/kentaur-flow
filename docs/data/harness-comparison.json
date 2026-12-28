@@ -1,0 +1,611 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-28T19:34:45.160Z",
+  "command": "node scripts/verify-harness-matrix.mjs",
+  "node": "v24.22.3",
+  "environment": {
+    "node": "v24.22.3",
+    "platform": "linux-x64",
+    "cwdRole": "vps checkout"
+  },
+  "status": "VERIFIED",
+  "notes": [
+    "Statuses are VERIFIED only for checks actually executed by this script in this checkout.",
+    "Live authenticated external harness runtimes (OpenHands, OpenHarness, Goose, Hermes Agent, OpenClaw, Cline) are NOT VERIFIED unless installed and tested separately.",
+    "Host CLI detection is a read-only PATH probe plus --version; it is not a live agent runtime test.",
+    "Chart accent colors are a distinct comparison palette; logos remain the official upstream artwork."
+  ],
+  "summary": {
+    "harnesses": 8,
+    "verified": 8,
+    "failed": 0,
+    "totalChecksPassed": 527,
+    "totalChecksRun": 527,
+    "cliDetected": [
+      "DSH"
+    ]
+  },
+  "harnesses": [
+    {
+      "id": "dsh",
+      "name": "DeepSeek Harness",
+      "code": "DSH",
+      "packageName": "dsh-kentaur-flow",
+      "color": "#4D6BFE",
+      "surface": "GUI + CLI",
+      "integration": "Native plugin (presets, tools, guards)",
+      "logo": "docs/assets/logos/deepseek-harness.svg",
+      "guide": "docs/guides/dsh.md",
+      "tests": {
+        "passed": 138,
+        "total": 138,
+        "failed": 0
+      },
+      "packageVerify": {
+        "total": 296,
+        "passed": 296,
+        "failed": 0,
+        "exitCode": 0
+      },
+      "installerDryRun": null,
+      "mcpBridge": {
+        "present": false,
+        "pass": null,
+        "tools": 0,
+        "detail": "Native DSH plugin (not an MCP package)"
+      },
+      "skillsShipped": 15,
+      "checks": {
+        "passed": 436,
+        "total": 436,
+        "failed": 0
+      },
+      "status": "VERIFIED",
+      "capabilities": {
+        "localVerification": true,
+        "skillsBundle": true,
+        "sharedMcpBridge": false,
+        "liveSessionBridge": true,
+        "hostCliDetected": true
+      },
+      "cli": {
+        "detected": true,
+        "candidate": "dsh",
+        "path": "/usr/bin/dsh",
+        "version": "0.2.2-rc.5"
+      },
+      "liveExternalRuntime": "NOT VERIFIED",
+      "chartColor": "#4D6BFE"
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "code": "OPD",
+      "packageName": "opencode-kentaur-flow",
+      "color": "#F59E0B",
+      "surface": "GUI + CLI",
+      "integration": "Native server plugin + HTTP bridge adapter",
+      "logo": "docs/assets/logos/opencode.svg",
+      "guide": "opencode-kentaur-flow/README.md",
+      "tests": {
+        "passed": 12,
+        "total": 12,
+        "failed": 0
+      },
+      "packageVerify": {
+        "total": 47,
+        "passed": 47,
+        "failed": 0,
+        "exitCode": 0
+      },
+      "installerDryRun": null,
+      "mcpBridge": {
+        "present": false,
+        "pass": null,
+        "tools": 0,
+        "detail": "Native OpenCode server plugin"
+      },
+      "skillsShipped": 15,
+      "checks": {
+        "passed": 61,
+        "total": 61,
+        "failed": 0
+      },
+      "status": "VERIFIED",
+      "capabilities": {
+        "localVerification": true,
+        "skillsBundle": true,
+        "sharedMcpBridge": false,
+        "liveSessionBridge": true,
+        "hostCliDetected": false
+      },
+      "cli": {
+        "detected": false,
+        "candidate": "opencode",
+        "path": null,
+        "version": null
+      },
+      "liveExternalRuntime": "NOT VERIFIED",
+      "chartColor": "#F59E0B"
+    },
+    {
+      "id": "openhands",
+      "name": "OpenHands",
+      "code": "OHD",
+      "packageName": "openhands-kentaur-flow",
+      "color": "#10B981",
+      "surface": "GUI + CLI",
+      "integration": "Skills + rules/agents + MCP bridge",
+      "logo": "docs/assets/logos/openhands.svg",
+      "guide": "openhands-kentaur-flow/README.md",
+      "tests": {
+        "passed": 1,
+        "total": 1,
+        "failed": 0
+      },
+      "packageVerify": null,
+      "installerDryRun": {
+        "pass": true,
+        "skillsInstalled": 16,
+        "destination": ".agents/skills"
+      },
+      "mcpBridge": {
+        "present": true,
+        "pass": true,
+        "tools": 13,
+        "toolNames": [
+          "kentaur_flow_graph_status",
+          "kentaur_flow_graph_index",
+          "kentaur_flow_graph_query",
+          "kentaur_flow_graph_node",
+          "kentaur_flow_graph_neighbors",
+          "kentaur_flow_graph_path",
+          "kentaur_flow_graph_summary",
+          "kentaur_flow_memory_brief",
+          "kentaur_flow_keeper_add",
+          "kentaur_flow_keeper_search",
+          "kentaur_flow_keeper_get",
+          "kentaur_flow_rulebook_read",
+          "kentaur_flow_rulebook_search"
+        ],
+        "serverInfo": {
+          "name": "openhands-kentaur-flow",
+          "version": "0.1.0",
+          "harness": "OpenHands"
+        },
+        "keeperSearchOk": true,
+        "nonEditorIndexRefused": true
+      },
+      "skillsShipped": 15,
+      "checks": {
+        "passed": 5,
+        "total": 5,
+        "failed": 0
+      },
+      "status": "VERIFIED",
+      "capabilities": {
+        "localVerification": true,
+        "skillsBundle": true,
+        "sharedMcpBridge": true,
+        "liveSessionBridge": false,
+        "hostCliDetected": false
+      },
+      "cli": {
+        "detected": false,
+        "candidate": "openhands",
+        "path": null,
+        "version": null
+      },
+      "liveExternalRuntime": "NOT VERIFIED",
+      "chartColor": "#10B981"
+    },
+    {
+      "id": "openharness",
+      "name": "OpenHarness",
+      "code": "OHR",
+      "packageName": "openharness-kentaur-flow",
+      "color": "#14B8A6",
+      "surface": "CLI / TUI",
+      "integration": "Plugin manifest + agents/commands/skills + MCP bridge",
+      "logo": "docs/assets/logos/openharness.svg",
+      "guide": "openharness-kentaur-flow/README.md",
+      "tests": {
+        "passed": 1,
+        "total": 1,
+        "failed": 0
+      },
+      "packageVerify": null,
+      "installerDryRun": {
+        "pass": true,
+        "skillsInstalled": 16,
+        "destination": ".openharness/skills"
+      },
+      "mcpBridge": {
+        "present": true,
+        "pass": true,
+        "tools": 13,
+        "toolNames": [
+          "kentaur_flow_graph_status",
+          "kentaur_flow_graph_index",
+          "kentaur_flow_graph_query",
+          "kentaur_flow_graph_node",
+          "kentaur_flow_graph_neighbors",
+          "kentaur_flow_graph_path",
+          "kentaur_flow_graph_summary",
+          "kentaur_flow_memory_brief",
+          "kentaur_flow_keeper_add",
+          "kentaur_flow_keeper_search",
+          "kentaur_flow_keeper_get",
+          "kentaur_flow_rulebook_read",
+          "kentaur_flow_rulebook_search"
+        ],
+        "serverInfo": {
+          "name": "openharness-kentaur-flow",
+          "version": "0.1.0",
+          "harness": "OpenHarness"
+        },
+        "keeperSearchOk": true,
+        "nonEditorIndexRefused": true
+      },
+      "skillsShipped": 15,
+      "checks": {
+        "passed": 5,
+        "total": 5,
+        "failed": 0
+      },
+      "status": "VERIFIED",
+      "capabilities": {
+        "localVerification": true,
+        "skillsBundle": true,
+        "sharedMcpBridge": true,
+        "liveSessionBridge": false,
+        "hostCliDetected": false
+      },
+      "cli": {
+        "detected": false,
+        "candidate": "openharness",
+        "path": null,
+        "version": null
+      },
+      "liveExternalRuntime": "NOT VERIFIED",
+      "chartColor": "#14B8A6"
+    },
+    {
+      "id": "goose",
+      "name": "Goose",
+      "code": "GOO",
+      "packageName": "goose-kentaur-flow",
+      "color": "#3ECC5F",
+      "surface": "GUI + CLI",
+      "integration": "Skills + .goosehints + recipe + MCP bridge",
+      "logo": "docs/assets/logos/goose.svg",
+      "guide": "goose-kentaur-flow/README.md",
+      "tests": {
+        "passed": 1,
+        "total": 1,
+        "failed": 0
+      },
+      "packageVerify": null,
+      "installerDryRun": {
+        "pass": true,
+        "skillsInstalled": 16,
+        "destination": ".goose/skills"
+      },
+      "mcpBridge": {
+        "present": true,
+        "pass": true,
+        "tools": 13,
+        "toolNames": [
+          "kentaur_flow_graph_status",
+          "kentaur_flow_graph_index",
+          "kentaur_flow_graph_query",
+          "kentaur_flow_graph_node",
+          "kentaur_flow_graph_neighbors",
+          "kentaur_flow_graph_path",
+          "kentaur_flow_graph_summary",
+          "kentaur_flow_memory_brief",
+          "kentaur_flow_keeper_add",
+          "kentaur_flow_keeper_search",
+          "kentaur_flow_keeper_get",
+          "kentaur_flow_rulebook_read",
+          "kentaur_flow_rulebook_search"
+        ],
+        "serverInfo": {
+          "name": "goose-kentaur-flow",
+          "version": "0.1.0",
+          "harness": "Goose"
+        },
+        "keeperSearchOk": true,
+        "nonEditorIndexRefused": true
+      },
+      "skillsShipped": 15,
+      "checks": {
+        "passed": 5,
+        "total": 5,
+        "failed": 0
+      },
+      "status": "VERIFIED",
+      "capabilities": {
+        "localVerification": true,
+        "skillsBundle": true,
+        "sharedMcpBridge": true,
+        "liveSessionBridge": false,
+        "hostCliDetected": false
+      },
+      "cli": {
+        "detected": false,
+        "candidate": "goose",
+        "path": null,
+        "version": null
+      },
+      "liveExternalRuntime": "NOT VERIFIED",
+      "chartColor": "#3ECC5F"
+    },
+    {
+      "id": "hermesagent",
+      "name": "Hermes Agent",
+      "code": "HMA",
+      "packageName": "hermesagent-kentaur-flow",
+      "color": "#8B5CF6",
+      "surface": "CLI / chat",
+      "integration": "Skills + plugin bundle + MCP bridge",
+      "logo": "docs/assets/logos/hermes-agent.svg",
+      "guide": "hermesagent-kentaur-flow/README.md",
+      "tests": {
+        "passed": 1,
+        "total": 1,
+        "failed": 0
+      },
+      "packageVerify": null,
+      "installerDryRun": {
+        "pass": true,
+        "skillsInstalled": 16,
+        "destination": ".hermes/skills"
+      },
+      "mcpBridge": {
+        "present": true,
+        "pass": true,
+        "tools": 13,
+        "toolNames": [
+          "kentaur_flow_graph_status",
+          "kentaur_flow_graph_index",
+          "kentaur_flow_graph_query",
+          "kentaur_flow_graph_node",
+          "kentaur_flow_graph_neighbors",
+          "kentaur_flow_graph_path",
+          "kentaur_flow_graph_summary",
+          "kentaur_flow_memory_brief",
+          "kentaur_flow_keeper_add",
+          "kentaur_flow_keeper_search",
+          "kentaur_flow_keeper_get",
+          "kentaur_flow_rulebook_read",
+          "kentaur_flow_rulebook_search"
+        ],
+        "serverInfo": {
+          "name": "hermesagent-kentaur-flow",
+          "version": "0.1.0",
+          "harness": "Hermes Agent"
+        },
+        "keeperSearchOk": true,
+        "nonEditorIndexRefused": true
+      },
+      "skillsShipped": 15,
+      "checks": {
+        "passed": 5,
+        "total": 5,
+        "failed": 0
+      },
+      "status": "VERIFIED",
+      "capabilities": {
+        "localVerification": true,
+        "skillsBundle": true,
+        "sharedMcpBridge": true,
+        "liveSessionBridge": false,
+        "hostCliDetected": false
+      },
+      "cli": {
+        "detected": false,
+        "candidate": "hermes",
+        "path": null,
+        "version": null
+      },
+      "liveExternalRuntime": "NOT VERIFIED",
+      "chartColor": "#8B5CF6"
+    },
+    {
+      "id": "openclaw",
+      "name": "OpenClaw",
+      "code": "CLW",
+      "packageName": "openclaw-kentaur-flow",
+      "color": "#E43D36",
+      "surface": "CLI / gateway",
+      "integration": "Skills + plugin metadata + MCP bridge",
+      "logo": "docs/assets/logos/openclaw.svg",
+      "guide": "openclaw-kentaur-flow/README.md",
+      "tests": {
+        "passed": 1,
+        "total": 1,
+        "failed": 0
+      },
+      "packageVerify": null,
+      "installerDryRun": {
+        "pass": true,
+        "skillsInstalled": 16,
+        "destination": ".openclaw/skills"
+      },
+      "mcpBridge": {
+        "present": true,
+        "pass": true,
+        "tools": 13,
+        "toolNames": [
+          "kentaur_flow_graph_status",
+          "kentaur_flow_graph_index",
+          "kentaur_flow_graph_query",
+          "kentaur_flow_graph_node",
+          "kentaur_flow_graph_neighbors",
+          "kentaur_flow_graph_path",
+          "kentaur_flow_graph_summary",
+          "kentaur_flow_memory_brief",
+          "kentaur_flow_keeper_add",
+          "kentaur_flow_keeper_search",
+          "kentaur_flow_keeper_get",
+          "kentaur_flow_rulebook_read",
+          "kentaur_flow_rulebook_search"
+        ],
+        "serverInfo": {
+          "name": "openclaw-kentaur-flow",
+          "version": "0.1.0",
+          "harness": "OpenClaw"
+        },
+        "keeperSearchOk": true,
+        "nonEditorIndexRefused": true
+      },
+      "skillsShipped": 15,
+      "checks": {
+        "passed": 5,
+        "total": 5,
+        "failed": 0
+      },
+      "status": "VERIFIED",
+      "capabilities": {
+        "localVerification": true,
+        "skillsBundle": true,
+        "sharedMcpBridge": true,
+        "liveSessionBridge": false,
+        "hostCliDetected": false
+      },
+      "cli": {
+        "detected": false,
+        "candidate": "openclaw",
+        "path": null,
+        "version": null
+      },
+      "liveExternalRuntime": "NOT VERIFIED",
+      "chartColor": "#E43D36"
+    },
+    {
+      "id": "cline",
+      "name": "Cline",
+      "code": "CLN",
+      "packageName": "cline-kentaur-flow",
+      "color": "#6366F1",
+      "surface": "IDE + CLI",
+      "integration": "Skills + .clinerules + MCP config + SDK example",
+      "logo": "docs/assets/logos/cline.svg",
+      "guide": "cline-kentaur-flow/README.md",
+      "tests": {
+        "passed": 1,
+        "total": 1,
+        "failed": 0
+      },
+      "packageVerify": null,
+      "installerDryRun": {
+        "pass": true,
+        "skillsInstalled": 16,
+        "destination": ".cline/skills"
+      },
+      "mcpBridge": {
+        "present": true,
+        "pass": true,
+        "tools": 13,
+        "toolNames": [
+          "kentaur_flow_graph_status",
+          "kentaur_flow_graph_index",
+          "kentaur_flow_graph_query",
+          "kentaur_flow_graph_node",
+          "kentaur_flow_graph_neighbors",
+          "kentaur_flow_graph_path",
+          "kentaur_flow_graph_summary",
+          "kentaur_flow_memory_brief",
+          "kentaur_flow_keeper_add",
+          "kentaur_flow_keeper_search",
+          "kentaur_flow_keeper_get",
+          "kentaur_flow_rulebook_read",
+          "kentaur_flow_rulebook_search"
+        ],
+        "serverInfo": {
+          "name": "cline-kentaur-flow",
+          "version": "0.1.0",
+          "harness": "Cline"
+        },
+        "keeperSearchOk": true,
+        "nonEditorIndexRefused": true
+      },
+      "skillsShipped": 15,
+      "checks": {
+        "passed": 5,
+        "total": 5,
+        "failed": 0
+      },
+      "status": "VERIFIED",
+      "capabilities": {
+        "localVerification": true,
+        "skillsBundle": true,
+        "sharedMcpBridge": true,
+        "liveSessionBridge": false,
+        "hostCliDetected": false
+      },
+      "cli": {
+        "detected": false,
+        "candidate": "cline",
+        "path": null,
+        "version": null
+      },
+      "liveExternalRuntime": "NOT VERIFIED",
+      "chartColor": "#6366F1"
+    }
+  ],
+  "benchmarks": {
+    "flowGraph": {
+      "benchmark": "kentaur-flow-native-flow-graph",
+      "kind": "local micro-benchmark (not cross-host/model)",
+      "recordedAt": "2026-12-28T19:35:19.310Z",
+      "node": "v24.22.3",
+      "platform": "linux-x64",
+      "workspace": "deterministic-temp-fixture (120 js files)",
+      "sourceFiles": 120,
+      "sourceBytes": 72200,
+      "indexMs": 984.97,
+      "statusMs": 191.14,
+      "queryMs": 2.2,
+      "memoryBriefMs": 599.6,
+      "memoryBriefChars": 2334,
+      "briefToSourceRatio": 0.0323,
+      "graphStats": {
+        "files": 120,
+        "symbols": 1200,
+        "modules": 0,
+        "edges": 2280,
+        "byLanguage": {
+          "javascript": 120
+        }
+      },
+      "fresh": true,
+      "topQuery": "fn0_8",
+      "notes": [
+        "Measured locally with scripts/benchmark-flow-graph.mjs on this machine only.",
+        "No comparison against other harnesses/models was run; external benchmark claims are NOT VERIFIED."
+      ]
+    },
+    "flowGraphStatus": "VERIFIED_LOCAL_MEASUREMENT"
+  },
+  "assets": {
+    "logos": [
+      "docs/assets/logos/deepseek-harness.svg",
+      "docs/assets/logos/opencode.svg",
+      "docs/assets/logos/openhands.svg",
+      "docs/assets/logos/openharness.svg",
+      "docs/assets/logos/goose.svg",
+      "docs/assets/logos/hermes-agent.svg",
+      "docs/assets/logos/openclaw.svg",
+      "docs/assets/logos/cline.svg",
+      "docs/assets/logos/kentaur-ai-studio.svg"
+    ],
+    "branding": [
+      "docs/assets/branding/kentaur-flow-mark-dark.svg",
+      "docs/assets/branding/kentaur-flow-mark-light.svg",
+      "docs/assets/branding/kentaur-flow-wordmark-dark.svg",
+      "docs/assets/branding/kentaur-flow-wordmark-light.svg"
+    ]
+  }
+}

@@ -1,8 +1,44 @@
-# Kentaur Flow benchmarks and capability evidence
+# Kentaur Flow benchmarks and verification data
 
-All numbers below are **local measurements or explicitly labeled unknowns**. Nothing here is a
-cross-vendor model ranking, and no benchmark score is invented. Re-run the script on your own host
+All numbers below are local measurements or explicitly labeled unknowns. Nothing here is a
+cross-vendor model ranking, and no benchmark score is invented. Re-run the scripts on your host
 before using a number in a decision.
+
+## Local verification dashboard
+
+Reproduce the dashboard and raw data with:
+
+```bash
+node scripts/verify-harness-matrix.mjs
+```
+
+Outputs:
+
+- Dashboard: [`docs/assets/charts/harness-comparison.svg`](assets/charts/harness-comparison.svg)
+- Machine-readable data: [`docs/data/harness-comparison.json`](data/harness-comparison.json)
+
+The script executes local checks only and records `VERIFIED` only for checks that actually ran in
+this checkout: Flow/OpenCode tests, package verification, each portable package's test, installer
+dry-run and shared MCP server handshake, read-only host CLI detection and the Flow Graph
+micro-benchmark. It never installs external harnesses and never uses the network.
+
+Latest local run recorded `2026-12-28T19:34:45.160Z`: 8 of 8 harnesses **`VERIFIED`**, 527 of 527 local
+checks passed. Per-harness metrics are in
+[`docs/data/harness-comparison.json`](data/harness-comparison.json); the README table and chart are
+generated from those real measurements.
+
+| Verification dimension | Scope | Status |
+|---|---|---|
+| Flow native plugin tests and package verification | DSH preset/tool/guard/bridge suites | `VERIFIED` in local matrix |
+| OpenCode adapter tests and package verification | OpenCode plugin tests/verify checks | `VERIFIED` in local matrix |
+| Portable package tests, installer dry-runs, MCP bridge handshake | OpenHands, OpenHarness, Goose, Hermes Agent, OpenClaw, Cline | `VERIFIED` in local matrix |
+| Host CLI detection (`command -v` + `--version`) | Read-only PATH probe | `VERIFIED` (only `dsh 0.2.2-rc.5` detected on this host) |
+| Live authenticated external harness runtime | OpenHands, OpenHarness, Goose, Hermes Agent, OpenClaw, Cline | `NOT VERIFIED` (not installed on this host) |
+| Live authenticated DSH/OpenCode model/session runs | Requires live service/auth | `NOT VERIFIED` in this offline report |
+| Model quality, pricing and model benchmark rankings | Not bundled; Leader must verify live from cited sources | `NOT VERIFIED` |
+
+Local verification proves repository behavior in this environment, not external harness runtime
+integration. External runtime checks remain `NOT VERIFIED` until installed and run separately.
 
 ## Native Flow Graph micro-benchmark (measured locally)
 
@@ -15,49 +51,21 @@ node scripts/benchmark-flow-graph.mjs --workspace /absolute/path/to/repo
 ```
 
 Default fixture: deterministic temporary workspace with 120 JavaScript files, 10 exported functions
-each (1,200 symbols). Last local run recorded `2026-12-28T18:48:38.462Z` on Node `v24.22.3`,
-`linux-x64`:
+each (1,200 symbols). Latest local run (`2026-12-28T19:35:19.310Z`, Node `v24.22.3`, `linux-x64`):
+index `984.97 ms`, freshness `191.14 ms`, symbol query `2.2 ms`,
+memory brief `599.6 ms` (`2334` chars,
+`3.23%` of `72200` source bytes). Full fields are
+in `benchmarks.flowGraph` inside [`docs/data/harness-comparison.json`](data/harness-comparison.json).
 
-| Metric | Measured result | Status |
-|---|---|---|
-| Index 120 files / 1,200 symbols / 2,280 edges | 624.05 ms | Measured locally (single run, warm filesystem) |
-| Freshness check | 81.92 ms (`fresh=true`) | Measured locally |
-| Symbol query (`fn0_8`) | 2.51 ms | Measured locally |
-| Compact memory brief | 177.30 ms, 2,334 chars | Measured locally |
-| Memory brief / source byte ratio | 3.23% (2,334 / 72,200 bytes) | Measured locally |
-| Cross-host performance | Not tested | `NOT VERIFIED` |
-| Token/cost savings vs other harnesses or whole-file reading | Not tested as an end-to-end model run | `NOT VERIFIED` |
-| Model quality/benchmark scores for harness/provider models | Not bundled; Leader must verify live | `NOT VERIFIED` |
+The micro-benchmark is dependency-free and runs on one fixture. Cross-host timing, end-to-end model
+token/cost savings and comparisons against other harnesses remain `NOT VERIFIED`.
 
-These timings are a dependency-free local micro-benchmark on one fixture; they are not a claim about
-other repos, hardware, models, or end-to-end task latency. Local fixture only; cross-harness/model
-performance and budget savings remain **`NOT VERIFIED`** until independently measured.
-
-## Harness capability matrix (evidence status)
-
-`capabilities/harnesses.json` is the editable capability registry surfaced by
-`session_bridge_harnesses`. Live session control is implemented for DSH (Host `sessionController`)
-and OpenCode (HTTP API adapter). The remaining harness packages are portable skill/rule/MCP
-integrations: live session create/rename/model control is `NOT VERIFIED` and honestly reported as
-unavailable by the bridge.
-
-| Harness | Code | Package | Live session bridge | Live harness smoke test |
-|---|---|---|---|---|
-| DeepSeek Harness | `DSH` | native plugin in this repo | Yes | Offline tests verified; live authenticated run `NOT VERIFIED` in this checkout |
-| OpenCode Desktop/server | `OPD` | `opencode-kentaur-flow/` | Yes (HTTP API) | Adapter tests verified with mocks; live server `NOT VERIFIED` here |
-| OpenHands | `OHD` | `openhands-kentaur-flow/` | Registry/package only | MCP/install/offline tests verified; live OpenHands `NOT VERIFIED` |
-| OpenHarness | `OHR` | `openharness-kentaur-flow/` | Registry/package only | MCP/install/offline tests verified; live OpenHarness `NOT VERIFIED` |
-| Goose | `GOO` | `goose-kentaur-flow/` | Registry/package only | MCP/install/offline tests verified; live Goose `NOT VERIFIED` |
-| Hermes Agent | `HMA` | `hermesagent-kentaur-flow/` | Registry/package only | MCP/install/offline tests verified; live Hermes `NOT VERIFIED` |
-| OpenClaw | `CLW` | `openclaw-kentaur-flow/` | Registry/package only | MCP/install/offline tests verified; live OpenClaw `NOT VERIFIED` |
-| Cline | `CLN` | `cline-kentaur-flow/` | Registry/package only | MCP/install/offline tests verified; live Cline `NOT VERIFIED` |
-
-## Model pricing/quality evidence policy
+## Model pricing and quality evidence policy
 
 No model scores or prices are bundled. Leader (`kflow`) must use live harness model lists plus cited
 evidence from artificialanalysis.ai, arena.ai, openrouter.ai or benchlm.ai when available:
 free models first (quality-reviewed), then subscribed models explicitly covered by the owner's plan,
 then cheapest paid; refuse any model above **$1 per 1M input OR output tokens** unless currently free
-or covered by a confirmed owner subscription/token plan. Missing pricing evidence is refused for paid
-selection. Model benchmark/pricing claims in this repository are **`NOT VERIFIED`** unless rechecked
-live by the Leader at decision time.
+or covered by a confirmed owner subscription/token plan. Missing pricing evidence is refused for
+paid selection. Model benchmark/pricing claims in this repository are `NOT VERIFIED` unless
+rechecked live by the Leader at decision time.

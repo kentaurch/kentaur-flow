@@ -1,0 +1,81 @@
+# DeepSeek Harness (DSH) installation guide
+
+<img src="../assets/logos/deepseek-harness.svg" alt="DeepSeek Harness logo" width="64" height="64">
+
+[Back to Kentaur Flow overview](../../README.md) · [All harness guides](../harnesses.md)
+
+Kentaur Flow runs as a native bundle for **DeepSeek Harness (DSH)** (`DSH`). It adds the complete
+multi-role workflow: 11 read-only/editor presets, Flow Graph/Keeper tools, the 12-tool session
+bridge, universal rulebook, run ledger, role guards and Skill bundle.
+
+## Requirements
+
+- DeepSeek Harness `0.2.2-rc.5` (tested; other `0.2.x` versions may work but are unverified) and
+  Node.js `>=22`.
+- An initialized DSH profile (for example `web`).
+- **Kentaur AI Studio** for Designer UI evidence and screenshot tools:
+  <https://github.com/kentaurch/kentaur-ai-studio>.
+- Optional **Playwright MCP** + Chromium cache for QA/EGM and Tester local-app checks
+  (`playwright-mcp` on `PATH`, or set `DSH_PLAYWRIGHT_MCP_CLI` and `PLAYWRIGHT_BROWSERS_PATH`).
+
+## Installation
+
+```bash
+# 1. Obtain Kentaur Flow and the optional Kentaur AI Studio companion
+git clone https://github.com/kentaurch/kentaur-flow.git
+git clone https://github.com/kentaurch/kentaur-ai-studio.git
+
+# 2. Verify or initialize the target DSH profile
+DSH_HOME="$HOME/.dsh" dsh plugin --profile web list
+
+# 3. Install Kentaur Flow and link Kentaur AI Studio into the same profile
+DSH_HOME="$HOME/.dsh" node ./kentaur-flow/bin/install.mjs \
+  --profile web \
+  --ai-studio-dir "$(pwd)/kentaur-ai-studio"
+
+# 4. Verify the composed config before restarting DSH
+DSH_HOME="$HOME/.dsh" dsh --profile web --dump-config | \
+  grep -E 'preset-cybersecurity|preset-teaching|preset-research|preset-kflow|preset-deep-scan-editor|preset-wide-scan-editor|dsh-session-bridge|dsh-flow-graph'
+
+# 5. Restart the DSH service/process only when no sessions are running and you approve it
+```
+
+The installer records its changes in `$DSH_HOME/.kentaur-flow-install.json`.
+
+### Installer options
+
+| Option | Meaning |
+|---|---|
+| `--profile <name>` | DSH profile to modify (default `web`) |
+| `--ai-studio-dir <path>` | Optional local checkout of `kentaur-ai-studio` to link, add to dependencies and add to bundles |
+| `--skills-dir <path>` | Override where role skills are copied (default profile skills directory) |
+| `--no-skills` | Skip copying role skills (bundle/plugin only) |
+| `--keep-config` | Do not touch existing profile package entries beyond adding the bundle |
+| `--dry-run` | Print planned changes without writing |
+| `--force` | Replace a conflicting local plugin link |
+
+## Uninstall
+
+```bash
+DSH_HOME="$HOME/.dsh" node ./kentaur-flow/bin/uninstall.mjs --profile web
+```
+
+## DSH-specific capabilities
+
+- **Native presets:** Leader `kflow`, Coordinator `orchestrator`, Designer `designer`, Deep Scan
+  Editor `deep-scan-editor`, Wide Scan Editor `wide-scan-editor`, Researcher `research`, Pentester
+  `cybersecurity`, QA/EGM `egm`, Tester `tester` subagent, Keeper Agent `custodian`, Trainer
+  `teaching`.
+- **Host tools:** 17 KFlow operations tools, 11 native Flow Graph/Keeper tools and 12 bounded
+  session-bridge tools (`session_bridge_harnesses`, `session_bridge_list`,
+  `session_bridge_inspect`, `session_bridge_create`, `session_bridge_rename`,
+  `session_bridge_models`, `session_bridge_select_model`, `session_bridge_send`,
+  `session_bridge_wait`, `session_bridge_read_tail`, `session_bridge_read_evidence`,
+  `session_bridge_bootstrap_roles`).
+- **Role boundary enforcement:** read-only lock at session start, internet allowlist for Leader
+  and Researcher only, Playwright local-target guard for QA/Tester and fail-closed validation in
+  `plugin/guards.js`.
+- **Validation:** `npm test`, `npm run verify`, `npm run check`.
+
+Live authenticated DSH session runs are environment-specific and must be verified on your own
+host after installation.
