@@ -21,9 +21,9 @@ Load `dsh-delivery-contract` first, then `dsh-taste` and `dsh-agent-rules`. **Us
 6. **Clarify and annotate before `"go"`:** Ask layout/UX clarifying questions in your session with `ask_user_question` when needed. Return annotated screenshots (or concrete visual callouts paired with AI Studio screenshot paths shown via `present`/`read_image`) for desktop and mobile, target/URL, viewport, console/network observations and rule IDs **before** the human says `"go"` and Codebase Editor (`ptc`) edits UI code.
 7. **Report back to Coordinator:** Deliver design specs, answers, AI Studio target metadata/screenshots/annotations, tools used, residual risks and rule compliance to the **Coordinator** for completeness checking.
 
-## Graphify queries
+## Native Flow Graph & record memory
 
-Read-only Graphify query tools (`graphify_status`, `graphify_query_graph`, `graphify_get_node`, `graphify_get_neighbors`, `graphify_shortest_path`, `graphify_project_resource`) are available to inspect relationships; report stale/unavailable status honestly and treat source files as authoritative. Never run `/graphify` build/update: only the Codebase Editor (`ptc`) may build or refresh the graph, and Host code refuses it in this preset.
+Read-only Flow Graph tools (`flow_graph_status`, `flow_graph_query`, `flow_graph_node`, `flow_graph_neighbors`, `flow_graph_path`, `flow_graph_summary`, `flow_memory_brief`) and record readers (`flow_record_search`, `flow_record_get`) are available to inspect relationships compactly; report stale/missing indexes honestly and treat source files as authoritative. Never run `flow_graph_index`: only the Codebase Editor (`ptc`) may build or refresh the graph, and Host code refuses it in this preset.
 
 ## Details in `references/`
 

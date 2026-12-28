@@ -44,11 +44,11 @@ const GATES = Object.freeze(['G0', 'G1', 'G2', 'G3', 'G4', 'G5', 'G_BUDGET', 'GN
 const STATUSES = Object.freeze(['PASS', 'FAIL', 'BLOCKED', 'N/A', 'WAIVED'])
 const VERDICTS = Object.freeze(['PASS', 'FAIL', 'BLOCKED'])
 const REQUIRED_FINAL_GATES = Object.freeze(['G1', 'G2', 'G3', 'G4', 'G5', 'G_BUDGET', 'GN'])
-const READ_ONLY_ROLES = Object.freeze(['evaluator', 'orchestrator', 'designer', 'custodian', 'egr', 'egr-readonly', 'user-tester'])
+const READ_ONLY_ROLES = Object.freeze(['evaluator', 'orchestrator', 'designer', 'custodian', 'egm', 'user-tester'])
 /** Dedicated role presets whose new sessions are locked read-only at creation. */
-export const START_LOCKED_PRESETS = Object.freeze(['evaluator', 'orchestrator', 'designer', 'custodian', 'egr', 'egr-readonly', 'user-tester'])
+export const START_LOCKED_PRESETS = Object.freeze(['evaluator', 'orchestrator', 'designer', 'custodian', 'egm', 'user-tester'])
 /** QA/EGM presets allowed to use the mounted Playwright browser tools. */
-export const QA_BROWSER_PRESETS = Object.freeze(['egr', 'user-tester'])
+export const QA_BROWSER_PRESETS = Object.freeze(['egm', 'user-tester'])
 /** Namespaced prefix of the Playwright MCP tools mounted only in QA presets. */
 export const PLAYWRIGHT_TOOL_PREFIX = 'mcp__playwright__'
 /** Playwright tools denied in QA presets (arbitrary code or host file access). */
@@ -70,11 +70,10 @@ export const EXTERNAL_SUBAGENT_DENIED_PRESETS = Object.freeze([
   'orchestrator',
   'designer',
   'custodian',
-  'egr',
-  'egr-readonly',
+  'egm',
   'user-tester',
 ])
-const QA_EVIDENCE_PRESETS = Object.freeze(['egr', 'user-tester'])
+const QA_EVIDENCE_PRESETS = Object.freeze(['egm', 'user-tester'])
 /** Graphify command name registered by the profile's pinned dsh-graphify plugin. */
 export const GRAPHIFY_COMMAND_NAME = 'graphify'
 /** The only role preset allowed to build or refresh the Graphify graph. */
@@ -144,7 +143,7 @@ export const TOOL_NAMES = Object.freeze([
 
 /** In-memory approved Playwright target origins; empty fails closed. */
 const playwrightTargetState = createPlaywrightGuardState()
-const PLAYWRIGHT_TARGET_APPROVER_PRESETS = Object.freeze(['egr', 'evaluator'])
+const PLAYWRIGHT_TARGET_APPROVER_PRESETS = Object.freeze(['egm', 'evaluator'])
 
 /** Test helper: clear all in-memory approved Playwright targets. */
 export function resetPlaywrightTargetsForTests() {
@@ -393,7 +392,7 @@ function requireQaEvidenceRole(ctx, exec) {
   const agent = callerAgent(exec)
   const preset = activePreset(ctx, agent)
   if (!QA_EVIDENCE_PRESETS.includes(preset ?? '')) {
-    throw new ToolInputError(`qa_evidence_write requires QA/EGM (egr) or User Tester (user-tester) (active preset: ${preset ?? 'unknown'})`)
+    throw new ToolInputError(`qa_evidence_write requires QA/EGM (egm) or User Tester (user-tester) (active preset: ${preset ?? 'unknown'})`)
   }
   const permission = inspectPermission(ctx, agent.session)
   if (!permission.readOnly) {
@@ -627,7 +626,7 @@ export function qaBrowserToolRefusal(ctx, toolName, agent) {
   if (typeof toolName !== 'string' || !toolName.startsWith(PLAYWRIGHT_TOOL_PREFIX)) return undefined
   const preset = agent ? activePreset(ctx, agent) : null
   if (!QA_BROWSER_PRESETS.includes(preset ?? '')) {
-    return `Playwright browser tools are restricted to QA/EGM (egr) and the user-tester subagent (active preset: ${preset ?? 'unknown'})`
+    return `Playwright browser tools are restricted to QA/EGM (egm) and the user-tester subagent (active preset: ${preset ?? 'unknown'})`
   }
   if (PLAYWRIGHT_DENIED_TOOLS.includes(toolName)) {
     return `the ${toolName} browser tool is disabled for QA/user-tester safety: arbitrary code and host file access are not allowed`
@@ -2036,7 +2035,7 @@ export function createToolDefinitions(ctx) {
       async execute(args, exec) {
         const agent = callerAgent(exec)
         const preset = activePreset(ctx, agent)
-        if (preset !== 'egr') {
+        if (preset !== 'egm') {
           throw new ToolInputError(`egm_reviewer_retire requires EGM mode (active preset: ${preset ?? 'unknown'})`)
         }
         const subagentId = requireNonEmptyString(args?.subagentId, 'subagentId', 200)
@@ -2151,7 +2150,7 @@ export function createToolDefinitions(ctx) {
     {
       name: 'qa_evidence_write',
       description:
-        'QA/EGM (egr) and User Tester (user-tester) only: write a plain-text report inside the single configured QA ' +
+        'QA/EGM (egm) and User Tester (user-tester) only: write a plain-text report inside the single configured QA ' +
         'evidence folder outside the project. Read-only role session required. Rejects absolute paths, traversal, ' +
         'symlink escapes, secret-shaped text and oversized content. Project files are never writable through this tool.',
       parameters: {
@@ -2381,7 +2380,7 @@ export function createToolDefinitions(ctx) {
     {
       name: 'playwright_target_approve',
       description:
-        'Approve one exact Playwright test target origin for this running service only. Allowed for QA/EGM (egr) and Reviewer (evaluator) ' +
+        'Approve one exact Playwright test target origin for this running service only. Allowed for QA/EGM (egm) and Reviewer (evaluator) ' +
         'sessions. The live UI approval card shows the exact origin and requires the human to select the exact Approve option with no ' +
         'custom text; typed text (including Approve/No), Reject, Skip, close, or no answer approves nothing. Targets on DSH/internal ' +
         'ports or hosts (including DSH/internal ports, localhost, private/link-local/internal addresses), or hostnames ' +
@@ -2423,7 +2422,7 @@ export function createToolDefinitions(ctx) {
         const preset = activePreset(ctx, agent)
         if (!PLAYWRIGHT_TARGET_APPROVER_PRESETS.includes(preset ?? '')) {
           throw new ToolInputError(
-            `playwright_target_approve requires QA/EGM (egr) or Reviewer (evaluator) preset; active preset: ${preset ?? 'unknown'}`,
+            `playwright_target_approve requires QA/EGM (egm) or Reviewer (evaluator) preset; active preset: ${preset ?? 'unknown'}`,
           )
         }
         let origin

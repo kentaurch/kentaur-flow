@@ -86,8 +86,7 @@ export const ROLE_LABELS = Object.freeze({
   orchestrator: 'Coordinator',
   designer: 'Artist',
   ptc: 'Editor',
-  egr: 'QA',
-  'egr-readonly': 'Goldfish Reviewer',
+  egm: 'QA/EGM',
   custodian: 'Custodian',
 })
 
@@ -958,7 +957,7 @@ export function createToolDefinitions(deps) {
         type: 'object',
         properties: {
           cwd: { type: 'string', minLength: 1, description: 'Absolute workspace path for the new session.' },
-          agentPreset: { type: 'string', minLength: 1, description: 'Dedicated preset id such as evaluator, orchestrator, designer, ptc, or egr.' },
+          agentPreset: { type: 'string', minLength: 1, description: 'Dedicated preset id such as evaluator, orchestrator, designer, ptc, egm, or custodian.' },
           title: { type: 'string', minLength: 1, description: 'Stable role title, e.g. [COORDINATOR] <project>.' },
           provider: { type: 'string', description: 'Optional model provider id.' },
           model: { type: 'string', description: 'Optional model id (requires provider).' },
@@ -1450,7 +1449,7 @@ export function createToolDefinitions(deps) {
           expectedAgentPreset: {
             type: 'string',
             minLength: 1,
-            description: 'Required target agentPreset id (evaluator, orchestrator, designer, ptc, egr, custodian).',
+            description: 'Required target agentPreset id (evaluator, orchestrator, designer, ptc, egm, custodian).',
           },
           expectedPermission: {
             type: 'string',

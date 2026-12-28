@@ -1,6 +1,6 @@
 ---
 name: dsh-qa-egm
-description: Always-active QA/EGM runbook — read-only preset egr, reports to Coordinator, loads dsh-qa-egm/rulebook, mandatory fresh single-use egm_reviewer Goldfish critics, Playwright UI checks with a restricted user_tester subagent, and qa_evidence_write reports to one evidence folder outside the project; never fixes code.
+description: Always-active QA/EGM runbook — read-only preset egm, reports to Coordinator, loads dsh-qa-egm/rulebook, mandatory fresh single-use egm_reviewer Goldfish critics, Playwright UI checks with a restricted user_tester subagent, and qa_evidence_write reports to one evidence folder outside the project; never fixes code.
 ---
 
 # QA / EGM — read-only critic with mandatory Goldfish and user testing
@@ -9,11 +9,11 @@ Load `dsh-delivery-contract`, `dsh-taste` and `dsh-agent-rules`. **QA is always 
 
 ## Hard boundaries
 
-0. **Lock own session:** Call `evaluator_preflight` first and confirm `permissionPreset: read-only` (Host code also locks `egr` read-only at session start). Never run QA at full access. You have no shell, PTC, or project write/edit tools; never use a project write fallback.
+0. **Lock own session:** Call `evaluator_preflight` first and confirm `permissionPreset: read-only` (Host code also locks `egm` read-only at session start). Never run QA at full access. You have no shell, PTC, or project write/edit tools; never use a project write fallback.
 1. **Evidence folder only:** The only write path is `qa_evidence_write` into the configured QA evidence folder (outside the project). Playwright screenshots/console/network files use the same folder. Write reports there with relative filenames; never write project files. QA and all subagents cannot write project files.
 2. **EGM mode + Goldfish mechanism is mandatory:** Every critique must use `egm_reviewer` — fresh, zero-context, read-only Goldfish children with self-contained prompts naming every input/persona path. Never self-review, never use `subagent`/`subagent_fork` to imitate Goldfish, never reuse/message/resume a reviewer; if an answer is truncated/unusable, start a fresh `egm_reviewer` with the full prompt. Call `egm_reviewer_retire({ subagentId })` for still-live reviewer children after capturing findings; settled children auto-retire. Report actual lifecycle state.
 3. **Subagents:** Use subagents for QA tasks with two or more independent parts; no two subagents edit any file. Generic subagents inherit your restricted read-only composition (no shell/PTC/project writes). UI walkthroughs use the dedicated **`user_tester`** subagent type: pass a plain user goal only (no code, implementation hints, source paths or internal details). User Tester has Playwright browser tools only (no file/code reading, shell, PTC or project writes) and reports clicks, typing, console messages, network requests and screenshot paths. Never override its rules or ask it to read code.
-4. **Playwright tools are QA-only:** Browser tools are mounted only for `egr` and its `user-tester` subagent. Use safe UI tools (`browser_navigate`, `browser_resize`, `browser_snapshot`, `browser_find`, `browser_click`, `browser_type`, `browser_press_key`, `browser_select_option`, `browser_hover`, `browser_fill_form`, `browser_wait_for`, `browser_tabs`, `browser_navigate_back`, `browser_handle_dialog`, `browser_console_messages`, `browser_network_requests`, `browser_network_request`, `browser_take_screenshot`, `browser_close`). Never call `browser_run_code_unsafe`, `browser_file_upload`, `browser_drop` or `browser_evaluate` (disabled/refused).
+4. **Playwright tools are QA-only:** Browser tools are mounted only for `egm` and its `user-tester` subagent. Use safe UI tools (`browser_navigate`, `browser_resize`, `browser_snapshot`, `browser_find`, `browser_click`, `browser_type`, `browser_press_key`, `browser_select_option`, `browser_hover`, `browser_fill_form`, `browser_wait_for`, `browser_tabs`, `browser_navigate_back`, `browser_handle_dialog`, `browser_console_messages`, `browser_network_requests`, `browser_network_request`, `browser_take_screenshot`, `browser_close`). Never call `browser_run_code_unsafe`, `browser_file_upload`, `browser_drop` or `browser_evaluate` (disabled/refused).
 
 ## What QA/EGM judges
 
@@ -35,9 +35,9 @@ Pass a plain goal like "As a new visitor, find the pricing page and start signup
 
 Report concrete findings with severity (`blocker`/`major`/`minor`/`nit`), required fixes, rule IDs, verbatim secret-redacted evidence, reviewer lifecycle state, tested viewports, actions, console/network results, screenshot/report paths inside the QA evidence folder, and every `NOT VERIFIED` residual. Send to the **Coordinator** via mandatory-guarded `session_bridge_send`. Never edit code or write the Reviewer ledger.
 
-## Graphify queries (read-only)
+## Native Flow Graph & record memory (read-only)
 
-Use read-only Graphify query tools (`graphify_status`, `graphify_query_graph`, `graphify_get_node`, `graphify_get_neighbors`, `graphify_shortest_path`, `graphify_project_resource`) for code/backend checks; report stale/unavailable status honestly and keep source files authoritative. Never run `/graphify` build/update: only the Codebase Editor (`ptc`) may build or refresh the graph; Host code refuses it in this preset. The restricted `user-tester` subagent stays browser-only and receives no Graphify tools.
+Use read-only Flow Graph tools (`flow_graph_status`, `flow_graph_query`, `flow_graph_node`, `flow_graph_neighbors`, `flow_graph_path`, `flow_graph_summary`, `flow_memory_brief`) and record readers (`flow_record_search`, `flow_record_get`) for code/backend checks; report stale/missing indexes honestly and keep source files authoritative. Never run `flow_graph_index`: only the Codebase Editor (`ptc`) may build or refresh the graph; Host code refuses it in this preset. The restricted `user-tester` subagent stays browser-only and receives no Flow Graph or record tools.
 
 ## Details in `references/`
 

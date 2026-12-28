@@ -16,11 +16,11 @@ Load `dsh-delivery-contract` first. You are the sole writer inside the confirmed
 5. **Safety invariants, blocked routes & no push:** Preserve all domain safety/isolation gates and existing test assertions. If a model/route is blocked (such as regional `HTTP 403`), report it honestly without fabricating output. Never run `git push` or `git push --force` without explicit human approval.
 6. **Report back to Coordinator:** Return verbatim command outputs, exit codes, `cwd`, UTC timestamps, backup checksums, file count, subagent coverage, merge result, rollback/abort status (if triggered), and `[REDACTED]` secret hygiene to the **Coordinator**.
 
-## Graphify graph (Editor-only)
+## Native Flow Graph (Editor-only build)
 
-Read-only Graphify query tools (`graphify_status`, `graphify_query_graph`, `graphify_get_node`, `graphify_get_neighbors`, `graphify_shortest_path`, `graphify_project_resource`) are mounted for orientation; `graphify_status` stale/unavailable results are reported honestly and source files stay authoritative.
+Read-only native tools (`flow_graph_status`, `flow_graph_query`, `flow_graph_node`, `flow_graph_neighbors`, `flow_graph_path`, `flow_graph_summary`, `flow_memory_brief`, `flow_record_search`, `flow_record_get`) are mounted for orientation; report stale/missing results honestly and keep source files authoritative.
 
-Only the Codebase Editor (`ptc`) may build or refresh the graph: `/graphify build --code-only` for the first/full code index and `/graphify update` for AST-only incremental code refresh. Never request a non-code-only build; the code-only wrapper rejects it. Local code-only indexing requires no `.env`/API keys, and `graphify-out/` stays out of Git.
+Only the Codebase Editor (`ptc`) may run `flow_graph_index` to build or incrementally refresh the local code graph. It is dependency-free, requires no external runtime/API key/network, scans only source/config/doc files while skipping secret and binary files, and stores its index under the Host DSH state directory (never in the project or Git). Use `flow_memory_brief`/`flow_graph_summary` to save tokens, and `flow_record_add` to save compact redacted decisions/handoffs for later roles; never record secrets.
 
 ## Details in `references/`
 

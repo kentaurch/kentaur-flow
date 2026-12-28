@@ -1,8 +1,8 @@
 {
   "name": "dsh-kentaur-flow",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Kentaur Flow for DeepSeek Harness: evidence-first multi-role pipeline with Reviewer, Coordinator, Artist, Editor, QA/EGM, Custodian and restricted User Tester presets, Host operations ledger, Playwright target guard, session bridge and skills.",
+  "description": "Kentaur Flow for DeepSeek Harness: evidence-first multi-role pipeline with native token-saving code-graph engine, Reviewer, Coordinator, Artist, Editor, QA/EGM, Custodian and restricted User Tester presets, Host operations ledger, Playwright target guard, record agent and session bridge.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -12,7 +12,8 @@
     "./evaluator-ops": "./plugin/index.js",
     "./session-bridge": "./session-bridge/index.js",
     "./playwright-guard": "./plugin/playwright-guard.js",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./flow-graph": "./flow-graph/index.js"
   },
   "bin": {
     "dsh-kentaur-flow-install": "./bin/install.mjs",
@@ -31,7 +32,8 @@
     "test",
     "LICENSE",
     "README.md",
-    "THIRD_PARTY_NOTICES.md"
+    "THIRD_PARTY_NOTICES.md",
+    "flow-graph"
   ],
   "scripts": {
     "test": "node scripts/run-tests.mjs",

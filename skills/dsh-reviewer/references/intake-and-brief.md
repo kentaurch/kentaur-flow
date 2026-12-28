@@ -24,7 +24,7 @@ without confirmation/probe.
    `multi-stage/full-stack`), Artist (`designer` preset) activation when UI
    is in scope (`N/A` otherwise), each role session's verified preset,
    permission preset, and confirmed model route (Reviewer, Coordinator `orchestrator`,
-   Editor `ptc`, QA `egr`, Custodian `custodian`, and `designer` if active)?" Give
+   Editor `ptc`, QA `egm`, Custodian `custodian`, and `designer` if active)?" Give
    numbered choices with `[RECOMMENDED]` and `Why:`.
 4. **Branch & budget** — "Target branch, and the current tracked-file count
    (`git ls-files | wc -l`) if the target is Git-backed?"
@@ -35,7 +35,7 @@ without confirmation/probe.
    `session_bridge_inspect` for cwd/preset/permission/model."
 6. **Authority edges** — "Anything explicitly forbidden this run: a protected
    account or bot, a production system, a push, a migration?"
-7. **Preset verification / mismatch** — inspect each role session with `session_bridge_inspect` and confirm the dedicated preset (`evaluator` Reviewer, `orchestrator` Coordinator, `designer` Artist, `ptc` Editor, `egr` QA/EGM, `custodian` Custodian) and read-only boundary. If any session is mismatched, ask the human: **fix sessions first [RECOMMENDED]**, proceed with an explicit waiver recorded verbatim in the ledger, or abort.
+7. **Preset verification / mismatch** — inspect each role session with `session_bridge_inspect` and confirm the dedicated preset (`evaluator` Reviewer, `orchestrator` Coordinator, `designer` Artist, `ptc` Editor, `egm` QA/EGM, `custodian` Custodian) and read-only boundary. If any session is mismatched, ask the human: **fix sessions first [RECOMMENDED]**, proceed with an explicit waiver recorded verbatim in the ledger, or abort.
 
 If an answer is missing, ask again in one focused question. Do not infer it "to
 save a round trip": an inferred scope is an out-of-scope mutation waiting to
@@ -82,7 +82,7 @@ SCOPE      <the LOCKED SCOPE block, pasted>
 DO         <one sentence: what the Editor must produce>
 EDITOR     sessionId=<id>  (or: title=<title>)  — you drive this session over
            dsh-session-bridge; never edit target files yourself.
-QA         always active (egr/EGM mode + mandatory fresh single-use
+QA         always active (egm/EGM mode + mandatory fresh single-use
            egm_reviewer Goldfish reviewers; never reuse/resume; UI/layout =
            N/A when designer=N/A)
 ARTIST     when UI active: must run designer_preflight and use DSH AI Studio

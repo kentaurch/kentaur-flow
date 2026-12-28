@@ -8,7 +8,8 @@
  *   - links the package into the profile's node_modules
  *   - copies the ten Kentaur Flow skills into <DSH_HOME>/skills
  *   - seeds blank rulebook templates only when absent
- *   - optionally installs the code-only Graphify wrapper
+ *   - optionally links a local dsh-ai-studio checkout into the same profile
+ *   - optionally installs the legacy code-only Graphify wrapper when requested
  *   - optionally applies the idempotent dsh-egm compatibility patch
  *
  * It never reads credentials, network state, or live sessions.
@@ -40,7 +41,7 @@ const PACKAGE_ROOT = fileURLToPath(new URL('..', import.meta.url))
 function usage() {
   console.error(
     'usage: node bin/install.mjs [--dsh-home <path>] [--profile <name>] [--package-dir <path>] '
-    + '[--graphify-bin-dir <path>] [--dsh-egm-dir <path>] '
+    + '[--ai-studio-dir <path>] [--graphify-bin-dir <path>] [--dsh-egm-dir <path>] '
     + '[--skip-profile] [--skip-skills] [--skip-rulebook] [--skip-graphify] [--skip-compat]',
   )
 }
@@ -65,6 +66,14 @@ async function main() {
   if (packageInfo.name !== PACKAGE_NAME) {
     throw new Error(`package at ${packageDir} is ${JSON.stringify(packageInfo.name)}, expected ${PACKAGE_NAME}`)
   }
+  let aiStudioDir = null
+  if (typeof args['ai-studio-dir'] === 'string' && args['ai-studio-dir'].trim() !== '') {
+    aiStudioDir = await fs.realpath(path.resolve(args['ai-studio-dir']))
+    const aiStudioInfo = await readJson(path.join(aiStudioDir, 'package.json'))
+    if (aiStudioInfo.name !== 'dsh-ai-studio') {
+      throw new Error(`package at ${aiStudioDir} is ${JSON.stringify(aiStudioInfo.name)}, expected dsh-ai-studio`)
+    }
+  }
 
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+/, 'Z')
   const backupsRoot = path.join(dshHome, 'backups')
@@ -88,6 +97,7 @@ async function main() {
     skills: {},
     rulebook: { createdFiles: [], createdDir: false },
     qaEvidence: { createdDir: false },
+    aiStudio: null,
     graphifyWrapper: null,
     dshEgmCompat: null,
   }
@@ -110,7 +120,28 @@ async function main() {
     profilePackage.dsh.profile = profilePackage.dsh.profile ?? {}
     const bundles = Array.isArray(profilePackage.dsh.profile.bundles) ? [...profilePackage.dsh.profile.bundles] : []
     if (!bundles.includes(PACKAGE_NAME)) bundles.push(PACKAGE_NAME)
+    let aiStudioState = null
+    if (aiStudioDir !== null) {
+      const previousDependency = Object.prototype.hasOwnProperty.call(profilePackage.dependencies, 'dsh-ai-studio')
+        ? profilePackage.dependencies['dsh-ai-studio']
+        : null
+      profilePackage.dependencies['dsh-ai-studio'] = `link:${aiStudioDir}`
+      const bundleAdded = !bundles.includes('dsh-ai-studio')
+      if (bundleAdded) bundles.push('dsh-ai-studio')
+      aiStudioState = {
+        packageDir: aiStudioDir,
+        nodeModulesLink: path.join(profileDir, 'node_modules', 'dsh-ai-studio'),
+        dependencyAdded: previousDependency === null,
+        previousDependency,
+        bundleAdded,
+        linkCreated: false,
+        previousLinkTarget: null,
+      }
+    }
     profilePackage.dsh.profile.bundles = bundles
+    if (aiStudioState !== null) {
+      manifest.aiStudio = { ...aiStudioState, nodeModulesLink: path.join(profileDir, 'node_modules', 'dsh-ai-studio') }
+    }
     await writeJson(packageJsonPath, profilePackage)
     await chownTree(packageJsonPath, profileOwner)
 
@@ -127,6 +158,22 @@ async function main() {
     const linkTarget = path.relative(nodeModules, packageDir)
     await fs.symlink(linkTarget, linkPath)
     await chownTree(linkPath, profileOwner)
+
+    if (aiStudioDir !== null) {
+      const aiLink = path.join(nodeModules, 'dsh-ai-studio')
+      if (await exists(aiLink)) {
+        const stat = await fs.lstat(aiLink)
+        if (!stat.isSymbolicLink()) {
+          throw new Error(`refusing to replace non-symlink at ${aiLink}; move it aside before installing`)
+        }
+        manifest.aiStudio.previousLinkTarget = await fs.readlink(aiLink)
+        await fs.unlink(aiLink)
+      } else {
+        manifest.aiStudio.linkCreated = true
+      }
+      await fs.symlink(path.relative(nodeModules, aiStudioDir), aiLink)
+      await chownTree(aiLink, profileOwner)
+    }
   }
 
   if (!args['skip-skills']) {
@@ -170,8 +217,8 @@ async function main() {
     }
   }
 
-  if (!args['skip-graphify']) {
-    const binDir = path.resolve(typeof args['graphify-bin-dir'] === 'string' ? args['graphify-bin-dir'] : path.join(dshHome, 'bin'))
+  if (!args['skip-graphify'] && typeof args['graphify-bin-dir'] === 'string') {
+    const binDir = path.resolve(args['graphify-bin-dir'])
     const target = path.join(binDir, 'graphify')
     const source = path.join(packageDir, 'bin', 'graphify-code-only')
     let backup = null
@@ -199,6 +246,7 @@ async function main() {
   console.log(`${PACKAGE_NAME} ${packageInfo.version} installed into ${profileDir}`)
   console.log(`backup: ${backupDir}`)
   console.log(`manifest: ${manifestPath}`)
+  if (manifest.aiStudio) console.log(`dsh-ai-studio linked from ${manifest.aiStudio.packageDir}`)
   if (manifest.dshEgmCompat?.skipped) {
     console.log('dsh-egm compatibility patch skipped: dsh-egm is an optional external dependency not present in this profile')
   } else if (manifest.dshEgmCompat?.alreadyCompatible) {

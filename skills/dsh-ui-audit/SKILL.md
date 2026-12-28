@@ -14,7 +14,7 @@ backend, API, automation, MCP or non-UI runs.
 - **Read-only QA:** QA/EGM and every subagent never write project files, never
   run shell/PTC or fix code. Use only `qa_evidence_write` and Playwright's
   configured output directory in the single QA evidence folder.
-- **DSH tools only:** use Playwright MCP safe browser tools through `egr` and
+- **DSH tools only:** use Playwright MCP safe browser tools through `egm` and
   delegate independent UI walkthroughs to `user_tester` with plain user goals
   (no code, source paths, selectors, API routes or implementation hints).
   User Tester has no file/code-reading tools. Never call

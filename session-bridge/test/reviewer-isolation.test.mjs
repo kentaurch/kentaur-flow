@@ -14,6 +14,7 @@ import { pathToFileURL } from 'node:url'
 import { describe, it } from 'node:test'
 
 import { TOOL_NAMES } from '../tools.js'
+import { FLOW_GRAPH_TOOL_NAMES } from '../../flow-graph/index.js'
 
 const dshEgmDir = process.env.DSH_EGM_DIR
 const reviewerToolsPath = dshEgmDir ? path.join(dshEgmDir, 'adapters', 'dsh', 'reviewer-tools.js') : null
@@ -24,7 +25,7 @@ const reviewerTools = reviewerToolsPath !== null && existsSync(reviewerToolsPath
 describe('egm_reviewer tool isolation', { skip: reviewerTools === null ? 'Set DSH_EGM_DIR to an installed dsh-egm package to run this external-dependency check' : false }, () => {
   const { ALLOWED_TOOLS, isAllowed } = reviewerTools ?? {}
   it('isAllowed denies every session_bridge_* tool', () => {
-    for (const name of TOOL_NAMES) {
+    for (const name of [...TOOL_NAMES, ...FLOW_GRAPH_TOOL_NAMES]) {
       assert.equal(isAllowed(name), false, `${name} must stay invisible to Goldfish reviewers`)
     }
     assert.equal(isAllowed('session_bridge_send'), false)

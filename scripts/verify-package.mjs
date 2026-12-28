@@ -36,8 +36,7 @@ const REQUIRED_PRESET_IDS = [
   'preset-designer',
   'preset-custodian',
   'preset-user-tester',
-  'preset-egr',
-  'preset-egr-readonly',
+  'preset-egm',
 ]
 const REQUIRED_SKILLS = [
   'dsh-agent-rules',
@@ -78,7 +77,7 @@ export async function verifyPackage() {
     return { passes, problems: [`package.json unreadable: ${error.message}`] }
   }
   check('package metadata', pkg.name === 'dsh-kentaur-flow' && pkg.license === 'MIT' && pkg.dsh?.bundle?.patch === './cordis.patch.yml', 'expected dsh-kentaur-flow, MIT, bundle patch')
-  for (const key of ['evaluator-ops', 'session-bridge']) {
+  for (const key of ['evaluator-ops', 'session-bridge', 'flow-graph']) {
     check(`export ${key}`, typeof pkg.exports?.[`./${key}`] === 'string' && pkg.exports[`./${key}`].startsWith('./'), `missing ./${key}`)
   }
   check('installer', await fs.stat(path.join(ROOT, 'bin', 'install.mjs')).then(() => true, () => false), 'missing bin/install.mjs')
@@ -86,18 +85,28 @@ export async function verifyPackage() {
   check('license file', await fs.stat(path.join(ROOT, 'LICENSE')).then(() => true, () => false), 'missing LICENSE')
 
   const patch = await fs.readFile(path.join(ROOT, 'cordis.patch.yml'), 'utf8')
-  for (const id of [...REQUIRED_PRESET_IDS, 'dsh-evaluator-ops', 'dsh-session-bridge']) {
+  for (const id of [...REQUIRED_PRESET_IDS, 'dsh-evaluator-ops', 'dsh-flow-graph', 'dsh-session-bridge']) {
     check(`row ${id}`, new RegExp(`^\\s*- id: ${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'm').test(patch), 'missing row in cordis.patch.yml')
   }
   check('ops row package export', patch.includes("name: 'dsh-kentaur-flow/evaluator-ops'"), 'ops row must use dsh-kentaur-flow/evaluator-ops')
   check('session bridge row export', patch.includes("name: 'dsh-kentaur-flow/session-bridge'"), 'session bridge row must use dsh-kentaur-flow/session-bridge')
-  check('egr read-only applyPatch false', /id: preset-egr-readonly[\s\S]*?applyPatch: false/.test(patch), 'egr-readonly must disable applyPatch')
+  check('egm preset id', /id: preset-egm[\s\S]*?\n\s+id: egm\n/.test(patch), 'preset-egm must declare id egm')
+  check('no legacy egr preset', !/preset-egr\b|\begr-readonly\b|id: egr\b/.test(patch), 'legacy egr/egr-readonly preset rows must be absent')
+  check('native flow graph row', patch.includes("name: 'dsh-kentaur-flow/flow-graph'"), 'flow-graph row must use dsh-kentaur-flow/flow-graph')
+  check('flow graph env docs', patch.includes('DSH_FLOW_GRAPH_DIR') && patch.includes('DSH_FLOW_RECORDS_DIR'), 'native engine env variables must be documented')
   check('configurable guard port', patch.includes('KENTAUR_FLOW_GUARD_PORT'), 'guard port must be configurable by environment')
   check('configurable Playwright CLI', patch.includes('DSH_PLAYWRIGHT_MCP_CLI'), 'Playwright MCP command must be configurable')
 
-  for (const file of ['plugin/index.js', 'plugin/playwright-guard.js', 'session-bridge/index.js', 'session-bridge/tools.js', 'compat/apply-dsh-egm-compat.mjs']) {
+  for (const file of ['plugin/index.js', 'plugin/playwright-guard.js', 'session-bridge/index.js', 'session-bridge/tools.js', 'flow-graph/index.js', 'flow-graph/engine.js', 'compat/apply-dsh-egm-compat.mjs']) {
     check(`module ${file}`, await fs.stat(path.join(ROOT, file)).then(() => true, () => false), 'missing')
   }
+  const flowIndex = await fs.readFile(path.join(ROOT, 'flow-graph', 'index.js'), 'utf8')
+  const flowEngine = await fs.readFile(path.join(ROOT, 'flow-graph', 'engine.js'), 'utf8')
+  check('native flow graph tools', ['flow_graph_index', 'flow_graph_query', 'flow_graph_node', 'flow_graph_neighbors', 'flow_graph_path', 'flow_graph_summary', 'flow_memory_brief', 'flow_record_add', 'flow_record_search', 'flow_record_get'].every((name) => flowIndex.includes(`name: '${name}'`)), 'missing native Flow Graph tool definition')
+  check('native flow graph engine', flowEngine.includes('parseSourceFile') && flowEngine.includes('indexWorkspace') && flowEngine.includes('addRecord'), 'native Flow Graph engine exports missing')
+  check('native flow graph no external runtime', !/GRAPHIFY|graphify/i.test(flowEngine), 'native engine must not depend on Graphify')
+  const compat = await fs.readFile(path.join(ROOT, 'compat', 'apply-dsh-egm-compat.mjs'), 'utf8')
+  check('no child reviewer preset patch', compat.includes('REVIEWER_LABEL_PREFIX') && !compat.includes("const REVIEWER_PRESET = 'egr-readonly'"), 'compat patch must remove child preset dependency')
 
   const skillDirs = (await fs.readdir(path.join(ROOT, 'skills'), { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort()
   check('ten skills', JSON.stringify(skillDirs) === JSON.stringify([...REQUIRED_SKILLS].sort()), `found ${skillDirs.join(', ')}`)
@@ -118,6 +127,17 @@ export async function verifyPackage() {
     const text = await fs.readFile(path.join(ROOT, 'rulebook', name), 'utf8')
     check(`blank rulebook ${name}`, !/\[[TA]-\d{4}\]/.test(text) && text.trim() !== '', 'must be a non-empty template without recorded rule IDs')
   }
+
+  const readmePath = path.join(ROOT, 'README.md')
+  const readme = await fs.readFile(readmePath, 'utf8')
+  check('README title', /^# Kentaur Flow\s*$/m.test(readme), 'README H1 must be Kentaur Flow')
+  check('README flowchart', /```mermaid\b/.test(readme), 'README must include a Mermaid flowchart')
+  check('README native graph', readme.includes('flow_graph_index') && readme.includes('flow_record_add'), 'README must document native Flow Graph/record tools')
+  check('README AI Studio repo', readme.includes('https://github.com/kentaurch/dsh-ai-studio'), 'README must link dsh-ai-studio repository')
+  for (const client of ['DeepSeek Harness', 'Claude', 'ChatGPT', 'OpenCode']) {
+    check(`README install ${client}`, readme.toLowerCase().includes(client.toLowerCase()), `README missing install guidance for ${client}`)
+  }
+  check('README no legacy preset name', !readme.includes('egr-readonly') && !/\|\s*`egr`\s*\|/.test(readme), 'README still advertises legacy egr/egr-readonly naming')
 
   const wrapper = path.join(ROOT, 'bin', 'graphify-code-only')
   const wrapperStat = await fs.stat(wrapper).catch(() => null)

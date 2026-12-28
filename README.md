@@ -1,10 +1,46 @@
-# dsh-kentaur-flow
+# Kentaur Flow
 
-Kentaur Flow is a multi-role, evidence-first delivery pipeline packaged as an
-installable DeepSeek Harness (DSH) web-profile bundle. It provides dedicated
-agent presets, Host operations tools, a session bridge, a fail-closed Playwright
-target guard, role/UI-audit skills, blank universal rulebook templates and an
-optional code-only Graphify wrapper.
+Kentaur Flow is a multi-role, evidence-first delivery workflow for DeepSeek Harness (DSH), packaged as the installable `dsh-kentaur-flow` plugin bundle. It combines dedicated agent presets, Host operations tools, a native token-saving code-graph engine, an internal record-agent memory layer, a session bridge, a fail-closed Playwright target guard, role/UI-audit skills, blank universal rulebook templates, and companion DSH AI Studio evidence support.
+
+The package identifier is `dsh-kentaur-flow`; the product and documentation name is **Kentaur Flow**.
+
+## Architecture at a glance
+
+```mermaid
+flowchart TD
+    H["Human owner"] --> R["Reviewer<br/>preset: evaluator<br/>read-only, ledger + verdict"]
+    R <-->|"verified session bridge"| C["Coordinator<br/>preset: orchestrator<br/>read-only"]
+    C --> A["Artist / Designer<br/>preset: designer<br/>read-only, AI Studio evidence"]
+    C --> E["Codebase Editor<br/>preset: ptc<br/>sole writer"]
+    C --> Q["QA / EGM<br/>preset: egm<br/>read-only + fresh egm_reviewer children"]
+    C --> U["Custodian<br/>preset: custodian<br/>rulebook + record memory"]
+    A --> S["DSH AI Studio<br/>targets + screenshots"]
+    E --> G["Native Flow Graph<br/>symbols, imports, calls, references"]
+    Q --> T["User Tester subagent<br/>browser-only"]
+    T --> P["Playwright target guard<br/>fail-closed approved origin"]
+    U --> M["Internal record agent<br/>decisions, summaries, handoffs"]
+    G --> M
+    M --> BM["Compact memory brief<br/>low-token context for all roles"]
+    G --> BM
+    BM --> R
+    R --> L["Durable run ledger<br/>PASS / FAIL / BLOCKED"]
+    R --> H
+```
+
+### Token-saving loop (native, no external graph runtime)
+
+```mermaid
+flowchart LR
+    W["Workspace source"] -->|"index by Editor (ptc)"| E["Native Flow Graph engine<br/>local AST/lexical parser"]
+    E -->|"symbols + edges"| S["Per-workspace graph store<br/>DSH_HOME/flow-graph"]
+    E -->|"compact graph-index record"| RA["Internal record agent"]
+    S -->|"bounded query / summary"| Tools["flow_graph_* + flow_memory_brief"]
+    RA -->|"compact decisions + handoffs"| Tools
+    Tools -->|"small context instead of full-file reads"| Agents["Primary role sessions"]
+    Agents -->|"Custodian / Editor"| RA
+```
+
+The native engine is dependency-free Node.js code in `flow-graph/`. It parses JavaScript/TypeScript, Python, Shell, Markdown, JSON/YAML/TOML, CSS, SQL, and common C-like languages; extracts files, symbols, imports, calls, references, containment, inheritance/implementation edges; persists under the Host DSH state directory; and refreshes incrementally by file metadata. It skips VCS/build/dependency directories, lockfiles, binaries, and secret-shaped files (`.env*`, keys, certificates, databases). Source files remain authoritative.
 
 ## Roles and presets
 
@@ -14,200 +50,206 @@ optional code-only Graphify wrapper.
 | Coordinator | `orchestrator` | read-only | Assigns and audits work over the session bridge |
 | Artist | `designer` | read-only | UI/layout review using DSH AI Studio evidence |
 | Codebase Editor | `ptc` | DSH policy (typically full access) | Sole writer inside an approved scope; required subagents |
-| QA / EGM | `egr` | read-only | Fresh `egm_reviewer` Goldfish critics, Playwright/user-tester UI checks, QA evidence only |
-| Goldfish reviewer | `egr-readonly` | read-only | Fresh single-use reviewer child used by `egm_reviewer` |
+| QA / EGM | `egm` | read-only | Fresh `egm_reviewer` Goldfish critics, Playwright/user-tester UI checks, QA evidence only |
 | User Tester | `user-tester` | read-only | Browser-only UI subagent for QA |
-| Custodian | `custodian` | read-only | Rulebook recorder; rule writes require exact UI `Approve` |
+| Custodian | `custodian` | read-only | Rulebook recorder and Flow record-memory curator; rule writes require exact UI Approve |
+
+`egm_reviewer` starts a fresh read-only child with a Host-enforced read/search allowlist and reviewer persona. It requires **no separate child preset**.
 
 The bundle also registers:
 
-- **Evaluator operations plugin** (`dsh-kentaur-flow/evaluator-ops`): 14 Host
-  tools for preflight, durable run ledger, unified rulebook, QA evidence writer,
-  Playwright target approval/guard and reviewer retirement.
-- **Playwright target guard** (`plugin/playwright-guard.js`): fail-closed
-  in-memory allowlist plus loopback HTTP/HTTPS proxy; no target is approved by
-  default, restarts clear approvals, and all browser requests/redirects/tabs are
-  constrained to the approved origin.
-- **Session bridge** (`dsh-kentaur-flow/session-bridge`): 10 tools for
-  cross-session list/inspect/create/rename/models/select_model/send/wait/
-  read_tail/read_evidence with mandatory target guards and human approval for
-  cross-session changes.
-- **Skills**: ten DSH skills (`dsh-delivery-contract`, `dsh-reviewer`,
-  `dsh-coordinator`, `dsh-designer`, `dsh-editor-implementer`, `dsh-qa-egm`,
-  `dsh-custodian`, `dsh-taste`, `dsh-agent-rules`, `dsh-ui-audit`).
-- **Blank universal rulebook templates**: `rulebook/taste.md` and
-  `rulebook/agent-rules.md`. Installer seeds them only when absent; it never
-  overwrites existing rulebook content.
+- **Evaluator operations plugin** (`dsh-kentaur-flow/evaluator-ops`): 14 Host tools for preflight, durable run ledger, unified rulebook, QA evidence writer, Playwright target approval/guard and reviewer retirement.
+- **Native Flow Graph plugin** (`dsh-kentaur-flow/flow-graph`): 11 Host tools for local indexing, graph queries, compact memory briefs and record-agent memory.
+- **Session bridge plugin** (`dsh-kentaur-flow/session-bridge`): 10 bounded tools for verified coordination between root DSH sessions.
 
-## Requirements
+## Native Flow Graph and record memory
 
-- **DSH**: tested against DeepSeek Harness `0.2.2-rc.5` (Node.js >= 22; Node 24
-  recommended). Other DSH versions may work but are not verified.
-- **DSH web profile**: an initialized profile (installer adds a `link:`
-  dependency, bundle entry and `node_modules` symlink).
-- **DSH AI Studio** (required for Designer/Artist UI evidence): the external
-  `dsh-ai-studio` plugin must be installed and provide
-  `dsh_ai_studio_targets` and `dsh_ai_studio_screenshot`. Without it,
-  `designer_preflight` fails and Artist reports `BLOCKED` with the exact reason.
-- **dsh-egm** (required for QA Goldfish reviews): external Apache-2.0 package
-  providing `egm_reviewer` and supporting the `egr-readonly` child. It is not
-  vendored here. If installed, the installer applies an idempotent compatibility
-  patch to a copy of its `adapters/dsh/reviewer-host.js`; `compat/apply-dsh-egm-compat.mjs`
-  can also be run standalone. See `THIRD_PARTY_NOTICES.md`.
-- **Playwright MCP** (required for QA/User Tester browser tools): install
-  `@playwright/mcp` and a Chromium browser cache separately and make the
-  `playwright-mcp` executable available on `PATH`, or set
-  `DSH_PLAYWRIGHT_MCP_CLI` to the executable/CLI path. `PLAYWRIGHT_BROWSERS_PATH`
-  defaults to `$HOME/.cache/ms-playwright`. Playwright is optional for roles
-  that do not perform browser QA.
-- **Graphify** (optional): install the Graphify Python runtime and a DSH
-  Graphify plugin (for example `dsh-graphify` in compact mode) separately.
-  `bin/graphify-code-only` is a lightweight wrapper that forwards only
-  `--code-only` builds, `update`, version/help and reads `KENTAUR_GRAPHIFY_BIN`
-  (default `$HOME/.local/share/kentaur-flow/graphify-venv/bin/graphify`). When
-  invoked as root, it refuses targets not owned by root or located beneath a
-  non-root-writable path, so a root-owned `/usr/local/bin` copy never executes
-  a user-writable runtime as root.
-- **No credentials**: this package reads no API keys, tokens, `.env` files or
-  browser credentials. Runtime model/provider credentials belong to DSH.
+| Tool | Access | Purpose |
+|---|---|---|
+| `flow_graph_status` | All primary roles | Indexed/fresh state, counts, pending changes |
+| `flow_graph_index` | Codebase Editor (`ptc`) only | Build or incrementally refresh the workspace graph |
+| `flow_graph_query` | All primary roles | Search symbols/files/config/doc sections |
+| `flow_graph_node` | All primary roles | One node with bounded neighbor previews |
+| `flow_graph_neighbors` | All primary roles | Bounded imports/calls/references/contains/inheritance edges |
+| `flow_graph_path` | All primary roles | Shortest directed relationship path, bounded depth |
+| `flow_graph_summary` | All primary roles | Character-budgeted architecture summary |
+| `flow_memory_brief` | All primary roles | One compact brief: graph summary + recent records |
+| `flow_record_add` | Custodian or Editor | Save a redacted decision, summary, handoff, note or rule ref |
+| `flow_record_search` / `flow_record_get` | All primary roles | Read compact record-agent memory |
+
+Record writes reject secret-shaped text and are capped (500 records max). Graph/record stores are private Host state under `DSH_HOME` (never inside the project and never required in Git). User Tester and fresh `egm_reviewer` children receive no Flow Graph/record tools.
+
+## Installation for DeepSeek Harness (native full plugin)
+
+### Requirements
+
+- DeepSeek Harness `0.2.2-rc.5` (tested; other versions may work but are unverified), Node.js `>=22`.
+- An initialized DSH web profile (or choose another profile name).
+- **DSH AI Studio** for Designer/Artist UI evidence and screenshot tools; install the companion plugin from [https://github.com/kentaurch/dsh-ai-studio](https://github.com/kentaurch/dsh-ai-studio).
+- Optional **dsh-egm** (external Apache-2.0 package) for `egm_reviewer` Goldfish reviews. The installer applies an idempotent compatibility patch to an installed copy; it does not vendor third-party code.
+- Optional **Playwright MCP** + Chromium cache for QA/User Tester browser checks (`playwright-mcp` on `PATH`, or set `DSH_PLAYWRIGHT_MCP_CLI` and `PLAYWRIGHT_BROWSERS_PATH`).
+- No external code-graph runtime, Python environment, or API key is needed for the native Flow Graph engine.
+
+### Commands
+
+```bash
+# 1. Obtain Kentaur Flow and its AI Studio companion
+git clone https://github.com/kentaurch/kentaur-flow.git
+git clone https://github.com/kentaurch/dsh-ai-studio.git
+
+# 2. Initialize or verify the target DSH profile
+DSH_HOME="$HOME/.dsh" dsh plugin --profile web list
+
+# 3. Install Kentaur Flow and link AI Studio into the same DSH profile
+DSH_HOME="$HOME/.dsh" node ./kentaur-flow/bin/install.mjs \
+  --profile web \
+  --ai-studio-dir "$(pwd)/dsh-ai-studio"
+
+# 4. Verify the composed profile, then restart DSH
+DSH_HOME="$HOME/.dsh" dsh --profile web --dump-config | \
+  grep -E 'preset-egm|preset-evaluator|dsh-flow-graph|dsh-ai-studio'
+```
+
+Restart the DSH service/process after installing. The installer records changes in `<DSH_HOME>/.kentaur-flow-install.json`; uninstall with:
+
+```bash
+DSH_HOME="$HOME/.dsh" node ./kentaur-flow/bin/uninstall.mjs --profile web
+```
+
+Installer options:
+
+| Option | Meaning |
+|---|---|
+| `--profile <name>` | DSH profile to modify (default `web`) |
+| `--ai-studio-dir <path>` | Optional local checkout of `dsh-ai-studio` to link, add to `dependencies`, and add to `dsh.profile.bundles` |
+| `--dsh-egm-dir <path>` | Optional explicit external `dsh-egm` location for the idempotent reviewer compatibility patch |
+| `--package-dir <path>` | Install/link from a different package checkout |
+| `--skip-profile`, `--skip-skills`, `--skip-rulebook`, `--skip-compat` | Skip the named step |
+
+### DSH AI Studio (companion plugin)
+
+DSH AI Studio is maintained separately at **https://github.com/kentaurch/dsh-ai-studio**. It provides the workspace-scoped live preview, `dsh_ai_studio_targets`, and `dsh_ai_studio_screenshot` evidence tools required by Artist/Designer Mode.
+
+Install it together with Kentaur Flow using `--ai-studio-dir` above, or install it standalone into the same DSH profile after cloning:
+
+```bash
+DSH_HOME="$HOME/.dsh" dsh plugin --profile web add link:"$PWD/dsh-ai-studio"
+```
+
+Keep both packages on the same DSH profile; the `dsh-ai-studio` dependency and bundle entry are recorded together by the Kentaur installer.
+
+## Portable installation for other harnesses
+
+DSH is the only harness with the full native Host plugin (presets, `evaluator_*`, `flow_graph_*`, session bridge, Playwright guard, QA ledger). For other tools, the skills and workflow contract are portable; copy them into the tool's skill/instruction directory and use the shared `dsh-delivery-contract` role contract manually. DSH-only tools are marked unavailable rather than simulated.
+
+### Claude (Claude Code, Claude Desktop, Claude.ai)
+
+```bash
+# Claude Code: install the shared skills for your user
+mkdir -p "$HOME/.claude/skills"
+cp -R ./kentaur-flow/skills/dsh-* "$HOME/.claude/skills/"
+claude
+# Then ask Claude to load dsh-delivery-contract and the role skill you need.
+```
+
+- **Claude Code:** use the command above; project-local skills also work in `.claude/skills/`.
+- **Claude Desktop / Claude.ai:** create/select a Project, attach or paste `skills/dsh-delivery-contract/SKILL.md` plus the desired role skill(s), and paste the portable role boundary (Reviewer/Coordinator/Artist/Editor/QA/Custodian) into Project instructions. Native DSH presets, Host tools, AI Studio, and the session bridge are unavailable there.
+
+### ChatGPT / OpenAI Codex
+
+```bash
+# OpenAI Codex CLI: put skills beside the repo and point AGENTS.md at the workflow
+mkdir -p .kentaur-flow/skills
+cp -R ./kentaur-flow/skills/dsh-* .kentaur-flow/skills/
+cat >> AGENTS.md <<'EOF'
+## Kentaur Flow portable roles
+Read `.kentaur-flow/skills/dsh-delivery-contract/SKILL.md` first, then the role skill for the task.
+Follow its read-only/write boundaries and evidence rules. DSH Host tools are not available here; report unavailable checks honestly.
+EOF
+codex
+```
+
+- **ChatGPT Desktop / web:** create a Project or Custom GPT, upload/attach the relevant `skills/dsh-*` files, and paste the shared contract into instructions. These surfaces cannot execute the DSH plugin tools.
+- **OpenAI Codex CLI:** the `AGENTS.md` + `.kentaur-flow/skills/` pattern above works in any project.
+
+### OpenCode
+
+```bash
+# OpenCode: project-local portable skills + agent instructions
+mkdir -p .opencode/skills
+cp -R ./kentaur-flow/skills/dsh-* .opencode/skills/
+cat >> AGENTS.md <<'EOF'
+## Kentaur Flow portable roles
+Load `.opencode/skills/dsh-delivery-contract/SKILL.md` and the required role skill before acting.
+Use the same scope, evidence, redaction and approval rules. DSH-only tools are unavailable unless a compatible MCP/plugin provides them.
+EOF
+opencode
+```
+
+### Other harnesses and frameworks
+
+For Cursor, Gemini CLI, Continue, custom agent frameworks, or any MCP-capable client, copy `skills/dsh-*` into the framework's instruction/skill directory (or attach the files to its project context) and add the shared contract to its `AGENTS.md`/system prompt. If the framework supports MCP, expose only tools you trust and keep the same read-only/write separation. No framework outside DSH gets native Host enforcement automatically.
+
+### Support matrix
+
+| Capability | DSH (native) | Claude Code | ChatGPT / Codex | OpenCode | Other |
+|---|---|---|---|---|---|
+| Role presets & read-only Host locks | Yes | No (instructions) | No (instructions) | No (instructions) | No (instructions) |
+| Shared skills + workflow contract | Yes | Yes | Yes (files/Project) | Yes | Yes |
+| Native Flow Graph + record memory | Yes | No (DSH Host only) | No | No | Optional via external MCP |
+| DSH AI Studio evidence | Yes | No | No | No | No |
+| Playwright target guard / QA ledger | Yes | No | No | No | Manual workflow only |
+| Session bridge | Yes | No | No | No | No |
 
 ## Environment variables
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DSH_HOME` | `~/.dsh` | DSH state root for installer/uninstaller and runtime rulebook/QA paths |
-| `KENTAUR_FLOW_GUARD_PORT` | `38179` | Loopback port for Playwright target-guard proxy and `--proxy-server` |
+| `DSH_HOME` | `~/.dsh` | DSH state root for installer, rulebook, ledger, QA evidence, Flow Graph and records |
+| `KENTAUR_FLOW_GUARD_PORT` | `38179` | Loopback port for the Playwright target-guard proxy |
 | `DSH_PLAYWRIGHT_MCP_CLI` | `playwright-mcp` | Playwright MCP executable command |
 | `PLAYWRIGHT_BROWSERS_PATH` | `$HOME/.cache/ms-playwright` | Chromium cache for Playwright |
 | `DSH_QA_EVIDENCE_DIR` | `$DSH_HOME/qa-evidence` | Single QA report/screenshot directory |
 | `KENTAUR_FLOW_BLOCKED_HOSTNAMES` | empty | Optional comma-separated extra blocked hostnames for the guard |
-| `KENTAUR_GRAPHIFY_BIN` | `$HOME/.local/share/kentaur-flow/graphify-venv/bin/graphify` | Graphify executable used by the code-only wrapper |
+| `DSH_FLOW_GRAPH_DIR` | `$DSH_HOME/flow-graph` | Native per-workspace code-graph storage |
+| `DSH_FLOW_RECORDS_DIR` | `$DSH_HOME/flow-records` | Internal record-agent memory storage |
+| `DSH_EGM_DIR` | auto-detected link | Optional external `dsh-egm` location for compatibility testing |
 
-For isolated test instances, set `DSH_HOME` to a throwaway directory and
-`KENTAUR_FLOW_GUARD_PORT` to a spare port; never point test runs at live state
-or live credentials.
+Use a throwaway `DSH_HOME` and spare guard port for tests; never point test runs at live state or credentials.
 
-## Install
+## Upgrading and migration
 
-Initialize a DSH profile first if needed, for example:
+This release renames the QA/EGM preset ID from the legacy short name to `egm` and removes the separate read-only reviewer preset. Fresh `egm_reviewer` children are isolated without a user-facing preset. Existing DSH profiles should update the `dsh-kentaur-flow` package link/install and restart DSH; the old preset is no longer registered. The companion AI Studio repository is separate and can be linked with `--ai-studio-dir` or `dsh plugin add`.
 
-```bash
-DSH_HOME="<DSH_HOME>" dsh plugin --profile web list
-```
-
-Then install `dsh-kentaur-flow` from this package directory:
+## Verification
 
 ```bash
-DSH_HOME="<DSH_HOME>" node "<package-dir>/bin/install.mjs" \
-  --profile web \
-  --graphify-bin-dir "<graphify-bin-dir>"
-```
-
-The installer:
-
-1. backs up the profile `package.json`;
-2. adds `dsh-kentaur-flow` as `link:<package-dir>` and appends it to
-   `dsh.profile.bundles`;
-3. creates `node_modules/dsh-kentaur-flow` symlink;
-4. copies the ten skills to `<DSH_HOME>/skills/<name>` (backing up existing
-   directories);
-5. seeds blank rulebook templates only when missing and creates
-   `<DSH_HOME>/qa-evidence` (0700) if absent;
-6. installs the Graphify wrapper (default `<DSH_HOME>/bin/graphify`, or
-   `--graphify-bin-dir`);
-7. applies the idempotent `dsh-egm` compatibility patch if `dsh-egm` is
-   installed in the profile or passed with `--dsh-egm-dir`;
-8. writes `<DSH_HOME>/.kentaur-flow-install.json` (0600) for clean uninstall.
-
-Restart the DSH service after installing or changing the bundle. The bundle
-patch is `cordis.patch.yml` and inserts all seven presets, the operations
-plugin and the session bridge.
-
-### Manual verification
-
-```bash
-node "<package-dir>/scripts/verify-package.mjs"
-```
-
-Run package tests:
-
-```bash
-cd "<package-dir>"
+node scripts/verify-package.mjs
 node scripts/run-tests.mjs
 ```
 
-Tests cover the evaluator operations plugin (`test/evaluator-ops.test.mjs`),
-the session bridge (`session-bridge/test/*.test.mjs`), `dsh-egm` compatibility
-(`test/dsh-egm-compat.test.mjs`) and package structure/secrets/paths
-(`test/package.test.mjs`). If `DSH_EGM_DIR` points to an installed `dsh-egm`
-package, the bridge/reviewer isolation test also runs.
-
-### dsh-egm compatibility patch
-
-`dsh-egm` is a separate Apache-2.0 dependency; no upstream source is vendored in
-this package. DSH `0.2.2-rc.5` requires two API adjustments in
-`dsh-egm/adapters/dsh/reviewer-host.js` (`getProvider('spawn')` and top-level
-activation fields). Apply idempotently:
+Optional external `dsh-egm` reviewer-isolation check:
 
 ```bash
-node "<package-dir>/compat/apply-dsh-egm-compat.mjs" \
-  --dsh-egm-dir "<installed-dsh-egm-dir>" \
-  [--backup-dir "<backup-dir>"] [--check]
+DSH_EGM_DIR=/path/to/dsh-egm node scripts/run-tests.mjs
 ```
 
-The script validates the expected layout, backs up the original file before
-writing, and is a no-op when already compatible.
+## Package layout
 
-## Security and approval behavior
-
-- Approval cards are **human-only**. Never answer cards programmatically; no
-  model-written text counts as approval.
-- Rulebook writes (`rulebook_add`/`rulebook_update`) require an exact selected
-  `Approve` option; custom text, `Reject`, skip, close or timeout writes nothing.
-- Waivers require an exact selected `Yes` plus a separate typed reason and a
-  non-empty remaining-risk field; `G0` can never be waived.
-- Playwright target approvals require an exact `Approve` option and are
-  in-memory only (cleared on restart). The guard blocks unapproved/internal
-  targets, loopback bypasses and all proxy requests/redirects outside the
-  allowlist.
-- The evaluator ops plugin locks dedicated read-only roles to `read-only` at
-  session start and hides forbidden external subagent/unsafe browser tools from
-  their schemas.
-- No hidden network, credential, or package-install behavior exists in the
-  installer, guard or tests.
-
-## Uninstall
-
-```bash
-DSH_HOME="<DSH_HOME>" node "<package-dir>/bin/uninstall.mjs" --profile web
-```
-
-The uninstaller removes the package dependency/bundle entry and symlink,
-restores skills replaced by the installer (or removes the ones it added),
-restores any replaced Graphify wrapper, removes blank rulebook/QA-evidence files
-only when the installer created them, and reverts the `dsh-egm` patch only if
-this install changed it. It never deletes workspaces, sessions or unrelated
-skills/rulebooks. Backups remain under `<DSH_HOME>/backups/`.
-
-## Repository layout
-
-```text
-package.json                  DSH bundle metadata and exports
-cordis.patch.yml              Bundle patch: presets, ops plugin, session bridge
-plugin/index.js               Evaluator operations Host plugin
-plugin/playwright-guard.js    Fail-closed Playwright target guard/proxy
-session-bridge/               Session bridge plugin and tests
-skills/                       Ten DSH skills
-rulebook/                     Blank universal rulebook templates
-bin/install.mjs               Offline profile installer
-bin/uninstall.mjs             Manifest-based uninstaller
-bin/graphify-code-only        Code-only Graphify wrapper
-compat/apply-dsh-egm-compat.mjs  Idempotent external dsh-egm compatibility patch
-scripts/verify-package.mjs    Offline structure/secret/path verifier
-test/                         Package, ops and compatibility tests
-```
+| Path | Contents |
+|---|---|
+| `cordis.patch.yml` | DSH bundle patch: presets, ops, Flow Graph, session bridge |
+| `plugin/index.js` | Host operations, ledger, rulebook, QA evidence, Playwright approval |
+| `plugin/playwright-guard.js` | Fail-closed Playwright target guard + proxy |
+| `flow-graph/engine.js` | Native dependency-free code-graph/index/record engine |
+| `flow-graph/index.js` | Host Flow Graph + record-agent tools and prompt section |
+| `session-bridge/` | Verified cross-session coordination Host plugin |
+| `compat/apply-dsh-egm-compat.mjs` | Idempotent external dsh-egm reviewer compatibility patch |
+| `bin/install.mjs`, `bin/uninstall.mjs` | Offline profile installer/uninstaller with manifest rollback |
+| `skills/` | Shared contract + role skills |
+| `rulebook/` | Blank taste/agent-rules templates (seeded only if absent) |
+| `test/` | Unit, installer, compatibility and graph tests |
 
 ## License
 
-MIT — see `LICENSE`. Third-party dependencies are listed in
-`THIRD_PARTY_NOTICES.md` and are not bundled.
+MIT. See `LICENSE` and `THIRD_PARTY_NOTICES.md`.

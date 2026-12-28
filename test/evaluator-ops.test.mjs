@@ -377,20 +377,20 @@ describe('session-start permission lock', () => {
       agents.set(id, agent)
       return agent
     }
-    for (const preset of ['evaluator', 'orchestrator', 'designer', 'custodian', 'egr', 'egr-readonly', 'user-tester']) {
+    for (const preset of ['evaluator', 'orchestrator', 'designer', 'custodian', 'egm', 'user-tester']) {
       listeners.get('agent/created')({ agent: makeAgent(`sess-${preset}`, preset) })
     }
-    assert.deepEqual(locked.map((item) => item.preset), Array(7).fill('read-only'))
+    assert.deepEqual(locked.map((item) => item.preset), Array(6).fill('read-only'))
     for (const preset of ['ptc', 'standard', 'minimal']) {
       listeners.get('agent/created')({ agent: makeAgent(`sess-${preset}`, preset) })
     }
-    assert.equal(locked.length, 7)
+    assert.equal(locked.length, 6)
     const selected = makeAgent('sess-selected', 'evaluator')
     listeners.get('agent-preset/selected')(selected.id, 'evaluator')
-    assert.equal(locked.length, 8)
-    assert.deepEqual(locked[7], { sessionId: 'sess-selected', preset: 'read-only' })
+    assert.equal(locked.length, 7)
+    assert.deepEqual(locked[6], { sessionId: 'sess-selected', preset: 'read-only' })
     listeners.get('agent-preset/selected')(selected.id, 'ptc')
-    assert.equal(locked.length, 8)
+    assert.equal(locked.length, 7)
   })
 })
 
@@ -409,7 +409,7 @@ describe('evaluator_preflight', () => {
   })
 
   it('locks all dedicated read-only role presets read-only', async () => {
-    for (const preset of ['orchestrator', 'designer', 'custodian', 'egr', 'egr-readonly', 'user-tester']) {
+    for (const preset of ['orchestrator', 'designer', 'custodian', 'egm', 'user-tester']) {
       const h = makeHarness({ preset, permission: 'danger-full-access' })
       const result = await h.tools.evaluator_preflight.execute({}, h.exec)
       assert.equal(result.permissionPreset, 'read-only')
@@ -1240,7 +1240,7 @@ describe('egm_reviewer_retire', () => {
       notEgm.tools.egm_reviewer_retire.execute({ subagentId: 'child-1' }, notEgm.exec),
       (error) => error.message.includes('EGM mode'),
     )
-    const missing = makeHarness({ preset: 'egr', permission: 'read-only' })
+    const missing = makeHarness({ preset: 'egm', permission: 'read-only' })
     await assert.rejects(
       missing.tools.egm_reviewer_retire.execute({ subagentId: 'child-1' }, missing.exec),
       (error) => error.message.includes('unavailable'),
@@ -1252,7 +1252,7 @@ describe('egm_reviewer_retire', () => {
         return id === 'child-1' ? { retired: true, reason: 'retired' } : { retired: false, reason: 'not-resident' }
       },
     }
-    const h = makeHarness({ preset: 'egr', permission: 'read-only', subagents })
+    const h = makeHarness({ preset: 'egm', permission: 'read-only', subagents })
     const result = await h.tools.egm_reviewer_retire.execute({ subagentId: 'child-1' }, h.exec)
     assert.deepEqual(result, { subagentId: 'child-1', retired: true, reason: 'retired' })
     assert.equal(calls.length, 1)
@@ -1269,8 +1269,8 @@ describe('egm_reviewer_retire', () => {
 })
 
 describe('QA evidence writer and browser tool guard', () => {
-  it('writes reports only inside the QA evidence folder for egr and user-tester read-only sessions', async () => {
-    for (const preset of ['egr', 'user-tester']) {
+  it('writes reports only inside the QA evidence folder for egm and user-tester read-only sessions', async () => {
+    for (const preset of ['egm', 'user-tester']) {
       const h = makeHarness({ preset, permission: 'read-only' })
       const first = await h.tools.qa_evidence_write.execute({
         filename: `${preset}/report.md`,
@@ -1302,16 +1302,16 @@ describe('QA evidence writer and browser tool guard', () => {
       const h = makeHarness({ preset, permission: 'read-only' })
       await assert.rejects(
         h.tools.qa_evidence_write.execute({ filename: 'report.md', content: 'ok' }, h.exec),
-        (error) => error.message.includes('requires QA/EGM (egr) or User Tester'),
+        (error) => error.message.includes('requires QA/EGM (egm) or User Tester'),
       )
     }
-    const writable = makeHarness({ preset: 'egr', permission: 'danger-full-access' })
+    const writable = makeHarness({ preset: 'egm', permission: 'danger-full-access' })
     await assert.rejects(
       writable.tools.qa_evidence_write.execute({ filename: 'report.md', content: 'ok' }, writable.exec),
       (error) => error.message.includes('read-only permission preset'),
     )
 
-    const h = makeHarness({ preset: 'egr', permission: 'read-only' })
+    const h = makeHarness({ preset: 'egm', permission: 'read-only' })
     for (const filename of ['../escape.md', '/tmp/escape.md', 'a/../../escape.md', 'bad name.md', '']) {
       await assert.rejects(
         h.tools.qa_evidence_write.execute({ filename, content: 'ok' }, h.exec),
@@ -1348,17 +1348,17 @@ describe('QA evidence writer and browser tool guard', () => {
     const ctx = {
       get: (key) => key === 'agentPresets' ? { composedPreset: (agentCtx) => agentCtx?.preset } : undefined,
     }
-    assert.deepEqual([...QA_BROWSER_PRESETS], ['egr', 'user-tester'])
+    assert.deepEqual([...QA_BROWSER_PRESETS], ['egm', 'user-tester'])
     assert.deepEqual([...PLAYWRIGHT_DENIED_TOOLS].sort(), [
       'mcp__playwright__browser_drop',
       'mcp__playwright__browser_evaluate',
       'mcp__playwright__browser_file_upload',
       'mcp__playwright__browser_run_code_unsafe',
     ].sort())
-    const egrAgent = { ctx: { preset: 'egr' }, session: { id: 's-egr' } }
+    const egmAgent = { ctx: { preset: 'egm' }, session: { id: 's-egm' } }
     const testerAgent = { ctx: { preset: 'user-tester' }, session: { id: 's-tester' } }
     const designerAgent = { ctx: { preset: 'designer' }, session: { id: 's-designer' } }
-    for (const agent of [egrAgent, testerAgent]) {
+    for (const agent of [egmAgent, testerAgent]) {
       assert.equal(qaBrowserToolRefusal(ctx, 'mcp__playwright__browser_click', agent), undefined)
       assert.equal(qaBrowserToolRefusal(ctx, 'mcp__playwright__browser_take_screenshot', agent), undefined)
       for (const denied of PLAYWRIGHT_DENIED_TOOLS) {
@@ -1368,8 +1368,8 @@ describe('QA evidence writer and browser tool guard', () => {
     for (const tool of ['mcp__playwright__browser_click', ...PLAYWRIGHT_DENIED_TOOLS]) {
       assert.match(qaBrowserToolRefusal(ctx, tool, designerAgent), /restricted to QA\/EGM/)
     }
-    assert.equal(qaBrowserToolRefusal(ctx, 'read', egrAgent), undefined)
-    assert.equal(qaBrowserToolRefusal(ctx, 'mcp__other__tool', egrAgent), undefined)
+    assert.equal(qaBrowserToolRefusal(ctx, 'read', egmAgent), undefined)
+    assert.equal(qaBrowserToolRefusal(ctx, 'mcp__other__tool', egmAgent), undefined)
 
     assert.equal(isUserTesterToolAllowed('mcp__playwright__browser_click'), true)
     assert.equal(isUserTesterToolAllowed('qa_evidence_write'), true)
@@ -1379,23 +1379,23 @@ describe('QA evidence writer and browser tool guard', () => {
     assert.match(qaToolRefusal(ctx, 'session_bridge_send', testerAgent), /not available to the restricted User Tester/)
     assert.equal(qaToolRefusal(ctx, 'qa_evidence_write', testerAgent), undefined)
     assert.match(qaToolRefusal(ctx, 'mcp__playwright__browser_click', testerAgent), /no test target is approved/)
-    assert.match(qaToolRefusal(ctx, 'mcp__playwright__browser_click', egrAgent), /no test target is approved/)
-    assert.equal(qaToolRefusal(ctx, 'read', egrAgent), undefined)
-    assert.equal(qaToolRefusal(ctx, 'qa_evidence_write', egrAgent), undefined)
+    assert.match(qaToolRefusal(ctx, 'mcp__playwright__browser_click', egmAgent), /no test target is approved/)
+    assert.equal(qaToolRefusal(ctx, 'read', egmAgent), undefined)
+    assert.equal(qaToolRefusal(ctx, 'qa_evidence_write', egmAgent), undefined)
 
     const approveQuestions = mockUserQuestions((request) => ({
       answers: [{ id: request.questions[0].id, selected: ['Approve'] }],
     }))
-    const approver = makeHarness({ preset: 'egr', permission: 'read-only', userQuestions: approveQuestions })
+    const approver = makeHarness({ preset: 'egm', permission: 'read-only', userQuestions: approveQuestions })
     await approver.tools.playwright_target_approve.execute({ target: 'http://127.0.0.1:4321' }, approver.exec)
     assert.deepEqual(playwrightApprovedTargets(), ['http://127.0.0.1:4321'])
     assert.equal(qaToolRefusal(ctx, 'mcp__playwright__browser_click', testerAgent), undefined)
-    assert.equal(qaToolRefusal(ctx, 'mcp__playwright__browser_click', egrAgent), undefined)
-    assert.equal(qaToolRefusal(ctx, 'mcp__playwright__browser_navigate', egrAgent, { url: 'http://127.0.0.1:4321/' }), undefined)
-    assert.match(qaToolRefusal(ctx, 'mcp__playwright__browser_navigate', egrAgent, { url: 'http://127.0.0.1:3080/' }), /blocked/i)
-    assert.match(qaToolRefusal(ctx, 'mcp__playwright__browser_navigate', egrAgent, { url: 'http://localhost:4321/' }), /blocked/i)
-    assert.match(qaToolRefusal(ctx, 'mcp__playwright__browser_tabs', egrAgent, { action: 'new', url: 'http://127.0.0.1:4174/' }), /blocked/i)
-    assert.equal(qaToolRefusal(ctx, 'mcp__playwright__browser_tabs', egrAgent, { action: 'new', url: 'http://127.0.0.1:4321/' }), undefined)
+    assert.equal(qaToolRefusal(ctx, 'mcp__playwright__browser_click', egmAgent), undefined)
+    assert.equal(qaToolRefusal(ctx, 'mcp__playwright__browser_navigate', egmAgent, { url: 'http://127.0.0.1:4321/' }), undefined)
+    assert.match(qaToolRefusal(ctx, 'mcp__playwright__browser_navigate', egmAgent, { url: 'http://127.0.0.1:3080/' }), /blocked/i)
+    assert.match(qaToolRefusal(ctx, 'mcp__playwright__browser_navigate', egmAgent, { url: 'http://localhost:4321/' }), /blocked/i)
+    assert.match(qaToolRefusal(ctx, 'mcp__playwright__browser_tabs', egmAgent, { action: 'new', url: 'http://127.0.0.1:4174/' }), /blocked/i)
+    assert.equal(qaToolRefusal(ctx, 'mcp__playwright__browser_tabs', egmAgent, { action: 'new', url: 'http://127.0.0.1:4321/' }), undefined)
   })
 
   it('registers the global guard and hides denied browser tools for QA agents', async () => {
@@ -1451,7 +1451,7 @@ describe('QA evidence writer and browser tool guard', () => {
     const approveQuestions = mockUserQuestions((request) => ({
       answers: [{ id: request.questions[0].id, selected: ['Approve'] }],
     }))
-    const approver = makeHarness({ preset: 'egr', permission: 'read-only', userQuestions: approveQuestions })
+    const approver = makeHarness({ preset: 'egm', permission: 'read-only', userQuestions: approveQuestions })
     await approver.tools.playwright_target_approve.execute({ target: 'http://127.0.0.1:4321' }, approver.exec)
     assert.equal(guard({ name: 'mcp__playwright__browser_click', agent: tester }), undefined)
     assert.match(guard({ name: 'mcp__playwright__browser_navigate', agent: tester, arguments: { url: 'http://127.0.0.1:3080/' } }), /blocked/i)
@@ -1516,16 +1516,16 @@ describe('QA evidence writer and browser tool guard', () => {
     assert.equal(guard({ name: 'read', agent: evaluator.agent }), undefined)
     assert.equal(qaToolRefusal(ctx, 'subagent_commandcode_review', { ctx: { preset: 'ptc' }, session: { id: 'sess-ptc' } }), undefined)
 
-    const egr = makeAgent('sess-egr', 'egr', ['mcp__playwright__browser_click'])
-    listeners.get('agent/created')({ agent: egr.agent })
+    const egm = makeAgent('sess-egm', 'egm', ['mcp__playwright__browser_click'])
+    listeners.get('agent/created')({ agent: egm.agent })
     assert.equal(restricted.length, 1, 'no denied tools visible yet means no restriction call')
-    egr.addTool('mcp__playwright__browser_evaluate')
-    egr.addTool('subagent_codex')
+    egm.addTool('mcp__playwright__browser_evaluate')
+    egm.addTool('subagent_codex')
     listeners.get('tools/change')()
     const laterDeny = restricted.slice(1).map((filter) => filter.deny)
     assert.deepEqual(laterDeny, [['mcp__playwright__browser_evaluate', 'subagent_codex']])
-    assert.match(guard({ name: 'mcp__playwright__browser_evaluate', agent: egr.agent }), /disabled for QA\/user-tester safety/)
-    assert.match(guard({ name: 'subagent_codex', agent: egr.agent }), /external subagent delegation/i)
+    assert.match(guard({ name: 'mcp__playwright__browser_evaluate', agent: egm.agent }), /disabled for QA\/user-tester safety/)
+    assert.match(guard({ name: 'subagent_codex', agent: egm.agent }), /external subagent delegation/i)
 
     const ptc = makeAgent('sess-ptc', 'ptc', external)
     listeners.get('agent/created')({ agent: ptc.agent })
@@ -1565,7 +1565,7 @@ describe('Playwright target approval and fail-closed proxy', () => {
     assert.equal(normalizeApprovedTarget('http://127.0.0.1:4321/demo?x=1#frag'), 'http://127.0.0.1:4321')
 
     const blockedQuestions = mockUserQuestions()
-    const blocked = makeHarness({ preset: 'egr', permission: 'read-only', userQuestions: blockedQuestions })
+    const blocked = makeHarness({ preset: 'egm', permission: 'read-only', userQuestions: blockedQuestions })
     await assert.rejects(
       blocked.tools.playwright_target_approve.execute({ target: 'http://127.0.0.1:3080' }, blocked.exec),
       (error) => error instanceof Error && /blocked as an internal\/reserved service/.test(error.message),
@@ -1575,7 +1575,7 @@ describe('Playwright target approval and fail-closed proxy', () => {
     const wrongRole = makeHarness({ preset: 'designer', permission: 'read-only', userQuestions: mockUserQuestions() })
     await assert.rejects(
       wrongRole.tools.playwright_target_approve.execute({ target: 'http://127.0.0.1:4321' }, wrongRole.exec),
-      (error) => error instanceof Error && /requires QA\/EGM \(egr\) or Reviewer \(evaluator\)/.test(error.message),
+      (error) => error instanceof Error && /requires QA\/EGM \(egm\) or Reviewer \(evaluator\)/.test(error.message),
     )
 
     const variants = [
@@ -1589,7 +1589,7 @@ describe('Playwright target approval and fail-closed proxy', () => {
       [mockUserQuestions(Object.assign(new Error('dialog closed'), { code: 'ASK_CANCELLED' })), /was not granted/],
     ]
     for (const [userQuestions, pattern] of variants) {
-      const h = makeHarness({ preset: 'egr', permission: 'read-only', userQuestions })
+      const h = makeHarness({ preset: 'egm', permission: 'read-only', userQuestions })
       await assert.rejects(
         h.tools.playwright_target_approve.execute({ target: 'http://127.0.0.1:4321' }, h.exec),
         (error) => error instanceof Error && pattern.test(error.message),
@@ -1600,7 +1600,7 @@ describe('Playwright target approval and fail-closed proxy', () => {
     const validQuestions = mockUserQuestions((request) => ({
       answers: [{ id: request.questions[0].id, selected: ['Approve'] }],
     }))
-    const h = makeHarness({ preset: 'egr', permission: 'read-only', userQuestions: validQuestions })
+    const h = makeHarness({ preset: 'egm', permission: 'read-only', userQuestions: validQuestions })
     const result = await h.tools.playwright_target_approve.execute({ target: 'http://127.0.0.1:4321/demo' }, h.exec)
     assert.deepEqual(result, {
       origin: 'http://127.0.0.1:4321',
@@ -1636,13 +1636,13 @@ describe('Playwright target approval and fail-closed proxy', () => {
 
   it('blocks every Playwright tool when no target is approved and blocks unapproved navigation/tabs', async () => {
     const ctx = { get: (key) => key === 'agentPresets' ? { composedPreset: (agentCtx) => agentCtx?.preset } : undefined }
-    const egr = { ctx: { preset: 'egr' }, session: { id: 's-egr' } }
+    const egm = { ctx: { preset: 'egm' }, session: { id: 's-egm' } }
     for (const name of ['mcp__playwright__browser_snapshot', 'mcp__playwright__browser_click', 'mcp__playwright__browser_navigate']) {
       assert.match(playwrightTargetGuardRefusal(name, {}), /blocked: no test target is approved/)
-      assert.match(qaToolRefusal(ctx, name, egr, {}), /blocked: no test target is approved/)
+      assert.match(qaToolRefusal(ctx, name, egm, {}), /blocked: no test target is approved/)
     }
     const h = makeHarness({
-      preset: 'egr',
+      preset: 'egm',
       permission: 'read-only',
       userQuestions: mockUserQuestions((request) => ({
         answers: [{ id: request.questions[0].id, selected: ['Approve'] }],
@@ -1848,7 +1848,7 @@ describe('Graphify build command guard and query tools', () => {
     assert.equal(GRAPHIFY_EDITOR_PRESET, 'ptc')
     assert.equal(GRAPHIFY_COMMAND_NAME, 'graphify')
     assert.equal(graphifyCommandRefusal('ptc'), undefined)
-    for (const preset of ['evaluator', 'orchestrator', 'designer', 'custodian', 'egr', 'egr-readonly', 'user-tester', 'standard', 'minimal', null]) {
+    for (const preset of ['evaluator', 'orchestrator', 'designer', 'custodian', 'egm', 'user-tester', 'standard', 'minimal', null]) {
       const refusal = graphifyCommandRefusal(preset)
       assert.match(refusal, /restricted to the Codebase Editor \(ptc\)/)
       assert.match(refusal, /query tools only/)
@@ -1867,7 +1867,7 @@ describe('Graphify build command guard and query tools', () => {
       'graphify_status',
       'graphify_project_resource',
     ])
-    for (const preset of ['evaluator', 'orchestrator', 'designer', 'ptc', 'egr', 'egr-readonly', 'custodian']) {
+    for (const preset of ['evaluator', 'orchestrator', 'designer', 'ptc', 'egm', 'custodian']) {
       const agent = { ctx: { preset }, session: { id: `s-${preset}` } }
       for (const tool of GRAPHIFY_QUERY_TOOLS) {
         assert.equal(qaToolRefusal(ctx, tool, agent), undefined, `${tool} should be available in ${preset}`)

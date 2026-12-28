@@ -7,7 +7,7 @@ names, and hosts to the locked scope, and never paste a secret.
 
 ## G0 — Intake and scope lock
 
-**Pass criteria.** `evaluator_preflight` returned `permissionPreset: read-only` for the Reviewer session and all read-only role sessions; one LOCKED SCOPE block exists quoting the human's confirmed values: absolute path, host, account/OS-user boundary, service scope, pipeline mode, UI scope (`active` vs. `N/A`), active dedicated preset, permission/sandbox/approval and model per role (Reviewer `evaluator`, Coordinator `orchestrator`, Editor `ptc`, QA/EGM `egr`, conditional Artist Designer Mode `designer`), rulebook/Artist status, target branch, tracked-file baseline, verified session IDs/titles when visible sessions are used, and any explicit preset-mismatch waiver. The Host run ledger exists via `evaluator_run_init` with the scope hash and UTC timestamp.
+**Pass criteria.** `evaluator_preflight` returned `permissionPreset: read-only` for the Reviewer session and all read-only role sessions; one LOCKED SCOPE block exists quoting the human's confirmed values: absolute path, host, account/OS-user boundary, service scope, pipeline mode, UI scope (`active` vs. `N/A`), active dedicated preset, permission/sandbox/approval and model per role (Reviewer `evaluator`, Coordinator `orchestrator`, Editor `ptc`, QA/EGM `egm`, conditional Artist Designer Mode `designer`), rulebook/Artist status, target branch, tracked-file baseline, verified session IDs/titles when visible sessions are used, and any explicit preset-mismatch waiver. The Host run ledger exists via `evaluator_run_init` with the scope hash and UTC timestamp.
 
 **Evidence.**
 
@@ -19,7 +19,7 @@ LOCKED SCOPE  <UTC ISO-8601>
 path:      /abs/repo            host: <host>        account: <user>
 services:  <units|containers|ports|jobs|none>
 mode:      backend/infra | multi-stage/full-stack   ui: active | N/A
-permissions: reviewer=evaluator:read-only / coordinator=orchestrator:<...> / editor=ptc:<...> / qa=egr:<...> / artist=designer:<...> / custodian=custodian:<...>
+permissions: reviewer=evaluator:read-only / coordinator=orchestrator:<...> / editor=ptc:<...> / qa=egm:<...> / artist=designer:<...> / custodian=custodian:<...>
 models:    reviewer=<route>  coordinator=<route>  editor=<route>  qa=<route>  artist=<route|N/A>  custodian=<route>
 branch:    <branch>             budget baseline: <n> tracked files
 sessions:  reviewer=<sessionId|title>  coordinator=<sessionId|title>  editor=<sessionId|title>  qa=<sessionId|title>  artist=<sessionId|title|N/A>  custodian=<sessionId|title>

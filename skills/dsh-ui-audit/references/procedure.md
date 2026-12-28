@@ -1,6 +1,6 @@
 # Detailed UI audit procedure
 
-Adapted from the legacy UI audit material for DSH tools (`egr`, safe Playwright
+Adapted from the legacy UI audit material for DSH tools (`egm`, safe Playwright
 MCP browser tools, restricted `user_tester` subagents, `qa_evidence_write`, one
 QA evidence folder). Loaded only when UI testing is in scope.
 

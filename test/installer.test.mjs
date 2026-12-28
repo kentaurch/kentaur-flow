@@ -40,7 +40,7 @@ describe('installer and uninstaller', () => {
     assert.equal((await fs.lstat(link)).isSymbolicLink(), true)
     assert.equal((await fs.stat(path.join(home, 'skills', 'dsh-reviewer', 'SKILL.md'))).isFile(), true)
     assert.equal((await fs.stat(path.join(home, 'rulebook', 'taste.md'))).isFile(), true)
-    assert.equal((await fs.stat(path.join(home, 'bin', 'graphify'))).mode & 0o111, 0o111)
+    assert.equal(await fs.stat(path.join(home, 'bin', 'graphify')).then(() => true, () => false), false)
     assert.equal((await fs.stat(path.join(home, '.kentaur-flow-install.json'))).isFile(), true)
 
     const uninstall = spawnSync(process.execPath, [
@@ -55,10 +55,71 @@ describe('installer and uninstaller', () => {
       path.join(home, 'skills'),
       path.join(home, 'rulebook'),
       path.join(home, 'qa-evidence'),
-      path.join(home, 'bin', 'graphify'),
       path.join(home, '.kentaur-flow-install.json'),
     ]) {
       await assert.rejects(fs.access(removed), `${removed} should be removed`)
     }
+  })
+
+  it('links an optional local dsh-ai-studio checkout and uninstalls it cleanly', async () => {
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), 'kentaur-flow-ai-studio-test-'))
+    tempDirs.push(home)
+    const profileDir = path.join(home, 'profiles', 'web')
+    await fs.mkdir(profileDir, { recursive: true })
+    const initialPackage = {
+      name: 'dsh-profile-web',
+      private: true,
+      dependencies: {},
+      dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'] } },
+    }
+    await fs.writeFile(path.join(profileDir, 'package.json'), `${JSON.stringify(initialPackage, null, 2)}\n`)
+    const aiStudioDir = path.join(home, 'dsh-ai-studio')
+    await fs.mkdir(aiStudioDir, { recursive: true })
+    await fs.writeFile(path.join(aiStudioDir, 'package.json'), JSON.stringify({ name: 'dsh-ai-studio', version: '0.4.1' }) + '\n')
+    const env = { ...process.env, DSH_HOME: home }
+    const install = spawnSync(process.execPath, [
+      path.join(ROOT, 'bin', 'install.mjs'),
+      '--profile', 'web',
+      '--ai-studio-dir', aiStudioDir,
+      '--skip-compat',
+    ], { env, encoding: 'utf8' })
+    assert.equal(install.status, 0, install.stderr)
+    const installedPackage = JSON.parse(await fs.readFile(path.join(profileDir, 'package.json'), 'utf8'))
+    assert.equal(installedPackage.dependencies['dsh-ai-studio'], `link:${await fs.realpath(aiStudioDir)}`)
+    assert.ok(installedPackage.dsh.profile.bundles.includes('dsh-ai-studio'))
+    const aiLink = path.join(profileDir, 'node_modules', 'dsh-ai-studio')
+    assert.equal((await fs.lstat(aiLink)).isSymbolicLink(), true)
+    assert.equal(await fs.realpath(aiLink), await fs.realpath(aiStudioDir))
+    const manifest = JSON.parse(await fs.readFile(path.join(home, '.kentaur-flow-install.json'), 'utf8'))
+    assert.equal(manifest.aiStudio.packageDir, await fs.realpath(aiStudioDir))
+
+    const uninstall = spawnSync(process.execPath, [
+      path.join(ROOT, 'bin', 'uninstall.mjs'),
+      '--profile', 'web',
+    ], { env, encoding: 'utf8' })
+    assert.equal(uninstall.status, 0, uninstall.stderr)
+    const finalPackage = JSON.parse(await fs.readFile(path.join(profileDir, 'package.json'), 'utf8'))
+    assert.deepEqual(finalPackage, initialPackage)
+    await assert.rejects(fs.access(aiLink))
+  })
+
+  it('installs the legacy graphify wrapper only when requested explicitly', async () => {
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), 'kentaur-flow-legacy-wrap-test-'))
+    tempDirs.push(home)
+    const profileDir = path.join(home, 'profiles', 'web')
+    await fs.mkdir(profileDir, { recursive: true })
+    await fs.writeFile(path.join(profileDir, 'package.json'), JSON.stringify({ name: 'dsh-profile-web', private: true, dependencies: {}, dsh: { profile: { bundles: [] } } }) + '\n')
+    const env = { ...process.env, DSH_HOME: home }
+    const install = spawnSync(process.execPath, [
+      path.join(ROOT, 'bin', 'install.mjs'),
+      '--profile', 'web',
+      '--graphify-bin-dir', path.join(home, 'bin'),
+      '--skip-compat',
+    ], { env, encoding: 'utf8' })
+    assert.equal(install.status, 0, install.stderr)
+    assert.equal((await fs.stat(path.join(home, 'bin', 'graphify'))).mode & 0o111, 0o111)
+    const uninstall = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'uninstall.mjs'), '--profile', 'web'], { env, encoding: 'utf8' })
+    assert.equal(uninstall.status, 0, uninstall.stderr)
+    await assert.rejects(fs.access(path.join(home, 'bin', 'graphify')))
   })
 })

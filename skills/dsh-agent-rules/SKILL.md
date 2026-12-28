@@ -23,10 +23,11 @@ Load `dsh-delivery-contract` first when working in the multi-role pipeline. This
 * The Editor owns shared files (package files, lockfiles, configs, index files) and the final merge.
 * Create a pre-flight backup with a recomputed `sha256sum` before mutating files; preserve safety invariants and existing tests; never push without explicit human approval.
 
-## Graphify queries (read-only)
+## Native Flow Graph & record memory (token saving)
 
-* Read-only Graphify query tools (`graphify_status`, `graphify_query_graph`, `graphify_get_node`, `graphify_get_neighbors`, `graphify_shortest_path`, `graphify_project_resource`) are available in every primary role; report stale/unavailable status honestly and treat source files as authoritative.
-* Only the Codebase Editor (`ptc`) may build or refresh the graph with `/graphify build --code-only` or `/graphify update`; local code-only indexing uses no `.env` API keys. Keep `graphify-out/` out of Git.
+* Use the native token-saving tools before reading large files: `flow_graph_status`, `flow_graph_query`, `flow_graph_node`, `flow_graph_neighbors`, `flow_graph_path`, `flow_graph_summary`, `flow_memory_brief`, and `flow_record_search`/`flow_record_get`. Report stale/missing indexes honestly and treat source files as authoritative.
+* Only the Codebase Editor (`ptc`) may run `flow_graph_index` to build or incrementally refresh the local graph. It is deterministic, dependency-free, network-free, writes only under the Host DSH state directory, and never writes project files or reads `.env`/secret files.
+* Custodian (`custodian`) and Editor (`ptc`) can save compact redacted decisions/summaries/handoffs with `flow_record_add`; the internal record agent stores graph-index records automatically. Never save secrets; use `[REDACTED]`.
 
 ## Rulebook location
 

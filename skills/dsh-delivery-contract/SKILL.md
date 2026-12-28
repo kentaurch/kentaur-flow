@@ -1,6 +1,6 @@
 ---
 name: dsh-delivery-contract
-description: Shared multi-role contract for Kentaur Flow on DeepSeek Harness — Reviewer (Evaluator Mode), Coordinator (Orchestrator Mode), Artist (Designer Mode, mandatory AI Studio), always-active QA/EGM (egr + egm_reviewer), Codebase Editor (ptc), Custodian and universal Taste/Agent rulebook.
+description: Shared multi-role contract for Kentaur Flow on DeepSeek Harness — Reviewer (Evaluator Mode), Coordinator (Orchestrator Mode), Artist (Designer Mode, mandatory AI Studio), always-active QA/EGM (egm + egm_reviewer), Codebase Editor (ptc), Custodian and universal Taste/Agent rulebook.
 ---
 
 # Shared role contract — Kentaur Flow
@@ -14,7 +14,7 @@ REVIEWER (evaluator; read-only; NO subagents)
         assigns EVERY task in order with scope, files, rules, acceptance checks, report format:
         1. ARTIST (designer; UI only; REQUIRED subagents; AI Studio only)
         2. CODEBASE EDITOR (ptc; REQUIRED subagents; sole writer; owns shared files + final merge)
-        3. QA / EGM (egr; always active; REQUIRED subagents; fresh single-use egm_reviewer critics)
+        3. QA / EGM (egm; always active; REQUIRED subagents; fresh single-use egm_reviewer critics)
   CUSTODIAN (custodian; read-only; only rulebook writer; answers Reviewer rule questions)
 ```
 
@@ -26,7 +26,7 @@ REVIEWER (evaluator; read-only; NO subagents)
 | Coordinator | Orchestrator Mode | `orchestrator` | Never | Nothing |
 | Artist | Designer Mode | `designer` | Required for 2+ independent parts | Nothing in the project |
 | Editor | PTC | `ptc` | Required for 2+ independent parts | Project code inside approved scope |
-| QA | EGM Mode | `egr` | Required for 2+ independent parts | QA evidence folder only (`qa_evidence_write`; no shell/PTC/project writes) |
+| QA | EGM Mode | `egm` | Required for 2+ independent parts | QA evidence folder only (`qa_evidence_write`; no shell/PTC/project writes) |
 | Custodian | Custodian Mode | `custodian` | Not required | Rulebook only after human approval |
 
 Do NOT rename preset ID `designer`. "Required" means: whenever a task has two or more independent parts, the role uses subagents; for one small step it states why. No two subagents edit the same file. A subagent never has more tools or permissions than its parent.
@@ -43,7 +43,7 @@ Do NOT rename preset ID `designer`. "Required" means: whenever a task has two or
 
 ## Permission, session and evidence rules
 
-* **Prompts are not permissions:** Host code locks dedicated read-only role sessions (`evaluator`, `orchestrator`, `designer`, `custodian`, `egr`, `egr-readonly`, `user-tester`) to DSH `read-only` at session start. Roles still call `evaluator_preflight` and record permissionPreset/sandbox/approval in LOCKED SCOPE. `ptc` is the only writer.
+* **Prompts are not permissions:** Host code locks dedicated read-only role sessions (`evaluator`, `orchestrator`, `designer`, `custodian`, `egm`, `user-tester`) to DSH `read-only` at session start. Roles still call `evaluator_preflight` and record permissionPreset/sandbox/approval in LOCKED SCOPE. `ptc` is the only writer.
 * Every session manages its own title/model; only Manager presets (`evaluator`, `orchestrator`) may use `session_bridge_rename` or `session_bridge_select_model` on another root session, requiring a fresh human `Yes` selected in the UI prompt showing target title/id/role, error, current and proposed model. Custom text, skip, close, no answer or unavailable UI pauses; no text claim counts. Changes are session-local and read back; global default never changes. Custodian has no cross-session rename/model rights.
 * **Preset mismatch:** Reviewer inspects each root role session with `session_bridge_inspect` (cwd, preset, permission, model). On mismatch ask the human: fix sessions first **[RECOMMENDED]**, explicit waiver recorded verbatim, or abort; never silently proceed.
 * **Bridge loops:** Reviewer talks to Coordinator; Coordinator assigns Artist, Editor, QA with `session_bridge_send`, whose `expectedCwd`, `expectedAgentPreset` and `expectedPermission` guards are mandatory. A mismatch asks the human Fix first (recommended) / Proceed once / Stop; only exact Proceed once sends once; skip, custom text, no answer or unavailable UI pauses. Record `preCursor`, wait with `afterSeq`, audit via `session_bridge_read_evidence` (secret-redacted). Only root sessions are targets.

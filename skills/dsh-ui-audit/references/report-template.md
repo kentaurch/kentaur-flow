@@ -10,7 +10,7 @@ does not invent legacy template sections that were not provided.
 UI AUDIT REPORT
 Target URL: <url>
 Run Mode: INITIAL AUDIT | RE-TEST
-Operator: QA/EGM (egr) with user_tester subagent(s)
+Operator: QA/EGM (egm) with user_tester subagent(s)
 Tested viewports: <list every size actually tested>
 Login: needed yes/no; succeeded yes/no; authenticated routes tested or NOT TESTED
 Routes tested: <count> (list route map or attach in evidence folder)

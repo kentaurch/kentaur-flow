@@ -56,7 +56,18 @@ async function main() {
     }
     const bundles = profilePackage.dsh?.profile?.bundles
     if (Array.isArray(bundles)) {
-      profilePackage.dsh.profile.bundles = bundles.filter((name) => name !== PACKAGE_NAME)
+      let filtered = bundles.filter((name) => name !== PACKAGE_NAME)
+      if (manifest.aiStudio?.bundleAdded) filtered = filtered.filter((name) => name !== 'dsh-ai-studio')
+      profilePackage.dsh.profile.bundles = filtered
+    }
+    if (manifest.aiStudio) {
+      const deps = profilePackage.dependencies ?? {}
+      if (manifest.aiStudio.dependencyAdded) {
+        delete deps['dsh-ai-studio']
+      } else if (manifest.aiStudio.previousDependency !== null && manifest.aiStudio.previousDependency !== undefined) {
+        deps['dsh-ai-studio'] = manifest.aiStudio.previousDependency
+      }
+      profilePackage.dependencies = deps
     }
     await writeJson(packageJsonPath, profilePackage)
     await chownTree(packageJsonPath, profileOwner)
@@ -70,6 +81,23 @@ async function main() {
       await fs.unlink(linkPath)
     } else {
       console.warn(`warning: leaving non-symlink installation at ${linkPath}`)
+    }
+  }
+
+  // 2b. Optional dsh-ai-studio profile link added by --ai-studio-dir.
+  if (manifest.aiStudio?.nodeModulesLink) {
+    const link = manifest.aiStudio.nodeModulesLink
+    if (await exists(link)) {
+      const stat = await fs.lstat(link)
+      if (stat.isSymbolicLink()) {
+        await fs.unlink(link)
+        if (manifest.aiStudio.previousLinkTarget) {
+          await fs.symlink(manifest.aiStudio.previousLinkTarget, link)
+          await chownTree(link, profileOwner)
+        }
+      } else {
+        console.warn(`warning: leaving non-symlink dsh-ai-studio installation at ${link}`)
+      }
     }
   }
 

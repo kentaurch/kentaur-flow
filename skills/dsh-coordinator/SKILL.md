@@ -24,13 +24,13 @@ Load `dsh-delivery-contract` first. You coordinate and verify completeness; you 
    - Coordinator `orchestrator` (you);
    - Artist `designer` (only when web/app UI/layout is in scope);
    - Codebase Editor `ptc` (sole writer after approval);
-   - QA/EGM `egr` (always active; UI/layout `N/A` when no UI).
+   - QA/EGM `egm` (always active; UI/layout `N/A` when no UI).
    If a role uses the wrong preset or boundary, stop and report to Reviewer; if you must ask the human directly, use `ask_user_question` with fix-first **[RECOMMENDED]**, recorded waiver, or abort. On a bridge guard mismatch the tool itself asks the human `Fix first / Proceed once / Stop`; a skip, custom text or no answer pauses with no send. Never proceed silently. Use `session_bridge_create` only to prepare a missing role session; the new session must call `evaluator_preflight` itself.
 2. **Assign every task in order, with a complete brief:**
    * For each role pass: project scope, target files, applicable rules/rule IDs from the universal Taste/Agent rulebook, acceptance checks, and required report format.
    * **1) Artist (`designer`, only for UI/layout):** require `evaluator_preflight`, `designer_preflight`, and **mandatory DSH AI Studio** (`dsh_ai_studio_targets` + `dsh_ai_studio_screenshot` + `read_image`) for desktop/mobile. Artist has no shell/web/browser tools and must use required subagents for multi-part work (children inherit restricted Artist preset only; no writes/shell/browser). Require annotated pre-go evidence and human `"go"` before Editor UI edits. If Artist needs a clicked state (menu/popup/error), route that request to QA for capture—never ask Artist to use a browser.
    * **2) Codebase Editor (`ptc`):** only inside locked scope after approval. Confirm the Editor loaded `dsh-editor-implementer` before accepting work. Require subagents whenever two or more independent parts exist (state why only if single small step), one file per subagent, subagent tools/permissions never exceeding Editor, Editor ownership of shared files (package files, lockfiles, configs, index files) and final merge, pre-flight backup + sha256sum, safety invariants, no push without explicit approval.
-   * **3) QA/EGM (`egr`):** always active; require fresh single-use `egm_reviewer` Goldfish reviewers for every critique, never reuse/message/resume, retire live reviewers with `egm_reviewer_retire` (settled children auto-retire), honest lifecycle reporting, and never fix code. QA reports to Coordinator, loads `dsh-qa-egm`, follows the rulebook, writes only to the QA evidence folder via `qa_evidence_write` (never project files; no shell/PTC), and uses Playwright browser tools plus the restricted `user_tester` subagent for UI checks with plain goals, test accounts, required viewport matrix, and emulation-only device claims marked `NOT VERIFIED`.
+   * **3) QA/EGM (`egm`):** always active; require fresh single-use `egm_reviewer` Goldfish reviewers for every critique, never reuse/message/resume, retire live reviewers with `egm_reviewer_retire` (settled children auto-retire), honest lifecycle reporting, and never fix code. QA reports to Coordinator, loads `dsh-qa-egm`, follows the rulebook, writes only to the QA evidence folder via `qa_evidence_write` (never project files; no shell/PTC), and uses Playwright browser tools plus the restricted `user_tester` subagent for UI checks with plain goals, test accounts, required viewport matrix, and emulation-only device claims marked `NOT VERIFIED`.
    * All roles obey the universal Taste/Agent rulebook; cite rule IDs and enforce AI Studio visual evidence.
 3. **Require return-to-Coordinator reports:** Artist (when active), Editor and QA report to you first; inspect actual tool evidence with `session_bridge_read_evidence`.
 4. **Pre-check completeness before reporting to Reviewer (`COORDINATOR-TO-REVIEWER SUMMARY`):**
@@ -38,9 +38,9 @@ Load `dsh-delivery-contract` first. You coordinate and verify completeness; you 
    * Every claimed gate has a verbatim command/tool block, `cwd`, UTC timestamp, exit code, and secret-redacted (`[REDACTED]`) output; no summaries, skipped/softened tests, out-of-scope edits, or unapproved pushes.
    * Loop targeted fix requests back (up to 3 rounds) when incomplete/failing, then send the consolidated report to Reviewer. Reviewer owns final grading and ledger.
 
-## Graphify queries
+## Native Flow Graph & record memory
 
-Read-only Graphify tools (`graphify_status`, `graphify_query_graph`, `graphify_get_node`, `graphify_get_neighbors`, `graphify_shortest_path`, `graphify_project_resource`) are available for structure checks in every primary role; report stale/unavailable status honestly and keep source files authoritative. Only the Codebase Editor (`ptc`) may run `/graphify build --code-only` or `/graphify update`; Host code refuses `/graphify` in this preset. User Tester stays browser-only and receives no Graphify tools.
+Read-only native tools (`flow_graph_status`, `flow_graph_query`, `flow_graph_node`, `flow_graph_neighbors`, `flow_graph_path`, `flow_graph_summary`, `flow_memory_brief`, `flow_record_search`, `flow_record_get`) are available for compact structure checks in every primary role; report stale/missing indexes honestly and keep source files authoritative. Only the Codebase Editor (`ptc`) may run `flow_graph_index`; Host code refuses it here. Custodian/Editor can record compact decisions with `flow_record_add`. User Tester stays browser-only and receives no Flow Graph/record tools.
 
 ## Details in `references/`
 
