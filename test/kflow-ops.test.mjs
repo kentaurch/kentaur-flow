@@ -28,6 +28,7 @@ import {
   TOOL_NAMES,
   apply,
   buildRulebookPrompt,
+  configurePlaywrightTargetsForTests,
   containsSecretShape,
   createToolDefinitions,
   graphifyCommandRefusal,
@@ -1329,8 +1330,9 @@ describe('QA evidence writer and browser tool guard', () => {
       'mcp__playwright__browser_file_upload',
       'mcp__playwright__browser_run_code_unsafe',
     ].sort())
-    const egmAgent = { ctx: { preset: 'egm' }, session: { id: 's-egm' } }
-    const testerAgent = { ctx: { preset: 'tester' }, session: { id: 's-tester' } }
+    const egmAgent = { ctx: { preset: 'egm' }, session: { id: 'sess-eval' } }
+    const testerAgent = { ctx: { preset: 'tester' }, session: { id: 's-tester', header: { origin: 'subagent', parentSession: 'sess-eval' } } }
+    const otherEgmAgent = { ctx: { preset: 'egm' }, session: { id: 's-other' } }
     const designerAgent = { ctx: { preset: 'designer' }, session: { id: 's-designer' } }
     const internetAgent = { ctx: { preset: INTERNET_MODE_PRESET }, session: { id: 's-internet' } }
     assert.deepEqual([...INTERNET_ONLY_TOOLS], ['web_search', 'web_fetch', 'websearch', 'webfetch'])
@@ -1388,6 +1390,7 @@ describe('QA evidence writer and browser tool guard', () => {
     assert.match(qaToolRefusal(ctx, 'mcp__playwright__browser_navigate', egmAgent, { url: 'http://localhost:4321/' }), /blocked/i)
     assert.match(qaToolRefusal(ctx, 'mcp__playwright__browser_tabs', egmAgent, { action: 'new', url: 'http://127.0.0.1:4174/' }), /blocked/i)
     assert.equal(qaToolRefusal(ctx, 'mcp__playwright__browser_tabs', egmAgent, { action: 'new', url: 'http://127.0.0.1:4321/' }), undefined)
+    assert.match(qaToolRefusal(ctx, 'mcp__playwright__browser_click', otherEgmAgent), /no test target is approved/)
   })
 
   it('registers the global guard and hides denied browser tools for QA agents', async () => {
@@ -1416,7 +1419,7 @@ describe('QA evidence writer and browser tool guard', () => {
     assert.equal(typeof guard, 'function')
     const tester = {
       id: 'sess-tester',
-      session: { id: 'sess-tester', header: {} },
+      session: { id: 'sess-tester', header: { origin: 'subagent', parentSession: 'sess-eval' } },
       ctx: {
         preset: 'tester',
         effect: (run) => run(),
@@ -1665,6 +1668,52 @@ describe('Playwright target approval and fail-closed proxy', () => {
       playwrightTargetGuardRefusal('mcp__playwright__browser_tabs', { action: 'new', url: 'http://127.0.0.1:4321/' }),
       undefined,
     )
+  })
+
+  it('scopes approvals per session, inherits them for subagents, expires them and honors configured blocked ports', async () => {
+    let clock = 1000
+    configurePlaywrightTargetsForTests({ ttlMs: 50, now: () => clock, blockedPorts: [4321], clear: true })
+    const questions = mockUserQuestions((request) => ({
+      answers: [{ id: request.questions[0].id, selected: ['Approve'] }],
+    }))
+    const h = makeHarness({ preset: 'egm', permission: 'read-only', userQuestions: questions })
+    await assert.rejects(
+      h.tools.playwright_target_approve.execute({ target: 'http://127.0.0.1:4321' }, h.exec),
+      /blocked as an internal\/reserved service/,
+    )
+    assert.equal(questions.calls.length, 0, 'configured blocked port must be refused before a card')
+    assert.deepEqual(playwrightApprovedTargets(), [])
+
+    const target = 'http://127.0.0.1:4400'
+    const approved = await h.tools.playwright_target_approve.execute({ target: `${target}/demo` }, h.exec)
+    assert.equal(approved.origin, target)
+    assert.equal(approved.alreadyApproved, false)
+    assert.deepEqual(approved.targets, [target])
+    assert.match(questions.calls[0].questions[0].question, /for this session \(and its subagents\) only/i)
+    assert.match(questions.calls[0].questions[0].question, /expires in about 1 second/i)
+
+    assert.equal(playwrightTargetGuardRefusal('mcp__playwright__browser_click', {}, undefined, h.exec.agent), undefined)
+    const otherSession = { ctx: { preset: 'egm' }, session: { id: 's-other' } }
+    assert.match(playwrightTargetGuardRefusal('mcp__playwright__browser_click', {}, undefined, otherSession), /no test target is approved/)
+    assert.match(qaToolRefusal({ get: (key) => key === 'agentPresets' ? { composedPreset: (c) => c?.preset } : undefined }, 'mcp__playwright__browser_navigate', otherSession, { url: `${target}/` }), /no test target is approved/)
+    const child = { ctx: { preset: 'tester' }, session: { id: 's-child', header: { origin: 'subagent', parentSession: 'sess-eval' } } }
+    assert.equal(playwrightTargetGuardRefusal('mcp__playwright__browser_navigate', { url: `${target}/page` }, undefined, child), undefined)
+
+    clock += 100
+    assert.match(playwrightTargetGuardRefusal('mcp__playwright__browser_click', {}, undefined, h.exec.agent), /no test target is approved/)
+    assert.deepEqual(playwrightApprovedTargets(), [])
+    const reapproved = await h.tools.playwright_target_approve.execute({ target }, h.exec)
+    assert.equal(reapproved.alreadyApproved, false)
+    assert.equal(questions.calls.length, 2)
+
+    const state = createPlaywrightGuardState({ ttlMs: 100, now: () => clock })
+    state.approve(target, 'session-a')
+    assert.equal(state.has(target, 'session-a'), true)
+    assert.equal(state.has(target, 'session-b'), false)
+    assert.match(state.originRefusal(target, 'session-b'), /not approved/)
+    clock += 101
+    assert.equal(state.has(target, 'session-a'), false)
+    assert.match(state.originRefusal(target), /not approved/)
   })
 
   it('proxy fails closed with no target and blocks redirects, new origins and internal services', async () => {

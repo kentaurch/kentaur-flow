@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Flow lint, typecheck and generated-file checks
+        run: npm run check
+      - name: Flow tests
+        run: npm test
+      - name: Flow package verification and generated skill diff check
+        run: npm run verify
+      - name: Generated skills freshness
+        run: node scripts/generate-opencode-skills.mjs --check
+      - name: OpenCode adapter package checks
+        working-directory: opencode-kentaur-flow
+        run: |
+          npm run check
+          npm test
+          npm run verify

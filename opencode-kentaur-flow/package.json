@@ -22,10 +22,12 @@
     "scripts"
   ],
   "scripts": {
-    "check": "node --check src/index.js && node --check src/rulebook.js && node --check src/engine.js",
+    "check": "node scripts/lint.mjs && node scripts/typecheck.mjs",
     "test": "node --test --test-concurrency=1 test/*.test.mjs",
     "verify": "node scripts/verify-package.mjs",
-    "verify:opencode": "node scripts/verify-opencode-load.mjs"
+    "verify:opencode": "node scripts/verify-opencode-load.mjs",
+    "lint": "node scripts/lint.mjs",
+    "typecheck": "node scripts/typecheck.mjs"
   },
   "peerDependencies": {
     "@opencode/plugin": ">=2.3.2 <3"

@@ -10,19 +10,13 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { SECRET_PATTERN_RULES } from '../opencode-kentaur-flow/src/secret-patterns.js'
+import { checkOpenCodeSkills } from './generate-opencode-skills.mjs'
+import { checkCordisPatch } from './build-cordis-patch.mjs'
+
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
-const SECRET_PATTERNS = [
-  ['github classic token', /\bghp_[A-Za-z0-9]{20,}/],
-  ['github fine-grained token', /\bgithub_pat_[A-Za-z0-9_]{20,}/],
-  ['openai-shaped key', /\bsk-[A-Za-z0-9_-]{16,}/],
-  ['aws access key', /\bAKIA[0-9A-Z]{16}\b/],
-  ['slack token', /\bxox[baprs]-[A-Za-z0-9-]{10,}/],
-  ['private key block', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
-  ['jwt-like token', /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/],
-  ['bearer token assignment', /\bBearer\s+[A-Za-z0-9_\-.]{20,}/],
-  ['credential assignment', /\b(?:api[_-]?key|secret|password|passwd|token)\s*[:=]\s*["']?[A-Za-z0-9_\-/.+=]{20,}/i],
-]
+const SECRET_PATTERNS = SECRET_PATTERN_RULES.map((rule) => [rule.label, rule.pattern])
 const FORBIDDEN_PATTERNS = [
   ['personal home absolute path', /\/home\/[A-Za-z0-9._-]+\//],
   ['var-lib absolute path', /\/var\/lib\/[A-Za-z0-9._-]+\//],
@@ -133,23 +127,30 @@ export async function verifyPackage() {
     registryCodes = []
   }
   check('capability registry codes', JSON.stringify(registryCodes) === JSON.stringify(['CDX', 'CLC', 'DSH', 'OPD']), 'capabilities/harnesses.json must declare DSH/OPD/CLC/CDX')
-  const bridgeSource = await fs.readFile(path.join(ROOT, 'session-bridge', 'tools.js'), 'utf8')
+  const bridgeSource = (await Promise.all([
+    'tools.js', 'tool-shared.js', 'bridge-context.js', 'tools-discovery.js', 'tools-messaging.js',
+  ].map((name) => fs.readFile(path.join(ROOT, 'session-bridge', name), 'utf8')))).join('\n')
   check('cross-harness bridge tools', bridgeSource.includes("'session_bridge_harnesses'") && bridgeSource.includes('createExternalAdapters') && bridgeSource.includes('autoCreatedSessions'), 'session bridge must expose harness listing, adapters and auto-created session tracking')
   check('configurable guard port', patch.includes('KENTAUR_FLOW_GUARD_PORT'), 'guard port must be configurable by environment')
   check('configurable Playwright CLI', patch.includes('DSH_PLAYWRIGHT_MCP_CLI'), 'Playwright MCP command must be configurable')
 
-  for (const file of ['plugin/index.js', 'plugin/playwright-guard.js', 'session-bridge/index.js', 'session-bridge/tools.js', 'session-bridge/naming.js', 'session-bridge/harnesses.js', 'capabilities/harnesses.json', 'flow-graph/index.js', 'flow-graph/engine.js']) {
+  for (const file of ['plugin/index.js', 'plugin/playwright-guard.js', 'session-bridge/index.js', 'session-bridge/tools.js', 'session-bridge/naming.js', 'session-bridge/harnesses.js', 'session-bridge/tool-shared.js', 'session-bridge/bridge-context.js', 'session-bridge/tools-discovery.js', 'session-bridge/tools-messaging.js', 'plugin/constants.js', 'plugin/runtime.js', 'plugin/guards.js', 'plugin/rulebook.js', 'plugin/approvals.js', 'plugin/ledger.js', 'plugin/tools-run.js', 'plugin/tools-rulebook.js', 'plugin/tools-playwright.js', 'capabilities/harnesses.json', 'flow-graph/index.js', 'flow-graph/engine.js', 'cordis.patch.template.yml', 'prompts/kflow.md', 'scripts/build-cordis-patch.mjs', 'scripts/generate-opencode-skills.mjs']) {
     check(`module ${file}`, await fs.stat(path.join(ROOT, file)).then(() => true, () => false), 'missing')
   }
   check('compat patch removed', !(await fs.stat(path.join(ROOT, 'compat', 'apply-dsh-egm-compat.mjs')).then(() => true, () => false)), 'compat patch must be removed')
   const flowIndex = await fs.readFile(path.join(ROOT, 'flow-graph', 'index.js'), 'utf8')
-  const flowEngine = await fs.readFile(path.join(ROOT, 'flow-graph', 'engine.js'), 'utf8')
+  const flowEngine = await fs.readFile(path.join(ROOT, 'opencode-kentaur-flow', 'src', 'engine.js'), 'utf8')
   check('native flow graph tools', ['flow_graph_index', 'flow_graph_query', 'flow_graph_node', 'flow_graph_neighbors', 'flow_graph_path', 'flow_graph_summary', 'flow_memory_brief', 'flow_keeper_add', 'flow_keeper_search', 'flow_keeper_get'].every((name) => flowIndex.includes(`name: '${name}'`)), 'missing native Flow Graph/Keeper tool definition')
   check('keeper role access', flowIndex.includes("'research'") && flowIndex.includes("'custodian'") && flowIndex.includes("'deep-scan-editor'") && flowIndex.includes("'wide-scan-editor'"), 'flow_keeper_add must allow Research Mode, Keeper Agent and both Editors')
   check('flow graph editor presets', flowIndex.includes("EDITOR_PRESETS = Object.freeze(['deep-scan-editor', 'wide-scan-editor'])"), 'flow_graph_index must be limited to both Editor presets')
   check('research record kind', flowIndex.includes("'research'") && flowEngine.includes("'research'"), 'Keeper research kind missing')
   check('native flow graph engine', flowEngine.includes('parseSourceFile') && flowEngine.includes('indexWorkspace') && flowEngine.includes('addKeeperRecord'), 'native Flow Graph/Keeper engine exports missing')
   check('native flow graph no external runtime', !/GRAPHIFY|graphify/i.test(flowEngine), 'native engine must not depend on Graphify')
+
+  const generatedSkills = await checkOpenCodeSkills()
+  check('opencode skills generated', generatedSkills.problems.length === 0, generatedSkills.problems.join('; '))
+  const generatedPatch = await checkCordisPatch()
+  check('cordis patch generated from prompts', generatedPatch.ok === true, generatedPatch.reason)
 
   const skillDirs = (await fs.readdir(path.join(ROOT, 'skills'), { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort()
   check('thirteen skills', JSON.stringify(skillDirs) === JSON.stringify([...REQUIRED_SKILLS].sort()), `found ${skillDirs.join(', ')}`)

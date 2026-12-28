@@ -23,10 +23,42 @@ export const PLAYWRIGHT_GUARD_PROXY_PORT = Number.isInteger(configuredGuardPort)
   : 38179
 
 /** Known local service ports that must never be approved as a test target. */
-export const PLAYWRIGHT_BLOCKED_PORTS = Object.freeze([
+export const DEFAULT_PLAYWRIGHT_BLOCKED_PORTS = Object.freeze([
   22, 53, 3000, 3001, 3020, 3080, 3081, 8080, 8085, 8090, 8099, 8810, 8840, 8888,
   8912, 8913, 8914, 8915, 8916, 8917, 20241, PLAYWRIGHT_GUARD_PROXY_PORT,
 ])
+
+function parsePortList(raw) {
+  const ports = []
+  if (Array.isArray(raw) || raw instanceof Set) {
+    for (const value of raw) {
+      const n = Number(value)
+      if (Number.isInteger(n) && n >= 1 && n <= 65535) ports.push(n)
+    }
+    return ports
+  }
+  if (typeof raw !== 'string') return ports
+  for (const part of raw.split(',')) {
+    const trimmed = part.trim()
+    if (!/^\d+$/.test(trimmed)) continue
+    const n = Number(trimmed)
+    if (Number.isInteger(n) && n >= 1 && n <= 65535) ports.push(n)
+  }
+  return ports
+}
+
+/** Build the effective blocked-port set: built-in policy + env + per-deployment extras. */
+export function resolveConfiguredBlockedPorts(extra = []) {
+  const set = new Set(DEFAULT_PLAYWRIGHT_BLOCKED_PORTS)
+  for (const port of parsePortList(process.env.KENTAUR_FLOW_BLOCKED_PORTS)) set.add(port)
+  for (const port of parsePortList(extra)) set.add(port)
+  return set
+}
+
+/** Effective default blocked ports after environment configuration. */
+export const PLAYWRIGHT_BLOCKED_PORTS = Object.freeze(
+  [...resolveConfiguredBlockedPorts()].sort((a, b) => a - b),
+)
 
 /** Hostnames that are never valid external test targets. */
 const EXTRA_BLOCKED_HOSTNAMES = String(process.env.KENTAUR_FLOW_BLOCKED_HOSTNAMES ?? '')
@@ -42,8 +74,19 @@ export const PLAYWRIGHT_BLOCKED_HOSTNAMES = Object.freeze([
   ...EXTRA_BLOCKED_HOSTNAMES,
 ])
 
-const BLOCKED_PORT_SET = new Set(PLAYWRIGHT_BLOCKED_PORTS)
+const BLOCKED_PORT_SET = resolveConfiguredBlockedPorts()
 const BLOCKED_HOST_SET = new Set(PLAYWRIGHT_BLOCKED_HOSTNAMES)
+
+/** Default Playwright approval lifetime; overridable by env or plugin config. */
+export const DEFAULT_PLAYWRIGHT_APPROVAL_TTL_MS = 30 * 60 * 1000
+
+export function resolveApprovalTtlMs(raw) {
+  const value = raw === undefined || raw === null || raw === ''
+    ? Number(process.env.KENTAUR_FLOW_PLAYWRIGHT_APPROVAL_TTL_MS ?? '')
+    : Number(raw)
+  if (!Number.isFinite(value) || value < 1 || value > 86400000) return DEFAULT_PLAYWRIGHT_APPROVAL_TTL_MS
+  return Math.trunc(value)
+}
 
 export class PlaywrightGuardError extends Error {
   constructor(message) {
@@ -139,20 +182,25 @@ function addressClass(address, family = net.isIP(address)) {
   return 'invalid'
 }
 
+function blockedPortSetFor(options) {
+  if (options && options.blockedPorts !== undefined) return resolveConfiguredBlockedPorts(options.blockedPorts)
+  return BLOCKED_PORT_SET
+}
+
 /** Return a refusal reason when hostname/port is inherently disallowed, else undefined. */
-function hostPortRefusal(hostname, port) {
+function hostPortRefusal(hostname, port, blockedPorts = BLOCKED_PORT_SET, blockedHosts = BLOCKED_HOST_SET) {
   const host = normalizeHostname(hostname)
   if (host === '') return 'target has no hostname'
   if (!Number.isInteger(port) || port < 1 || port > 65535) return 'target has an invalid port'
-  if (BLOCKED_PORT_SET.has(port)) return `port ${port} is blocked as an internal/reserved service`
-  if (BLOCKED_HOST_SET.has(host) || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
+  if (blockedPorts.has(port)) return `port ${port} is blocked as an internal/reserved service`
+  if (blockedHosts.has(host) || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
     return `hostname ${JSON.stringify(host)} is blocked as an internal/DSH service`
   }
   const version = net.isIP(host)
   if (version === 4 || version === 6) {
     const cls = addressClass(host, version)
     if (cls === 'loopback') {
-      if (port < 1024 || BLOCKED_PORT_SET.has(port)) return `loopback target port ${port} is not an allowed local demo port`
+      if (port < 1024 || blockedPorts.has(port)) return `loopback target port ${port} is not an allowed local demo port`
       return undefined
     }
     if (cls !== 'public') return `target IP ${JSON.stringify(host)} is ${cls} and not allowed`
@@ -181,22 +229,22 @@ function portOfUrl(url) {
 }
 
 /** Validate and canonicalize one approved target URL/origin; reject internal targets. */
-export function normalizeApprovedTarget(raw) {
+export function normalizeApprovedTarget(raw, options = {}) {
   const url = normalizeOriginValue(raw)
-  const reason = hostPortRefusal(url.hostname, portOfUrl(url))
+  const reason = hostPortRefusal(url.hostname, portOfUrl(url), blockedPortSetFor(options))
   if (reason !== undefined) throw new PlaywrightGuardError(reason)
   return url.origin
 }
 
 /** Return a reason when an already-parsed origin is blocked, else undefined. */
-export function blockedTargetReason(rawOrigin) {
+export function blockedTargetReason(rawOrigin, options = {}) {
   let url
   try {
     url = normalizeOriginValue(rawOrigin)
   } catch (error) {
     return error instanceof Error ? error.message : String(error)
   }
-  return hostPortRefusal(url.hostname, portOfUrl(url))
+  return hostPortRefusal(url.hostname, portOfUrl(url), blockedPortSetFor(options))
 }
 
 /**
@@ -205,9 +253,9 @@ export function blockedTargetReason(rawOrigin) {
  * only to public addresses, and the proxy connects to the checked address so a
  * second DNS lookup cannot rebind to an internal service.
  */
-export async function resolveAllowedTargetAddress(origin, { resolveHost } = {}) {
+export async function resolveAllowedTargetAddress(origin, { resolveHost, blockedPorts } = {}) {
   const url = normalizeOriginValue(origin)
-  const block = hostPortRefusal(url.hostname, portOfUrl(url))
+  const block = hostPortRefusal(url.hostname, portOfUrl(url), blockedPortSetFor({ blockedPorts }))
   if (block !== undefined) throw new PlaywrightGuardError(block)
   const host = stripBrackets(url.hostname)
   const port = portOfUrl(url)
@@ -245,50 +293,114 @@ export async function assertTargetResolutionSafe(origin, options) {
 }
 
 /** Validate one approval request fully (syntax, blocklist, DNS). */
-export async function assertTargetApprovable(raw, options) {
-  const origin = normalizeApprovedTarget(raw)
+export async function assertTargetApprovable(raw, options = {}) {
+  const origin = normalizeApprovedTarget(raw, options)
   await assertTargetResolutionSafe(origin, options)
   return origin
 }
 
-/** Create an in-memory allowlist state; empty means block everything. */
-export function createPlaywrightGuardState() {
-  const approved = new Map()
-  return {
-    approve(origin) {
-      const canonical = normalizeApprovedTarget(origin)
-      const reason = blockedTargetReason(canonical)
+/**
+ * Create an in-memory, session-scoped, expiring allowlist state; empty means
+ * block everything. Approvals are held only in memory and fail closed on
+ * restart. Expired entries are pruned lazily on every check.
+ */
+export function createPlaywrightGuardState(options = {}) {
+  let ttlMs = resolveApprovalTtlMs(options.ttlMs)
+  let now = typeof options.now === 'function' ? options.now : () => Date.now()
+  let blockedPorts = resolveConfiguredBlockedPorts(options.blockedPorts)
+  /** sessionId -> Map(origin -> expiresAt epoch ms) */
+  let approvals = new Map()
+
+  const sessionKey = (sessionId) => (
+    typeof sessionId === 'string' && sessionId.trim() !== '' ? sessionId.trim() : '__unscoped__'
+  )
+
+  const activeInSession = (key, current, out) => {
+    const entries = approvals.get(key)
+    if (!entries) return
+    for (const [origin, expiresAt] of entries) {
+      if (!Number.isFinite(expiresAt) || expiresAt <= current) entries.delete(origin)
+      else out.add(origin)
+    }
+    if (entries.size === 0) approvals.delete(key)
+  }
+
+  const activeOrigins = (sessionId) => {
+    const current = now()
+    const out = new Set()
+    if (sessionId === undefined) {
+      for (const key of [...approvals.keys()]) activeInSession(key, current, out)
+    } else {
+      activeInSession(sessionKey(sessionId), current, out)
+    }
+    return out
+  }
+
+  const state = {
+    get blockedPorts() {
+      return [...blockedPorts]
+    },
+    get ttlMs() {
+      return ttlMs
+    },
+    configure(next = {}) {
+      if (Object.prototype.hasOwnProperty.call(next, 'ttlMs')) ttlMs = resolveApprovalTtlMs(next.ttlMs)
+      if (Object.prototype.hasOwnProperty.call(next, 'now') && typeof next.now === 'function') now = next.now
+      if (Object.prototype.hasOwnProperty.call(next, 'blockedPorts')) {
+        blockedPorts = resolveConfiguredBlockedPorts(next.blockedPorts)
+      }
+      return state
+    },
+    reset() {
+      ttlMs = resolveApprovalTtlMs(undefined)
+      now = () => Date.now()
+      blockedPorts = resolveConfiguredBlockedPorts()
+      approvals = new Map()
+      return state
+    },
+    approve(origin, sessionId) {
+      const canonical = normalizeApprovedTarget(origin, { blockedPorts })
+      const reason = blockedTargetReason(canonical, { blockedPorts })
       if (reason !== undefined) throw new PlaywrightGuardError(reason)
-      approved.set(canonical, new Date().toISOString())
+      const key = sessionKey(sessionId)
+      let entries = approvals.get(key)
+      if (!entries) {
+        entries = new Map()
+        approvals.set(key, entries)
+      }
+      entries.set(canonical, now() + ttlMs)
       return canonical
     },
-    clear() {
-      approved.clear()
+    clear(sessionId) {
+      if (sessionId === undefined) approvals.clear()
+      else approvals.delete(sessionKey(sessionId))
     },
-    has(origin) {
+    has(origin, sessionId) {
+      let canonical
       try {
-        const canonical = normalizeApprovedTarget(origin)
-        return approved.has(canonical)
+        canonical = normalizeApprovedTarget(origin, { blockedPorts })
       } catch {
         return false
       }
+      return activeOrigins(sessionId).has(canonical)
     },
-    list() {
-      return [...approved.keys()]
+    list(sessionId) {
+      return [...activeOrigins(sessionId)]
     },
-    originRefusal(rawOrigin) {
+    originRefusal(rawOrigin, sessionId) {
       let canonical
       try {
-        canonical = normalizeApprovedTarget(rawOrigin)
+        canonical = normalizeApprovedTarget(rawOrigin, { blockedPorts })
       } catch (error) {
         return error instanceof Error ? error.message : String(error)
       }
-      const reason = blockedTargetReason(canonical)
+      const reason = blockedTargetReason(canonical, { blockedPorts })
       if (reason !== undefined) return reason
-      if (!approved.has(canonical)) return `origin ${JSON.stringify(canonical)} is not approved for Playwright`
+      if (!activeOrigins(sessionId).has(canonical)) return `origin ${JSON.stringify(canonical)} is not approved for Playwright`
       return undefined
     },
   }
+  return state
 }
 
 function parseProxyRequestUrl(req, defaultProtocol = 'http') {
@@ -364,7 +476,10 @@ export function createPlaywrightProxyServer({
     const refusal = state.originRefusal(url.origin)
     if (refusal !== undefined) return { refusal }
     try {
-      const target = await resolveAllowedTargetAddress(url.origin, { resolveHost })
+      const target = await resolveAllowedTargetAddress(url.origin, {
+        resolveHost,
+        blockedPorts: typeof state.blockedPorts === 'object' ? state.blockedPorts : undefined,
+      })
       return { target }
     } catch (error) {
       return { refusal: error instanceof Error ? error.message : String(error) }

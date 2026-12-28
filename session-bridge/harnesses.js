@@ -9,8 +9,11 @@
 import { randomUUID } from 'node:crypto'
 import { spawn as spawnChild } from 'node:child_process'
 import { promises as fs, accessSync, constants as fsConstants } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+import { redactSecrets } from '../opencode-kentaur-flow/src/secret-patterns.js'
 
 export const CAPABILITY_REGISTRY_PATH = fileURLToPath(new URL('../capabilities/harnesses.json', import.meta.url))
 
@@ -597,10 +600,149 @@ function parseCliOutput(stdout) {
   return { text: texts.join('\n').trim() || trimmed, sessionId }
 }
 
+/** Default CLI run timeout (10 minutes); configurable via adapter options or env. */
+export const DEFAULT_CLI_TIMEOUT_MS = 10 * 60 * 1000
+const MAX_CLI_TIMEOUT_MS = 24 * 60 * 60 * 1000
+
+/** Resolve one positive timeout value, falling back to the next configured source. */
+export function resolveCliTimeoutMs({ timeoutMs, env = process.env, timeoutEnv } = {}) {
+  const candidates = [timeoutMs]
+  if (timeoutEnv) candidates.push(env?.[timeoutEnv])
+  candidates.push(env?.KENTAUR_FLOW_CLI_TIMEOUT_MS)
+  for (const raw of candidates) {
+    if (raw === undefined || raw === null || raw === '') continue
+    const n = Number(raw)
+    if (Number.isFinite(n) && n > 0) return Math.min(Math.trunc(n), MAX_CLI_TIMEOUT_MS)
+  }
+  return DEFAULT_CLI_TIMEOUT_MS
+}
+
+/** Directory for persisted CLI session metadata (never credentials or env). */
+export function cliSessionsRoot(env = process.env) {
+  const override = env?.KENTAUR_FLOW_CLI_SESSIONS_DIR || env?.DSH_FLOW_CLI_SESSIONS_DIR
+  if (typeof override === 'string' && override.trim() !== '') return path.resolve(override.trim())
+  const home = env?.DSH_HOME && String(env.DSH_HOME).trim() !== ''
+    ? path.resolve(String(env.DSH_HOME))
+    : env?.HOME && String(env.HOME).trim() !== ''
+      ? path.join(path.resolve(String(env.HOME)), '.dsh')
+      : path.join(os.homedir(), '.dsh')
+  return path.join(home, 'kflow-cli-sessions')
+}
+
+const SAFE_SESSION_FILE_RE = /^[A-Za-z0-9._-]{1,128}\.json$/
+
+function storeText(value, max = 64000) {
+  if (typeof value !== 'string' || value.length === 0) return ''
+  const redacted = redactSecrets(value)
+  return redacted.length > max ? redacted.slice(0, max - 24) + '\n[truncated]' : redacted
+}
+
+function storedModel(model) {
+  if (!model || typeof model !== 'object') return null
+  const out = {}
+  if (typeof model.provider === 'string') out.provider = model.provider
+  if (typeof model.model === 'string') out.model = model.model
+  if (typeof model.reasoningEffort === 'string') out.reasoningEffort = model.reasoningEffort
+  return Object.keys(out).length === 0 ? null : out
+}
+
 function createCliAdapter({
+
   id, code, label, binEnv, defaultBin, modelEnv, buildArgs, env = process.env, spawnImpl = spawnChild,
+  timeoutMs: configuredTimeoutMs, timeoutEnv,
 }) {
   const sessions = new Map()
+  const sessionStoreDir = path.join(cliSessionsRoot(env), id)
+  let loaded = false
+  let loadPromise = null
+
+  const sessionRecord = (session) => ({
+    version: 1,
+    sessionId: session.sessionId,
+    remoteSessionId: typeof session.remoteSessionId === 'string' ? session.remoteSessionId : null,
+    title: typeof session.title === 'string' ? storeText(session.title, 512) : null,
+    cwd: session.cwd,
+    agentPreset: session.agentPreset,
+    sandbox: session.sandbox,
+    model: storedModel(session.model),
+    messages: session.messages.map((message) => ({
+      role: message.role === 'assistant' ? 'assistant' : 'user',
+      text: storeText(message.text),
+      time: typeof message.time === 'number' ? message.time : Date.now(),
+    })),
+    lastError: session.lastError ? storeText(session.lastError, 4000) : null,
+    updatedAt: typeof session.updatedAt === 'number' ? session.updatedAt : Date.now(),
+  })
+
+  const persistSession = async (session) => {
+    await fs.mkdir(sessionStoreDir, { recursive: true, mode: 0o700 })
+    await fs.chmod(sessionStoreDir, 0o700).catch(() => {})
+    const target = path.join(sessionStoreDir, `${session.sessionId}.json`)
+    const temp = `${target}.${process.pid}.${randomUUID()}.tmp`
+    const payload = JSON.stringify(sessionRecord(session), null, 2) + '\n'
+    await fs.writeFile(temp, payload, { mode: 0o600 })
+    await fs.chmod(temp, 0o600).catch(() => {})
+    await fs.rename(temp, target)
+  }
+
+  const hydrateRecord = (raw, expectedSessionId) => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+    const sessionId = typeof raw.sessionId === 'string' ? raw.sessionId : expectedSessionId
+    if (!/^[A-Za-z0-9._-]{1,128}$/.test(sessionId) || sessionId.includes('..')) return null
+    const agentPreset = typeof raw.agentPreset === 'string' ? raw.agentPreset : ''
+    if (!Object.prototype.hasOwnProperty.call(CLI_SANDBOX_BY_PRESET, agentPreset) || agentPreset === 'tester') return null
+    const messages = Array.isArray(raw.messages)
+      ? raw.messages
+          .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string')
+          .map((m) => ({
+            role: m.role,
+            text: redactSecrets(m.text),
+            time: typeof m.time === 'number' && Number.isFinite(m.time) ? m.time : 0,
+          }))
+      : []
+    return {
+      sessionId,
+      remoteSessionId: typeof raw.remoteSessionId === 'string' ? raw.remoteSessionId : null,
+      title: typeof raw.title === 'string' ? redactSecrets(raw.title) : null,
+      cwd: typeof raw.cwd === 'string' ? raw.cwd : '',
+      agentPreset,
+      sandbox: CLI_SANDBOX_BY_PRESET[agentPreset],
+      model: storedModel(raw.model),
+      messages,
+      pending: null,
+      lastError: null,
+      updatedAt: typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0,
+    }
+  }
+
+  const ensureLoaded = () => {
+    if (loaded) return Promise.resolve()
+    if (loadPromise) return loadPromise
+    loadPromise = (async () => {
+      let entries = []
+      try {
+        entries = await fs.readdir(sessionStoreDir, { withFileTypes: true })
+      } catch {
+        entries = []
+      }
+      for (const entry of entries) {
+        if (!entry.isFile() || !SAFE_SESSION_FILE_RE.test(entry.name)) continue
+        const expectedId = entry.name.slice(0, -'.json'.length)
+        try {
+          const text = await fs.readFile(path.join(sessionStoreDir, entry.name), 'utf8')
+          const session = hydrateRecord(JSON.parse(text), expectedId)
+          if (session && session.sessionId === expectedId && !sessions.has(session.sessionId)) {
+            sessions.set(session.sessionId, session)
+          }
+        } catch {
+          // Ignore corrupt/unreadable session files; never fail adapter setup on them.
+        }
+      }
+      loaded = true
+      loadPromise = null
+    })()
+    return loadPromise
+  }
   const capabilities = Object.freeze({
     list: true, state: true, create: true, rename: 'local-only', prompt: true, wait: true, read: true,
     modelList: 'configured-only', selectModel: 'local-only', liveGui: false, cliOnly: true,
@@ -646,8 +788,12 @@ function createCliAdapter({
   const run = (args, cwd, signal, input) => new Promise((resolve, reject) => {
     let stdout = ''
     let stderr = ''
+    const runTimeoutMs = resolveCliTimeoutMs({ timeoutMs: configuredTimeoutMs, env, timeoutEnv })
     const child = spawnImpl(bin(), args, { cwd, env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'] })
-    const timeout = setTimeout(() => { try { child.kill('SIGKILL') } catch { /* ignore */ } ; reject(new Error(`${label} CLI timed out`)) }, 120000)
+    const timeout = setTimeout(() => {
+      try { child.kill('SIGKILL') } catch { /* ignore */ }
+      reject(new Error(`${label} CLI timed out after ${runTimeoutMs}ms`))
+    }, runTimeoutMs)
     const cleanup = () => clearTimeout(timeout)
     if (signal && typeof signal.addEventListener === 'function') {
       const onAbort = () => { try { child.kill('SIGTERM') } catch { /* ignore */ } }
@@ -681,14 +827,17 @@ function createCliAdapter({
     async list() {
       const av = availability()
       if (!av.available) throw new HarnessUnavailableError(`${label} adapter unavailable: ${av.reason}`)
+      await ensureLoaded()
       return { items: [...sessions.values()].map(rowFor) }
     },
     async state({ sessionId }) {
+      await ensureLoaded()
       const session = getSession(sessionId)
       const events = eventList(session)
       return { cursor: events.length, active: session.pending !== null, running: session.pending !== null, queue: [], pendingInput: [] }
     },
     async prompt(request, signal) {
+      await ensureLoaded()
       const session = getSession(request.sessionId)
       const text = Array.isArray(request?.content)
         ? request.content.filter((c) => c?.type === 'text' && typeof c.text === 'string').map((c) => c.text).join('\n\n')
@@ -700,6 +849,7 @@ function createCliAdapter({
       session.lastError = null
       const sandbox = cliSandboxForPreset(session.agentPreset)
       const args = buildArgs({ session, sandbox, text })
+      await persistSession(session)
       session.pending = (async () => {
         try {
           const { stdout } = await run(args, session.cwd, signal, text)
@@ -713,6 +863,7 @@ function createCliAdapter({
           session.lastError = error instanceof Error ? error.message : String(error)
           throw error
         } finally {
+          await persistSession(session).catch(() => {})
           session.pending = null
         }
       })()
@@ -720,12 +871,14 @@ function createCliAdapter({
       return { accepted: true }
     },
     async events({ address, maxMessages }) {
+      await ensureLoaded()
       const session = getSession(address.sessionId)
       const events = eventList(session)
       const limit = Number.isInteger(maxMessages) && maxMessages > 0 ? Math.max(maxMessages * 2, 6) : 20
       return { records: events.slice(-limit), hasMore: events.length > limit, cursor: events.length }
     },
     async wait(request, signal) {
+      await ensureLoaded()
       const session = getSession(request.sessionId)
       const timeoutMs = Number.isInteger(request?.timeoutMs) ? request.timeoutMs : 45000
       if (session.pending !== null) {
@@ -761,8 +914,9 @@ function createCliAdapter({
       if (!av.available) throw new HarnessUnavailableError(`${label} adapter unavailable: ${av.reason}`)
       if (agentPreset === 'tester') throw new HarnessCapabilityError('Tester is a QA-only subagent; do not create a root Tester session')
       const sandbox = cliSandboxForPreset(agentPreset)
+      await ensureLoaded()
       const sessionId = randomUUID()
-      sessions.set(sessionId, {
+      const session = {
         sessionId,
         remoteSessionId: null,
         title: title ?? null,
@@ -774,13 +928,17 @@ function createCliAdapter({
         pending: null,
         lastError: null,
         updatedAt: Date.now(),
-      })
+      }
+      sessions.set(sessionId, session)
+      await persistSession(session)
       return { sessionId, agentPreset, title: title ?? null, sandbox }
     },
     async rename({ sessionId, title }) {
+      await ensureLoaded()
       const session = getSession(sessionId)
       session.title = title
       session.updatedAt = Date.now()
+      await persistSession(session)
       return { title, seq: 0 }
     },
     async modelCatalog() {
@@ -818,19 +976,22 @@ function createCliAdapter({
       return { defaultProvider: null, defaultModel: null, defaultReasoningEffort: null, groups: [...groups.values()], failures: [] }
     },
     async readModelSelection(sessionId) {
+      await ensureLoaded()
       return getSession(sessionId).model
     },
     async applyModelSelection(sessionId, selection) {
+      await ensureLoaded()
       const session = getSession(sessionId)
       const previous = session.model
       session.model = { ...selection }
       session.updatedAt = Date.now()
+      await persistSession(session)
       return { previous, selected: { ...selection } }
     },
   }
 }
 
-export function createClaudeCodeAdapter({ env = process.env, spawnImpl = spawnChild } = {}) {
+export function createClaudeCodeAdapter({ env = process.env, spawnImpl = spawnChild, timeoutMs } = {}) {
   return createCliAdapter({
     id: 'claude-code',
     code: 'CLC',
@@ -840,6 +1001,8 @@ export function createClaudeCodeAdapter({ env = process.env, spawnImpl = spawnCh
     modelEnv: 'KENTAUR_FLOW_CLAUDE_CODE_MODELS',
     env,
     spawnImpl,
+    timeoutMs,
+    timeoutEnv: 'KENTAUR_FLOW_CLAUDE_CODE_TIMEOUT_MS',
     buildArgs: ({ session, sandbox }) => {
       if (sandbox !== 'read-only' && sandbox !== 'workspace-write') {
         throw new HarnessCapabilityError(`unsupported Claude Code sandbox mode ${JSON.stringify(sandbox)}`)
@@ -864,7 +1027,7 @@ export function createClaudeCodeAdapter({ env = process.env, spawnImpl = spawnCh
   })
 }
 
-export function createCodexAdapter({ env = process.env, spawnImpl = spawnChild } = {}) {
+export function createCodexAdapter({ env = process.env, spawnImpl = spawnChild, timeoutMs } = {}) {
   return createCliAdapter({
     id: 'codex',
     code: 'CDX',
@@ -874,6 +1037,8 @@ export function createCodexAdapter({ env = process.env, spawnImpl = spawnChild }
     modelEnv: 'KENTAUR_FLOW_CODEX_MODELS',
     env,
     spawnImpl,
+    timeoutMs,
+    timeoutEnv: 'KENTAUR_FLOW_CODEX_TIMEOUT_MS',
     buildArgs: ({ session, sandbox }) => {
       if (sandbox !== 'read-only' && sandbox !== 'workspace-write') {
         throw new HarnessCapabilityError(`unsupported Codex sandbox mode ${JSON.stringify(sandbox)}`)

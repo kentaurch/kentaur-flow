@@ -9,18 +9,10 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { SECRET_PATTERN_RULES } from '../src/secret-patterns.js'
+
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
-const SECRET_PATTERNS = [
-  ['github classic token', /\bghp_[A-Za-z0-9]{20,}/],
-  ['github fine-grained token', /\bgithub_pat_[A-Za-z0-9_]{20,}/],
-  ['openai-shaped key', /\bsk-[A-Za-z0-9_-]{16,}/],
-  ['aws access key', /\bAKIA[0-9A-Z]{16}\b/],
-  ['slack token', /\bxox[baprs]-[A-Za-z0-9-]{10,}/],
-  ['private key block', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
-  ['jwt-like token', /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/],
-  ['bearer token assignment', /\bBearer\s+[A-Za-z0-9_\-.]{20,}/],
-  ['credential assignment', /\b(?:api[_-]?key|secret|password|passwd|token)\s*[:=]\s*["']?[A-Za-z0-9_\-/.+=]{20,}/i],
-]
+const SECRET_PATTERNS = SECRET_PATTERN_RULES.map((rule) => [rule.label, rule.pattern])
 const FORBIDDEN_PATTERNS = [
   ['personal home absolute path', /\/home\/[A-Za-z0-9._-]+\//],
   ['var-lib absolute path', /\/var\/lib\/[A-Za-z0-9._-]+\//],

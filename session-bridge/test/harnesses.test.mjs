@@ -8,6 +8,7 @@ import { describe, it } from 'node:test'
 import {
   CAPABILITY_REGISTRY_PATH,
   CLI_SANDBOX_BY_PRESET,
+  DEFAULT_CLI_TIMEOUT_MS,
   HarnessCapabilityError,
   HarnessUnavailableError,
   cliSandboxForPreset,
@@ -16,6 +17,7 @@ import {
   createExternalAdapters,
   createOpenCodeAdapter,
   loadCapabilityRegistry,
+  resolveCliTimeoutMs,
 } from '../harnesses.js'
 import { extractEvidenceRecord } from '../tools.js'
 
@@ -212,7 +214,7 @@ describe('CLI harness adapters and registry', () => {
     try {
       const bin = path.join(dir, 'claude')
       await fs.writeFile(bin, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
-      const readyEnv = { ...env, PATH: dir }
+      const readyEnv = { ...env, PATH: dir, KENTAUR_FLOW_CLI_SESSIONS_DIR: path.join(dir, 'sessions') }
       const ready = createClaudeCodeAdapter({ env: readyEnv })
       assert.equal(ready.availability().available, true)
       await assert.rejects(
@@ -274,6 +276,7 @@ describe('CLI harness adapters and registry', () => {
       }
       const env = {
         PATH: dir,
+        KENTAUR_FLOW_CLI_SESSIONS_DIR: path.join(dir, 'sessions'),
         KENTAUR_FLOW_CODEX_MODELS: JSON.stringify([{ provider: 'openai', model: 'gpt-5-codex', name: 'GPT-5 Codex', reasoningEfforts: ['high'] }]),
       }
       const adapter = createCodexAdapter({ env, spawnImpl })
@@ -344,7 +347,7 @@ describe('CLI harness adapters and registry', () => {
           })
           return child
         }
-        const adapter = createCodexAdapter({ env: { PATH: dir }, spawnImpl })
+        const adapter = createCodexAdapter({ env: { PATH: dir, KENTAUR_FLOW_CLI_SESSIONS_DIR: path.join(dir, 'sessions') }, spawnImpl })
         const created = await adapter.create({ cwd: dir, agentPreset: preset, title: 'CDX - KT: Role' })
         assert.equal(created.sandbox, CLI_SANDBOX_BY_PRESET[preset])
         await adapter.prompt({ sessionId: created.sessionId, content: [{ type: 'text', text: '--dangerously-skip-permissions' }] })
@@ -395,7 +398,7 @@ describe('CLI harness adapters and registry', () => {
           })
           return child
         }
-        const adapter = createClaudeCodeAdapter({ env: { PATH: dir }, spawnImpl })
+        const adapter = createClaudeCodeAdapter({ env: { PATH: dir, KENTAUR_FLOW_CLI_SESSIONS_DIR: path.join(dir, 'sessions') }, spawnImpl })
         const created = await adapter.create({ cwd: dir, agentPreset: preset, title: 'CLC - KT: Role' })
         const sandbox = CLI_SANDBOX_BY_PRESET[preset]
         const mode = sandbox === 'read-only' ? 'plan' : 'acceptEdits'
@@ -427,6 +430,129 @@ describe('CLI harness adapters and registry', () => {
     }
   })
 
+  it('resolves configurable CLI timeouts and applies the run timeout', async () => {
+    assert.equal(DEFAULT_CLI_TIMEOUT_MS, 10 * 60 * 1000)
+    assert.equal(resolveCliTimeoutMs({ env: {} }), DEFAULT_CLI_TIMEOUT_MS)
+    assert.equal(resolveCliTimeoutMs({ env: { KENTAUR_FLOW_CLI_TIMEOUT_MS: '45000' } }), 45000)
+    assert.equal(resolveCliTimeoutMs({ env: { KENTAUR_FLOW_CLI_TIMEOUT_MS: '45000', KENTAUR_FLOW_CODEX_TIMEOUT_MS: '90000' }, timeoutEnv: 'KENTAUR_FLOW_CODEX_TIMEOUT_MS' }), 90000)
+    assert.equal(resolveCliTimeoutMs({ timeoutMs: 1234, env: { KENTAUR_FLOW_CODEX_TIMEOUT_MS: '90000' }, timeoutEnv: 'KENTAUR_FLOW_CODEX_TIMEOUT_MS' }), 1234)
+    assert.equal(resolveCliTimeoutMs({ env: { KENTAUR_FLOW_CODEX_TIMEOUT_MS: 'not-a-number' } }), DEFAULT_CLI_TIMEOUT_MS)
+
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'kflow-cli-timeout-'))
+    try {
+      const bin = path.join(dir, 'codex')
+      await fs.writeFile(bin, '#!/bin/sh\n', { mode: 0o755 })
+      let killed = false
+      const spawnImpl = () => {
+        const child = new EventEmitter()
+        child.stdout = new EventEmitter()
+        child.stderr = new EventEmitter()
+        child.stdin = { on() {}, end() {} }
+        child.kill = () => { killed = true }
+        return child
+      }
+      const adapter = createCodexAdapter({
+        env: { PATH: dir, KENTAUR_FLOW_CLI_SESSIONS_DIR: path.join(dir, 'sessions'), KENTAUR_FLOW_CLI_TIMEOUT_MS: '900000' },
+        spawnImpl,
+        timeoutMs: 25,
+      })
+      const created = await adapter.create({ cwd: dir, agentPreset: 'deep-scan-editor', title: 'CDX - KT: Timeout' })
+      await adapter.prompt({ sessionId: created.sessionId, content: [{ type: 'text', text: 'hang' }] })
+      await assert.rejects(adapter.wait({ sessionId: created.sessionId, timeoutMs: 1000 }), /timed out after 25ms/)
+      assert.equal(killed, true)
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('persists CLI session records across adapters without secrets or environment data', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'kflow-cli-persist-'))
+    try {
+      const bin = path.join(dir, 'codex')
+      await fs.writeFile(bin, '#!/bin/sh\n', { mode: 0o755 })
+      const secret = ['sk', 'testsecretvalue1234567890'].join('-')
+      const sessionsDir = path.join(dir, 'sessions')
+      const env = {
+        PATH: dir,
+        KENTAUR_FLOW_CLI_SESSIONS_DIR: sessionsDir,
+        KENTAUR_FLOW_CODEX_API_KEY: 'must-not-appear-in-session-file',
+      }
+      const responses1 = [
+        { stdout: `${JSON.stringify({ type: 'thread.started', thread_id: 'thr_persist' })}\n${JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: `reply with ${secret}` } })}\n`, code: 0 },
+      ]
+      const makeSpawn = (responses, calls) => (command, args, options) => {
+        const call = { command, args, options, stdin: '' }
+        calls.push(call)
+        const child = new EventEmitter()
+        child.stdout = new EventEmitter()
+        child.stderr = new EventEmitter()
+        child.stdin = { on() {}, end(chunk) { call.stdin += chunk ?? '' } }
+        child.kill = () => {}
+        const response = responses.shift() ?? { stdout: '', code: 1 }
+        queueMicrotask(() => {
+          if (response.stdout) child.stdout.emit('data', Buffer.from(response.stdout))
+          child.emit('close', response.code)
+        })
+        return child
+      }
+      const calls1 = []
+      const adapter1 = createCodexAdapter({ env, spawnImpl: makeSpawn(responses1, calls1) })
+      const created = await adapter1.create({ cwd: dir, agentPreset: 'deep-scan-editor', title: 'CDX - KT: Persisted' })
+      await adapter1.applyModelSelection(created.sessionId, { provider: 'openai', model: 'gpt-5-codex', reasoningEffort: 'high' })
+      await adapter1.prompt({ sessionId: created.sessionId, content: [{ type: 'text', text: `hello ${secret}` }] })
+      await adapter1.wait({ sessionId: created.sessionId, timeoutMs: 2000 })
+
+      const storeDir = path.join(sessionsDir, 'codex')
+      const file = path.join(storeDir, `${created.sessionId}.json`)
+      const raw = await fs.readFile(file, 'utf8')
+      assert.equal(raw.includes(secret), false, 'persisted record must redact secret-shaped literals')
+      assert.equal(raw.includes('must-not-appear-in-session-file'), false, 'persisted record must not contain environment values')
+      assert.equal(raw.includes('KENTAUR_FLOW_CODEX_API_KEY'), false)
+      assert.equal((await fs.stat(storeDir)).mode & 0o777, 0o700)
+      assert.equal((await fs.stat(file)).mode & 0o777, 0o600)
+      const stored = JSON.parse(raw)
+      assert.equal(stored.sessionId, created.sessionId)
+      assert.equal(stored.remoteSessionId, 'thr_persist')
+      assert.equal(stored.agentPreset, 'deep-scan-editor')
+      assert.equal(stored.sandbox, 'workspace-write')
+      assert.deepEqual(stored.model, { provider: 'openai', model: 'gpt-5-codex', reasoningEffort: 'high' })
+      assert.equal(stored.pending, undefined)
+      assert.match(stored.messages[0].text, /\[REDACTED\]/)
+      assert.match(stored.messages[1].text, /\[REDACTED\]/)
+
+      const responses2 = [
+        { stdout: `${JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'resumed reply' } })}\n`, code: 0 },
+      ]
+      const calls2 = []
+      const adapter2 = createCodexAdapter({ env, spawnImpl: makeSpawn(responses2, calls2) })
+      const listed = await adapter2.list({})
+      assert.equal(listed.items.length, 1)
+      assert.equal(listed.items[0].sessionId, created.sessionId)
+      assert.equal(listed.items[0].title, 'CDX - KT: Persisted')
+      const state = await adapter2.state({ sessionId: created.sessionId })
+      assert.equal(state.running, false)
+      const events = await adapter2.events({ address: { kind: 'session', sessionId: created.sessionId }, maxMessages: 10 })
+      assert.equal(events.records.length, 2)
+      await adapter2.prompt({ sessionId: created.sessionId, content: [{ type: 'text', text: 'resume now' }] })
+      const waited = await adapter2.wait({ sessionId: created.sessionId, timeoutMs: 2000 })
+      assert.equal(calls2.length, 1)
+      assert.deepEqual(calls2[0].args, ['exec', '--sandbox', 'workspace-write', '--ignore-user-config', 'resume', '--json', '--model', 'gpt-5-codex', 'thr_persist', '-'])
+      assert.equal(calls2[0].stdin, 'resume now')
+      const assistantMessages = waited.output.records
+        .map((record) => record.event)
+        .filter((event) => event.type === 'assistant/message')
+      assert.ok(assistantMessages.some((event) => /resumed reply/.test(event.data.message.content[0].text)))
+
+      await fs.writeFile(path.join(storeDir, 'corrupt.json'), '{not json')
+      await fs.writeFile(path.join(storeDir, 'bad-preset.json'), JSON.stringify({ sessionId: 'bad-preset', agentPreset: 'tester', cwd: dir, messages: [] }))
+      const adapter3 = createCodexAdapter({ env, spawnImpl: makeSpawn([], []) })
+      const listed3 = await adapter3.list({})
+      assert.equal(listed3.items.length, 1)
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  })
+
   it('rejects unknown/missing presets and root Tester for both CLI adapters before spawning', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'kflow-cli-reject-'))
     try {
@@ -434,7 +560,7 @@ describe('CLI harness adapters and registry', () => {
         const bin = path.join(dir, name)
         await fs.writeFile(bin, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
         let spawned = 0
-        const adapter = factory({ env: { PATH: dir }, spawnImpl: () => { spawned += 1; throw new Error('must not spawn') } })
+        const adapter = factory({ env: { PATH: dir, KENTAUR_FLOW_CLI_SESSIONS_DIR: path.join(dir, 'sessions') }, spawnImpl: () => { spawned += 1; throw new Error('must not spawn') } })
         await assert.rejects(
           adapter.create({ cwd: dir, title: 'Bad' }),
           (error) => error instanceof HarnessCapabilityError && /unknown or missing preset/.test(error.message),

@@ -13,6 +13,8 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
+import { containsSecretShape } from './secret-patterns.js'
+
 export const GRAPH_VERSION = 1
 
 const DEFAULT_MAX_FILES = 2500
@@ -95,16 +97,33 @@ function sha256(value) {
 }
 
 let dataRootOverride = null
+let storageProfile = 'opencode'
+
+/**
+ * Select the default storage profile for the shared engine: `dsh` preserves
+ * dsh-kentaur-flow's `$DSH_HOME` defaults; `opencode` (default) uses XDG /
+ * OpenCode plugin data. Explicit storage env vars always win.
+ */
+export function setStorageProfile(profile) {
+  storageProfile = profile === 'dsh' ? 'dsh' : 'opencode'
+}
 
 /** Override the plugin data root for this process (used by plugin options/tests). */
 export function setDataRoot(dir) {
   dataRootOverride = typeof dir === 'string' && dir.trim() !== '' ? path.resolve(dir) : null
 }
 
+function dshHome() {
+  return process.env.DSH_HOME && process.env.DSH_HOME.trim() !== ''
+    ? path.resolve(process.env.DSH_HOME)
+    : path.join(os.homedir(), '.dsh')
+}
+
 export function dataRoot() {
   if (dataRootOverride) return dataRootOverride
   if (process.env.KENTAUR_FLOW_DATA_DIR) return path.resolve(process.env.KENTAUR_FLOW_DATA_DIR)
   if (process.env.OPENCODE_KENTAUR_FLOW_HOME) return path.resolve(process.env.OPENCODE_KENTAUR_FLOW_HOME)
+  if (storageProfile === 'dsh') return dshHome()
   const xdg = process.env.XDG_DATA_HOME && process.env.XDG_DATA_HOME.trim() !== ''
     ? path.resolve(process.env.XDG_DATA_HOME)
     : path.join(os.homedir(), '.local', 'share')
@@ -112,13 +131,28 @@ export function dataRoot() {
 }
 
 export function flowGraphRoot() {
+  if (storageProfile === 'dsh') {
+    if (process.env.DSH_FLOW_GRAPH_DIR) return path.resolve(process.env.DSH_FLOW_GRAPH_DIR)
+    if (process.env.KENTAUR_FLOW_GRAPH_DIR) return path.resolve(process.env.KENTAUR_FLOW_GRAPH_DIR)
+    return path.join(dataRoot(), 'flow-graph')
+  }
   if (process.env.KENTAUR_FLOW_GRAPH_DIR) return path.resolve(process.env.KENTAUR_FLOW_GRAPH_DIR)
+  if (process.env.DSH_FLOW_GRAPH_DIR) return path.resolve(process.env.DSH_FLOW_GRAPH_DIR)
   return path.join(dataRoot(), 'flow-graph')
 }
 
 export function flowKeeperRoot() {
+  if (storageProfile === 'dsh') {
+    if (process.env.DSH_FLOW_KEEPER_DIR) return path.resolve(process.env.DSH_FLOW_KEEPER_DIR)
+    if (process.env.DSH_FLOW_RECORDS_DIR) return path.resolve(process.env.DSH_FLOW_RECORDS_DIR)
+    if (process.env.KENTAUR_FLOW_KEEPER_DIR) return path.resolve(process.env.KENTAUR_FLOW_KEEPER_DIR)
+    if (process.env.KENTAUR_FLOW_RECORDS_DIR) return path.resolve(process.env.KENTAUR_FLOW_RECORDS_DIR)
+    return path.join(dataRoot(), 'flow-keeper')
+  }
   if (process.env.KENTAUR_FLOW_KEEPER_DIR) return path.resolve(process.env.KENTAUR_FLOW_KEEPER_DIR)
   if (process.env.KENTAUR_FLOW_RECORDS_DIR) return path.resolve(process.env.KENTAUR_FLOW_RECORDS_DIR)
+  if (process.env.DSH_FLOW_KEEPER_DIR) return path.resolve(process.env.DSH_FLOW_KEEPER_DIR)
+  if (process.env.DSH_FLOW_RECORDS_DIR) return path.resolve(process.env.DSH_FLOW_RECORDS_DIR)
   return path.join(dataRoot(), 'flow-keeper')
 }
 
@@ -1199,20 +1233,8 @@ const MAX_KEEPER_FIELDS = {
   ref: 300,
 }
 const KEEPER_KINDS = new Set(['decision', 'rule-ref', 'summary', 'handoff', 'graph-index', 'note', 'research'])
-const KEEPER_SECRET_PATTERNS = [
-  /\bsk-[A-Za-z0-9_-]{16,}/,
-  /\bghp_[A-Za-z0-9]{20,}/,
-  /\bgithub_pat_[A-Za-z0-9_]{20,}/,
-  /\bAKIA[0-9A-Z]{16}\b/,
-  /\bxox[baprs]-[A-Za-z0-9-]{10,}/,
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
-  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/,
-  /\bBearer\s+[A-Za-z0-9_\-.]{20,}/,
-  /\b(?:api[_-]?key|secret|password|passwd|token)\s*[:=]\s*["']?[A-Za-z0-9_\-/.+=]{16,}/i,
-]
-
 export function containsKeeperSecret(text) {
-  return typeof text === 'string' && KEEPER_SECRET_PATTERNS.some((rx) => rx.test(text))
+  return containsSecretShape(text)
 }
 
 export async function loadKeeperRecords() {
@@ -1332,7 +1354,7 @@ export async function keeperGraphIndex(workspace, model, generatedAt) {
       workspace,
     }, { source: 'keeper-agent' })
   } catch (error) {
-    if (process.env.KENTAUR_FLOW_GRAPH_DEBUG) console.error('[flow-graph] keeperGraphIndex failed:', error)
+    if (process.env.KENTAUR_FLOW_GRAPH_DEBUG || process.env.DSH_FLOW_GRAPH_DEBUG) console.error('[flow-graph] keeperGraphIndex failed:', error)
     return null
   }
 }

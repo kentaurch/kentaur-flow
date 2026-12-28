@@ -1,0 +1,872 @@
+# dsh-kentaur-flow bundle patch (generated from cordis.patch.template.yml + prompts/*.md by scripts/build-cordis-patch.mjs; edit those source files, then run npm run generate:cordis).
+# Inserts the Kentaur Flow presets (kflow, orchestrator, designer,
+# deep-scan-editor, wide-scan-editor, custodian, tester, egm,
+# research), the kflow operations Host plugin, the
+# native Flow Graph/Keeper Agent plugin and the session-bridge plugin. Configurable environment:
+#   KENTAUR_FLOW_GUARD_PORT       loopback Playwright target-guard proxy port (default 38179)
+#   DSH_PLAYWRIGHT_MCP_CLI        optional Playwright MCP CLI command (default playwright-mcp on PATH)
+#   PLAYWRIGHT_BROWSERS_PATH      optional Chromium cache path (default $HOME/.cache/ms-playwright)
+#   DSH_QA_EVIDENCE_DIR           optional QA evidence folder (default $DSH_HOME/qa-evidence)
+#   DSH_FLOW_GRAPH_DIR            optional native code-graph storage dir (default $DSH_HOME/flow-graph)
+#   DSH_FLOW_KEEPER_DIR           optional Keeper Agent memory dir (default $DSH_HOME/flow-keeper)
+#                                 legacy alias: DSH_FLOW_RECORDS_DIR
+#   KENTAUR_FLOW_BLOCKED_PORTS    extra comma-separated blocked target ports for the Playwright guard
+#   KENTAUR_FLOW_PLAYWRIGHT_APPROVAL_TTL_MS approval lifetime for session-scoped Playwright targets (default 1800000)
+#   KENTAUR_FLOW_CLI_SESSIONS_DIR persisted CLI session metadata dir (default $DSH_HOME/kflow-cli-sessions; secrets redacted)
+#   KENTAUR_FLOW_CLI_TIMEOUT_MS   generic CLI adapter run timeout (default 600000; per-adapter envs override)
+#   KENTAUR_FLOW_CLAUDE_CODE_TIMEOUT_MS / KENTAUR_FLOW_CODEX_TIMEOUT_MS per-adapter CLI run timeout override
+- insert:
+    - id: preset-kflow
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: kflow
+        name: KFlow Mode
+        description: >-
+          Leader and evidence-first verifier for Kentaur Flow: Leader
+          (KFlow Mode), Coordinator (Orchestrator Mode), Designer (Designer
+          Mode), Deep Scan Editor (Standard Mode), Wide Scan Editor (PTC
+          Mode), Researcher (Research Mode), always-active QA (EGM Mode) with
+          Tester subagent, and Keeper Agent (Custodian Mode). Locks scope,
+          enforces read-only permission and rulebook, records the durable
+          evidence ledger, runs 6-lens EGM oversight, recommends models as the
+          only role asking the human, audits independent proof, and signs PASS
+          only on recorded evidence.
+        order: 2.7
+        plugins:
+          # ── Identity ────────────────────────────────────────────────────
+          # `prefix` only (no `complete`), so the tool catalog keeps its own
+          # guidance sections; this row owns the role and its non-negotiables.
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                {{PROMPT:kflow}}
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+
+          # ── Evidence tools (read/inspect + bounded execution) ───────────
+          # bash is the verification instrument: git, systemctl, sha256sum,
+          # curl, test runners. The DSH read-only permission preset (enforced
+          # via kflow_preflight) is the process boundary; file write/edit
+          # are unmounted here and evidence is stored only in the Host ledger.
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              readImage: true
+              write: false
+              edit: false
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+
+          # ── Skills: shared contract + role runbooks ─────────────────────
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+
+          # ── Interview, tracking, deliverables ───────────────────────────
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+
+          # ── Compaction (keeps long gate tables readable) ────────────────
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+
+    # ── Designer Mode (conditional UI/layout Designer role) ───────────────
+    # Dedicated read-only Designer preset. Kentaur AI Studio is mandatory via
+    # designer_preflight + kentaur_ai_studio_targets + kentaur_ai_studio_screenshot +
+    # read_image. No shell/web tools; subagents are restricted to Designer
+    # children (designer preset); human approval precedes Editor changes.
+    - id: preset-designer
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: designer
+        name: Designer Mode
+        description: >-
+          Conditional read-only Designer in Designer Mode for UI/layout tasks.
+          Locked read-only at session start; requires kflow_preflight and
+          designer_preflight, MUST use Kentaur AI Studio (targets, screenshots,
+          read_image, annotations), delegates multi-part work to restricted
+          Designer subagents, has no shell/web tools, and reports to Coordinator.
+        order: 2.8
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                {{PROMPT:designer}}
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              readImage: true
+              write: false
+              edit: false
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          # ── Delegation: Designer children stay on the restricted Designer preset ──
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  interrupt: false
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+                  agentPreset: designer
+                  allowedAgentPresets:
+                    - designer
+
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+
+    # ── Deep Scan Editor Agent (Standard Mode) ────────────────────────────
+    # Kentaur Flow-owned Codebase Editor preset cloned from DSH Standard Mode
+    # tools (no web tools). Focused deep file/module implementation; same-role
+    # subagents only; default final-merge owner when both editors are active.
+    - id: preset-deep-scan-editor
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: deep-scan-editor
+        name: Deep Scan Editor Agent
+        description: >-
+          Standard Mode Codebase Editor for focused deep file/module work in
+          Kentaur Flow. Writes only inside approved scope, uses required
+          same-role subagents for multi-part work, owns assigned shared files
+          and default final merge, builds Flow Graph/Keeper records, no internet.
+        order: 2.2
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                {{PROMPT:deep-scan-editor}}
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              readImage: true
+              write: true
+              edit: true
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  interrupt: false
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+                  agentPreset: deep-scan-editor
+                  allowedAgentPresets:
+                    - deep-scan-editor
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+
+    # ── Wide Scan Editor Agent (PTC Mode) ─────────────────────────────────
+    # Kentaur Flow-owned Codebase Editor preset cloned from DSH PTC Mode tools
+    # plus the programmatic `run_code` executor (no web tools). Broad repo-wide
+    # or multi-file work; same-role subagents only; sequential before Deep Scan.
+    - id: preset-wide-scan-editor
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: wide-scan-editor
+        name: Wide Scan Editor Agent
+        description: >-
+          PTC Mode Codebase Editor for broad repo-wide/multi-file work in
+          Kentaur Flow. Uses programmatic `run_code` tool calling for wide
+          scans/batch operations, writes only inside approved scope, uses
+          required same-role subagents for multi-part work, owns shared files
+          and final merge when assigned, builds Flow Graph/Keeper records, no internet.
+        order: 2.3
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                {{PROMPT:wide-scan-editor}}
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              readImage: true
+              write: true
+              edit: true
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-executor-ptc
+            name: '@deepseek-ai/dsh-tool-executor-ptc'
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  interrupt: false
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+                  agentPreset: wide-scan-editor
+                  allowedAgentPresets:
+                    - wide-scan-editor
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+
+    # ── Orchestrator Mode (Coordinator role) ─────────────────────────────
+    - id: preset-orchestrator
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: orchestrator
+        name: Orchestrator Mode
+        description: >-
+          Coordinator for Kentaur Flow: read-only orchestration over the
+          cross-harness session bridge; independently creates/renames new role
+          sessions under (Harness Code) - (Project Code): (Role); assigns
+          Designer (UI only), Deep Scan Editor (Standard Mode) or Wide Scan
+          Editor (PTC Mode) by breadth, then QA with scope/files/rules/
+          acceptance checks/report format; applies Leader-approved model
+          changes; no subagents; never implements target code.
+        order: 2.75
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                {{PROMPT:orchestrator}}
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              readImage: true
+              write: false
+              edit: false
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+
+    # ── Custodian Mode (rulebook recorder/curator) ───────────────────────
+    - id: preset-custodian
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: custodian
+        name: Custodian Mode
+        description: >-
+          Custodian Mode preset: role Keeper Agent, the read-only recorder that
+          interviews the human, curates the universal Taste/Agent rulebook via
+          rulebook_* tools, owns compact Keeper memory/research records via
+          flow_keeper_*, answers Leader rule questions over the bridge, and
+          never edits target code. Only Keeper Agent writes rules; it is not a
+          separate service from this preset.
+        order: 2.9
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                {{PROMPT:custodian}}
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              readImage: true
+              write: false
+              edit: false
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+
+    # ── Tester (restricted UI subagent for QA/EGM) ──────────────────
+    - id: preset-tester
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: tester
+        name: Tester
+        description: >-
+          Tester (Goldfish) subagent for QA/EGM (Elephant): fresh context with
+          no EGM memory; receives a plain user goal, uses QA-scoped Playwright
+          browser tools only for local-target UI/UX testing (no code/file
+          reading, shell, PTC, project writes or internet), and reports
+          findings/screenshots to QA in the QA evidence folder.
+        order: 2.85
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                {{PROMPT:tester}}
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: mcp-playwright
+            name: '@deepseek-ai/dsh-mcp-client'
+            config:
+              serverName: playwright
+              transport: stdio
+              command: !!js process.env.DSH_PLAYWRIGHT_MCP_CLI || 'playwright-mcp'
+              env:
+                HOME: !!js process.env.HOME || ''
+                PLAYWRIGHT_BROWSERS_PATH: !!js process.env.PLAYWRIGHT_BROWSERS_PATH || (process.env.HOME || '') + '/.cache/ms-playwright'
+              args:
+                - --headless
+                - --isolated
+                - --block-service-workers
+                - --proxy-server
+                - !!js "('http://127.0.0.1:' + String(process.env.KENTAUR_FLOW_GUARD_PORT || '38179'))"
+                - --browser
+                - chromium
+                - --output-dir
+                - !!js process.env.DSH_QA_EVIDENCE_DIR || (process.env.DSH_HOME || '') + '/qa-evidence'
+                - --console-level
+                - info
+                - --timeout-action
+                - '10000'
+                - --timeout-navigation
+                - '30000'
+              startupTimeoutMs: 30000
+              toolCallTimeoutMs: 120000
+
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+
+    # ── Host operations: preflight + run ledger + rulebook ──────────────
+    - id: dsh-kflow-ops
+      name: 'dsh-kentaur-flow/kflow-ops'
+      config:
+        playwrightGuard:
+          listenHost: 127.0.0.1
+          listenPort: !!js Number(process.env.KENTAUR_FLOW_GUARD_PORT || 38179)
+
+    # ── Native code-graph engine + Keeper Agent memory ──────────────────
+    - id: dsh-flow-graph
+      name: 'dsh-kentaur-flow/flow-graph'
+
+    # ── Research Mode (Researcher; sole internet-access preset) ──────────
+    - id: preset-research
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: research
+        name: Research Mode
+        description: >-
+          Research Mode — Researcher: the only role allowed to use web_search,
+          web_fetch and internet browsing. Read-only, may spawn same-preset
+          research subagents, saves sourced findings via the Keeper Agent
+          (flow_keeper_add kind research), and never edits project files or runs
+          shell.
+        order: 2.6
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                {{PROMPT:research}}
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              readImage: true
+              write: false
+              edit: false
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              search: true
+              fetch: true
+              searchTimeoutMs: 60000
+              fetchTimeoutMs: 30000
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  interrupt: false
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+                  agentPreset: research
+                  allowedAgentPresets:
+                    - research
+
+    # ── QA/EGM preset (egm) ──────────────────────────────────────────────
+    - id: preset-egm
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: egm
+        name: EGM Mode
+        description: QA (Elephant) critic for Kentaur Flow — read-only, retains EGM memory, loads dsh-qa-egm, follows the rulebook, performs direct six-lens critique, judges codebase/UI/UX quality, owns Playwright for local-app checks and spawns the fresh-context Tester (Goldfish) subagent; no internet search, project writes, shell or PTC.
+        order: 2.5
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                {{PROMPT:egm}}
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              readImage: true
+              write: false
+              edit: false
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: planning
+            name: cordis:group
+            group: true
+            isolate:
+              planMode: true
+            config:
+              - id: plan-mode
+                name: '@deepseek-ai/dsh-plan-mode'
+                config:
+                  section: >
+                    You are in plan mode. Stay in plan mode until the user
+                    approves your plan through exit_plan_mode or switches the
+                    session mode. Imperative language to implement changes means
+                    plan the implementation, not execute it. A user's
+                    conversational agreement — including an answer confirming
+                    something you asked — approves nothing and does not end plan
+                    mode; fold the confirmed decision into the plan and submit
+                    it through exit_plan_mode.
+                    Explore first. Use non-mutating reads, searches, static
+                    analysis, and checks to ground the plan in the actual
+                    repository. Do not edit or write files, change
+                    configuration, run formatters or code generation that
+                    rewrites tracked files, commit, or otherwise carry out the
+                    plan. Prefer existing functions and patterns over new
+                    machinery.
+                    When ready, call exit_plan_mode with the complete plan
+                    markdown, starting with a # title. Make exit_plan_mode the
+                    only and final tool call in that assistant response: it
+                    presents the plan for approval, and implementation begins
+                    only in a later step after approval. Do not paste the final
+                    plan as a plain reply or ask "should I proceed?" through
+                    prose or ask_user_question. If review rejects it,
+                    incorporate the feedback and present again. If the review
+                    channel is unavailable or aborted, stay in plan mode and ask
+                    the user to switch modes manually; do not proceed with
+                    implementation.
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: tool-office
+            name: '@deepseek-ai/dsh-tool-office'
+          - id: mcp-playwright
+            name: '@deepseek-ai/dsh-mcp-client'
+            config:
+              serverName: playwright
+              transport: stdio
+              command: !!js process.env.DSH_PLAYWRIGHT_MCP_CLI || 'playwright-mcp'
+              env:
+                HOME: !!js process.env.HOME || ''
+                PLAYWRIGHT_BROWSERS_PATH: !!js process.env.PLAYWRIGHT_BROWSERS_PATH || (process.env.HOME || '') + '/.cache/ms-playwright'
+              args:
+                - --headless
+                - --isolated
+                - --block-service-workers
+                - --proxy-server
+                - !!js "('http://127.0.0.1:' + String(process.env.KENTAUR_FLOW_GUARD_PORT || '38179'))"
+                - --browser
+                - chromium
+                - --output-dir
+                - !!js process.env.DSH_QA_EVIDENCE_DIR || (process.env.DSH_HOME || '') + '/qa-evidence'
+                - --console-level
+                - info
+                - --timeout-action
+                - '10000'
+                - --timeout-navigation
+                - '30000'
+              startupTimeoutMs: 30000
+              toolCallTimeoutMs: 120000
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  interrupt: false
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+              - id: tool-subagent-tester
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: tester
+                  agentPreset: tester
+                  allowedAgentPresets:
+                    - tester
+
+    # ── Session bridge ─────────────────────────────────────────────────
+    - id: dsh-session-bridge
+      name: 'dsh-kentaur-flow/session-bridge'

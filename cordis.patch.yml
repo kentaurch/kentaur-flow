@@ -1,4 +1,4 @@
-# dsh-kentaur-flow bundle patch.
+# dsh-kentaur-flow bundle patch (generated from cordis.patch.template.yml + prompts/*.md by scripts/build-cordis-patch.mjs; edit those source files, then run npm run generate:cordis).
 # Inserts the Kentaur Flow presets (kflow, orchestrator, designer,
 # deep-scan-editor, wide-scan-editor, custodian, tester, egm,
 # research), the kflow operations Host plugin, the
@@ -10,6 +10,11 @@
 #   DSH_FLOW_GRAPH_DIR            optional native code-graph storage dir (default $DSH_HOME/flow-graph)
 #   DSH_FLOW_KEEPER_DIR           optional Keeper Agent memory dir (default $DSH_HOME/flow-keeper)
 #                                 legacy alias: DSH_FLOW_RECORDS_DIR
+#   KENTAUR_FLOW_BLOCKED_PORTS    extra comma-separated blocked target ports for the Playwright guard
+#   KENTAUR_FLOW_PLAYWRIGHT_APPROVAL_TTL_MS approval lifetime for session-scoped Playwright targets (default 1800000)
+#   KENTAUR_FLOW_CLI_SESSIONS_DIR persisted CLI session metadata dir (default $DSH_HOME/kflow-cli-sessions; secrets redacted)
+#   KENTAUR_FLOW_CLI_TIMEOUT_MS   generic CLI adapter run timeout (default 600000; per-adapter envs override)
+#   KENTAUR_FLOW_CLAUDE_CODE_TIMEOUT_MS / KENTAUR_FLOW_CODEX_TIMEOUT_MS per-adapter CLI run timeout override
 - insert:
     - id: preset-kflow
       name: '@deepseek-ai/dsh-agent-preset'

@@ -17,7 +17,7 @@
  * The package has zero runtime npm dependencies and imports only Node built-ins.
  */
 
-import { appendFileSync, promises as fs } from 'node:fs'
+import { appendFileSync, promises as fs, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -38,6 +38,7 @@ import {
   shortestGraphPath,
   summarizeGraph,
 } from './engine.js'
+import { containsSecretShape, redactSecrets } from './secret-patterns.js'
 import {
   addRule,
   readRulebook,
@@ -47,10 +48,10 @@ import {
 } from './rulebook.js'
 
 export const PLUGIN_ID = 'kentaur-flow'
-export const PLUGIN_VERSION = '0.4.0'
+const PACKAGE_JSON = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+export const PLUGIN_VERSION = PACKAGE_JSON.version
 const TOOL_NAMESPACE = 'kentaur_flow'
 const SKILLS_DIR = fileURLToPath(new URL('../skills', import.meta.url))
-const PACKAGE_JSON = fileURLToPath(new URL('../package.json', import.meta.url))
 
 export const ROLE_AGENT_IDS = Object.freeze([
   'kentaur-leader',
@@ -103,18 +104,6 @@ export function internetActionRefusal(action, agent) {
 }
 const QA_FILENAME_RE = /^[A-Za-z0-9][A-Za-z0-9._@-]*(?:\/[A-Za-z0-9][A-Za-z0-9._@-]*)*$/u
 const MAX_SESSION_CONTEXT_CHARS = 16000
-const SECRET_PATTERNS = [
-  /\bsk-[A-Za-z0-9_-]{16,}/g,
-  /\bghp_[A-Za-z0-9]{20,}/g,
-  /\bgithub_pat_[A-Za-z0-9_]{20,}/g,
-  /\bAKIA[0-9A-Z]{16}\b/g,
-  /\bxox[baprs]-[A-Za-z0-9-]{10,}/g,
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
-  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/g,
-  /\bBearer\s+[A-Za-z0-9_\-.]{20,}/g,
-  /(\b(?:api[_-]?key|secret|password|passwd|token)\s*[:=]\s*["']?)[A-Za-z0-9_\-/.+=]{16,}/gi,
-]
-
 function logDebug(message) {
   const file = process.env.KENTAUR_FLOW_LOG_FILE
   if (!file) return
@@ -123,13 +112,6 @@ function logDebug(message) {
   } catch {
     // Logging must never break plugin setup.
   }
-}
-
-function redactSecrets(text) {
-  if (typeof text !== 'string' || text.length === 0) return ''
-  let out = text
-  for (const rx of SECRET_PATTERNS) out = out.replace(rx, '[REDACTED]')
-  return out
 }
 
 function bounded(text, max = 18000) {

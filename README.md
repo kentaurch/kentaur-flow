@@ -46,8 +46,11 @@ flowchart TD
     auth env): list, inspect, create, rename, prompt, wait, model catalog and session-local model
     selection with read-back.
   - **Claude Code / Codex** are CLI adapters with honest limits: they prompt/resume sessions
-    created through this Host process, have local-only rename/model tracking, configured-only
-    model catalogs, no GUI remote control, and no external session attach.
+    created through this Host process (session metadata is persisted under
+    `KENTAUR_FLOW_CLI_SESSIONS_DIR`/`$DSH_HOME/kflow-cli-sessions` with secrets redacted, so
+    sessions resume across service restarts), have local-only rename/model tracking, configured-only
+    model catalogs, no GUI remote control, and no external session attach. CLI run timeouts default
+    to 10 minutes and are configurable per adapter/generic env (`KENTAUR_FLOW_*_TIMEOUT_MS`).
   - The editable capability/benchmark registry is
     [`capabilities/harnesses.json`](capabilities/harnesses.json), surfaced through
     `session_bridge_harnesses`. Benchmark scores are intentionally unset until sourced; Researcher
@@ -201,9 +204,10 @@ Tester receives no Flow Graph or Keeper tools in DSH (and is denied them in Open
   `expectedPermission` after verifying the role's rules.
 - **CLI adapter configuration:** `KENTAUR_FLOW_CLAUDE_CODE_BIN` / `KENTAUR_FLOW_CLAUDE_CODE_MODELS`,
   `KENTAUR_FLOW_CODEX_BIN` / `KENTAUR_FLOW_CODEX_MODELS` (JSON arrays of
-  `{provider, model, name?, reasoningEfforts?}`). CLI adapter sessions exist only in the running
-  Host process, have no GUI live control or external-session attach, and must be reported with
-  those limits; see `skills/dsh-delivery-contract/references/cross-harness-bridge.md`.
+  `{provider, model, name?, reasoningEfforts?}`). CLI adapter session metadata is persisted
+  (redacted, no environment/secrets) so sessions can resume after restart; they still have no GUI
+  live control or external-session attach, and must be reported with those limits; see
+  `skills/dsh-delivery-contract/references/cross-harness-bridge.md`.
 
 ## Installation for DeepSeek Harness (native full plugin)
 
@@ -400,6 +404,8 @@ Detailed official install commands, config locations and MCP snippets for every 
 | `DSH_HOME` | `~/.dsh` | DSH state root for installer, rulebook, ledger, QA evidence, Flow Graph/Keeper |
 | `DSH_KFLOW_RUNS_DIR` | `$DSH_HOME/kflow-runs` | Durable Leader run-ledger storage (formerly a differently named folder; old data is not read automatically) |
 | `KENTAUR_FLOW_GUARD_PORT` | `38179` | Loopback port for Playwright target-guard proxy |
+| `KENTAUR_FLOW_BLOCKED_PORTS` | built-in defaults | Extra comma-separated ports never approvable for Playwright targets (built-in internal/DSH defaults always stay blocked) |
+| `KENTAUR_FLOW_PLAYWRIGHT_APPROVAL_TTL_MS` | `1800000` (30 min) | Session-scoped Playwright target approval lifetime; expired approvals fail closed |
 | `DSH_PLAYWRIGHT_MCP_CLI` | `playwright-mcp` | Playwright MCP executable command |
 | `PLAYWRIGHT_BROWSERS_PATH` | `$HOME/.cache/ms-playwright` | Chromium cache for Playwright |
 | `DSH_QA_EVIDENCE_DIR` | `$DSH_HOME/qa-evidence` | Single QA report/screenshot directory |
@@ -412,6 +418,9 @@ Detailed official install commands, config locations and MCP snippets for every 
 | `KENTAUR_FLOW_OPENCODE_AUTH` | unset | Full `Authorization` header value alternative to Basic env credentials |
 | `KENTAUR_FLOW_CLAUDE_CODE_BIN` / `_MODELS` | `claude` / unset | Claude Code CLI binary override / configured model catalog JSON |
 | `KENTAUR_FLOW_CODEX_BIN` / `_MODELS` | `codex` / unset | Codex CLI binary override / configured model catalog JSON |
+| `KENTAUR_FLOW_CLI_SESSIONS_DIR` | `$DSH_HOME/kflow-cli-sessions` | Persisted CLI session metadata (redacted, 0700/0600); resumes across restarts |
+| `KENTAUR_FLOW_CLI_TIMEOUT_MS` | `600000` (10 min) | Generic CLI adapter run timeout |
+| `KENTAUR_FLOW_CLAUDE_CODE_TIMEOUT_MS` / `KENTAUR_FLOW_CODEX_TIMEOUT_MS` | inherits generic | Per-adapter CLI timeout override |
 
 Use a throwaway `DSH_HOME` and spare guard port for tests; never point tests at live state.
 
@@ -438,32 +447,41 @@ Use a throwaway `DSH_HOME` and spare guard port for tests; never point tests at 
 ## Verification
 
 ```bash
-node scripts/verify-package.mjs
-node scripts/run-tests.mjs
-node opencode-kentaur-flow/scripts/verify-package.mjs
-node --test --test-concurrency=1 opencode-kentaur-flow/test/*.test.mjs
+npm run check   # generated cordis/skills freshness, lint, import/export typecheck
+npm test
+npm run verify
+cd opencode-kentaur-flow && npm run check && npm test && npm run verify
 ```
 
-All tests use temporary directories and mocked Host services; no live DSH or target files are
-touched. There is no external reviewer test anymore.
+`npm run check` verifies the generated `cordis.patch.yml` from `cordis.patch.template.yml` +
+`prompts/*.md`, regenerates/checks `opencode-kentaur-flow/skills/` from `skills/` + the tool-name
+map, and runs dependency-free lint/typecheck (syntax, safety hygiene, import/export contracts,
+package targets). All tests use temporary directories and mocked Host services; no live DSH or
+target files are touched. Browser/CLI runtime behavior is verified only to the extent local tools
+are available; live authenticated Claude/Codex CLI runtime remains `NOT VERIFIED` here.
 
 ## Package layout
 
 | Path | Contents |
 |---|---|
-| `cordis.patch.yml` | DSH bundle patch: presets (kflow, orchestrator, designer, deep-scan-editor, wide-scan-editor, custodian, tester, research, egm), kflow-ops, flow-graph, session-bridge |
-| `plugin/index.js` | Host operations, preflight, ledger, rulebook, QA evidence, internet/QA/Tester guards, Playwright approval |
-| `plugin/playwright-guard.js` | Fail-closed Playwright target guard + proxy |
-| `flow-graph/engine.js` | Native dependency-free code-graph/Keeper engine |
+| `cordis.patch.yml` | Generated DSH bundle patch: presets (kflow, orchestrator, designer, deep-scan-editor, wide-scan-editor, custodian, tester, research, egm), kflow-ops, flow-graph, session-bridge |
+| `cordis.patch.template.yml` + `prompts/` | Source template and per-role prompt Markdown used to generate `cordis.patch.yml` |
+| `plugin/index.js` | Thin registration/apply entry re-exporting public ops helpers |
+| `plugin/constants.js`, `plugin/runtime.js`, `plugin/guards.js` | Constants, runtime helpers, Playwright approval state/guards, QA/Tester/internet/Graphify guards |
+| `plugin/rulebook.js`, `plugin/approvals.js`, `plugin/ledger.js` | Rulebook storage/prompt, human approval cards, run ledger/evidence/report helpers |
+| `plugin/tools-{run,rulebook,playwright}.js` | Split DSH tool definitions |
+| `plugin/playwright-guard.js` | Fail-closed Playwright target guard + proxy (session-scoped expiring approvals, configurable blocked ports) |
+| `flow-graph/engine.js` | Compatibility wrapper over the shared engine in `opencode-kentaur-flow/src/engine.js` |
 | `flow-graph/index.js` | Flow Graph + Keeper tools and system prompt section |
-| `session-bridge/` | Cross-harness bridge tools, naming helpers (`naming.js`), adapters (`harnesses.js`) |
+| `session-bridge/` | Cross-harness bridge entry/tool groups, `tool-shared.js`, `bridge-context.js`, naming helpers (`naming.js`), adapters (`harnesses.js`) |
 | `capabilities/harnesses.json` | Editable harness capability/benchmark registry (scores unset until sourced) |
 | `bin/install.mjs`, `bin/uninstall.mjs` | Offline profile installer/uninstaller with manifest rollback |
 | `skills/` | 13 role/reference skills including `dsh-leader`, `dsh-researcher`, `dsh-keeper`, `dsh-tester`, both editor skills and `cross-harness-bridge.md` |
 | `rulebook/` | Blank taste/agent-rules templates (seeded only if absent) |
-| `test/` | Unit, installer, Flow Graph/Keeper tests |
+| `test/`, `session-bridge/test/` | Unit, installer, Flow Graph/Keeper, generated-file, package-layout and CLI/session persistence tests |
 | `docs/harnesses.md` | Verified install commands and capability notes for all 37 harnesses |
-| `opencode-kentaur-flow/` | Native OpenCode V2/Desktop server plugin (tools, 9 agents, 13 skills, commands, tests) |
+| `scripts/` | Generators (`build-cordis-patch.mjs`, `generate-opencode-skills.mjs`), package verifier, shared lint/typecheck (`check-source.mjs` exposed via `opencode-kentaur-flow/scripts`) |
+| `opencode-kentaur-flow/` | Native OpenCode V2/Desktop server plugin (tools, 9 agents, generated 13 skills, commands, shared engine/secret-pattern module, tests) |
 
 ## License
 

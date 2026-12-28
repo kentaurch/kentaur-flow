@@ -153,7 +153,7 @@ Report UI checks as unavailable/BLOCKED when no Playwright MCP is configured.
 
 ### Skills and commands
 
-- Registers thirteen Kentaur Flow skills (`dsh-delivery-contract`, `dsh-leader`, `dsh-coordinator`, `dsh-designer`, `dsh-deep-scan-editor`, `dsh-wide-scan-editor`, `dsh-researcher`, `dsh-qa-egm`, `dsh-keeper`, `dsh-tester`, `dsh-taste`, `dsh-agent-rules`, `dsh-ui-audit`) with OpenCode adapter notes and `kentaur_flow_*` tool names. The two editor skills include the Standard Mode and PTC Mode mechanisms plus portable fallback steps; the adapter note states which DSH-only tools are not provided here.
+- Registers thirteen Kentaur Flow skills (`dsh-delivery-contract`, `dsh-leader`, `dsh-coordinator`, `dsh-designer`, `dsh-deep-scan-editor`, `dsh-wide-scan-editor`, `dsh-researcher`, `dsh-qa-egm`, `dsh-keeper`, `dsh-tester`, `dsh-taste`, `dsh-agent-rules`, `dsh-ui-audit`) **generated from the root `skills/` tree** with OpenCode adapter notes and the DSH→OpenCode tool-name map (`scripts/generate-opencode-skills.mjs` in the parent repo; `skills/` is verified fresh). The two editor skills include the Standard Mode and PTC Mode mechanisms plus portable fallback steps; the adapter note states which DSH-only tools are not provided here.
 - Slash commands: `/kentaur-flow-status`, `/kentaur-flow-index`, `/kentaur-flow-brief`, `/kentaur-flow-roles`.
 
 ## Storage and configuration
@@ -211,9 +211,9 @@ Host features are **not ported** in this version and are reported honestly inste
 ## Verification
 
 ```bash
-npm run check
+npm run check   # dependency-free lint + import/export typecheck
 npm test
-node scripts/verify-package.mjs
+npm run verify  # package metadata, secret/path scan, skills check
 
 # Isolated OpenCode server load check (uses temp HOME/XDG dirs and a spare port);
 # never touches live OpenCode config, sessions, or credentials:

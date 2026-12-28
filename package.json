@@ -35,13 +35,22 @@
     "flow-graph",
     "docs",
     "opencode-kentaur-flow",
-    "capabilities"
+    "capabilities",
+    "prompts",
+    "cordis.patch.template.yml"
   ],
   "scripts": {
     "test": "node scripts/run-tests.mjs",
+    "generate:opencode-skills": "node scripts/generate-opencode-skills.mjs",
+    "check:opencode-skills": "node scripts/generate-opencode-skills.mjs --check",
     "verify": "node scripts/verify-package.mjs",
     "install-plugin": "node bin/install.mjs",
-    "uninstall-plugin": "node bin/uninstall.mjs"
+    "uninstall-plugin": "node bin/uninstall.mjs",
+    "lint": "node scripts/lint.mjs",
+    "typecheck": "node scripts/typecheck.mjs",
+    "generate:cordis": "node scripts/build-cordis-patch.mjs",
+    "check:cordis": "node scripts/build-cordis-patch.mjs --check",
+    "check": "node scripts/build-cordis-patch.mjs --check && node scripts/generate-opencode-skills.mjs --check && node scripts/lint.mjs && node scripts/typecheck.mjs"
   },
   "dsh": {
     "bundle": {
