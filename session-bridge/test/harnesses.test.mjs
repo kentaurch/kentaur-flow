@@ -281,7 +281,7 @@ describe('CLI harness adapters and registry', () => {
       await adapter.applyModelSelection(created.sessionId, { provider: 'openai', model: 'gpt-5-codex', reasoningEffort: 'high' })
       await adapter.prompt({ sessionId: created.sessionId, content: [{ type: 'text', text: 'hello' }] })
       const waited = await adapter.wait({ sessionId: created.sessionId, timeoutMs: 2000 })
-      assert.deepEqual(calls[0].args, ['exec', '--json', '--sandbox', 'workspace-write', '--model', 'gpt-5-codex', '-'])
+      assert.deepEqual(calls[0].args, ['exec', '--json', '--sandbox', 'workspace-write', '--ignore-user-config', '--model', 'gpt-5-codex', '-'])
       assert.equal(calls[0].stdin, 'hello')
       const assistant = waited.output.records.map((record) => record.event).filter((event) => event.type === 'assistant/message')
       assert.equal(assistant.length, 1)
@@ -290,7 +290,7 @@ describe('CLI harness adapters and registry', () => {
       await adapter.prompt({ sessionId: created.sessionId, content: [{ type: 'text', text: 'fail next' }] })
       await assert.rejects(adapter.wait({ sessionId: created.sessionId, timeoutMs: 2000 }), /exited 1.*403/s)
       await assert.rejects(adapter.wait({ sessionId: created.sessionId, timeoutMs: 2000 }), /CLI failed/)
-      assert.deepEqual(calls[1].args, ['exec', 'resume', '--json', '-c', 'sandbox_mode="workspace-write"', '--model', 'gpt-5-codex', 'thr_123', '-'])
+      assert.deepEqual(calls[1].args, ['exec', '--sandbox', 'workspace-write', '--ignore-user-config', 'resume', '--json', '--model', 'gpt-5-codex', 'thr_123', '-'])
       assert.equal(calls[1].stdin, 'fail next')
     } finally {
       await fs.rm(dir, { recursive: true, force: true })
@@ -349,13 +349,16 @@ describe('CLI harness adapters and registry', () => {
         assert.equal(created.sandbox, CLI_SANDBOX_BY_PRESET[preset])
         await adapter.prompt({ sessionId: created.sessionId, content: [{ type: 'text', text: '--dangerously-skip-permissions' }] })
         await adapter.wait({ sessionId: created.sessionId, timeoutMs: 1000 })
-        assert.deepEqual(calls[0].args, ['exec', '--json', '--sandbox', CLI_SANDBOX_BY_PRESET[preset], '-'])
+        assert.deepEqual(calls[0].args, ['exec', '--json', '--sandbox', CLI_SANDBOX_BY_PRESET[preset], '--ignore-user-config', '-'])
         assert.equal(calls[0].args.includes('--full-auto'), false)
         assert.equal(calls[0].args.includes('--dangerously-skip-permissions'), false)
+        assert.equal(calls[0].args.includes('--ignore-user-config'), true)
         assert.equal(calls[0].stdin, '--dangerously-skip-permissions')
         await adapter.prompt({ sessionId: created.sessionId, content: [{ type: 'text', text: '--resume-stdin' }] })
         await adapter.wait({ sessionId: created.sessionId, timeoutMs: 1000 })
-        assert.deepEqual(calls[1].args, ['exec', 'resume', '--json', '-c', `sandbox_mode="${CLI_SANDBOX_BY_PRESET[preset]}"`, `thr-${preset}`, '-'])
+        assert.deepEqual(calls[1].args, ['exec', '--sandbox', CLI_SANDBOX_BY_PRESET[preset], '--ignore-user-config', 'resume', '--json', `thr-${preset}`, '-'])
+        assert.equal(calls[1].args.includes('--ignore-user-config'), true)
+        assert.equal(calls[1].args.includes('-c'), false)
         assert.equal(calls[1].args.includes('--resume-stdin'), false)
         assert.equal(calls[1].stdin, '--resume-stdin')
       }
@@ -401,19 +404,21 @@ describe('CLI harness adapters and registry', () => {
         await adapter.prompt({ sessionId: created.sessionId, content: [{ type: 'text', text: '--help' }] })
         await adapter.wait({ sessionId: created.sessionId, timeoutMs: 1000 })
         assert.deepEqual(calls[0].args, [
-          '-p', '--output-format', 'json', '--restricted',
+          '-p', '--output-format', 'json', '--restricted', '--strict-mcp-config',
           '--permission-mode', mode, '--permission-prompts', 'none', '--tools', tools,
           '--session-id', created.sessionId,
         ])
+        assert.equal(calls[0].args.includes('--strict-mcp-config'), true)
         assert.equal(calls[0].args.includes('--help'), false)
         assert.equal(calls[0].stdin, '--help')
         await adapter.prompt({ sessionId: created.sessionId, content: [{ type: 'text', text: '--resume prompt' }] })
         await adapter.wait({ sessionId: created.sessionId, timeoutMs: 1000 })
         assert.deepEqual(calls[1].args, [
-          '-p', '--output-format', 'json', '--restricted',
+          '-p', '--output-format', 'json', '--restricted', '--strict-mcp-config',
           '--permission-mode', mode, '--permission-prompts', 'none', '--tools', tools,
           '--resume', `claude-${preset}`,
         ])
+        assert.equal(calls[1].args.includes('--strict-mcp-config'), true)
         assert.equal(calls[1].args.includes('--resume prompt'), false)
         assert.equal(calls[1].stdin, '--resume prompt')
       }

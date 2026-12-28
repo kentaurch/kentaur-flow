@@ -851,6 +851,7 @@ export function createClaudeCodeAdapter({ env = process.env, spawnImpl = spawnCh
         '-p',
         '--output-format', 'json',
         '--restricted',
+        '--strict-mcp-config',
         '--permission-mode', readOnly ? 'plan' : 'acceptEdits',
         '--permission-prompts', 'none',
         '--tools', readOnly ? 'Read,Glob,Grep' : 'Read,Write,Edit,Glob,Grep,Bash',
@@ -877,11 +878,13 @@ export function createCodexAdapter({ env = process.env, spawnImpl = spawnChild }
       if (sandbox !== 'read-only' && sandbox !== 'workspace-write') {
         throw new HarnessCapabilityError(`unsupported Codex sandbox mode ${JSON.stringify(sandbox)}`)
       }
-      // Verified against Codex CLI 0.180.0 help: exec supports --sandbox; exec resume has no --sandbox flag,
-      // so the concrete mode is overridden via -c sandbox_mode on every resumed turn. Prompt text goes via stdin.
+      // Verified against saved Codex CLI 0.180.0 help (no CLI probes in this review pass):
+      // exec-level --sandbox and --ignore-user-config precede the resume subcommand; --ignore-user-config
+      // prevents $CODEX_HOME/config.toml (including MCP server definitions) from loading while auth still uses CODEX_HOME.
+      // Both new and resumed sessions pass the concrete mode; prompt text goes through stdin via `-`.
       const args = session.remoteSessionId
-        ? ['exec', 'resume', '--json', '-c', `sandbox_mode="${sandbox}"`]
-        : ['exec', '--json', '--sandbox', sandbox]
+        ? ['exec', '--sandbox', sandbox, '--ignore-user-config', 'resume', '--json']
+        : ['exec', '--json', '--sandbox', sandbox, '--ignore-user-config']
       if (session.model?.model) args.push('--model', session.model.model)
       if (session.remoteSessionId) args.push(session.remoteSessionId)
       args.push('-')
