@@ -88,6 +88,7 @@ export const ROLE_LABELS = Object.freeze({
   ptc: 'Editor',
   egm: 'QA/EGM',
   custodian: 'Custodian',
+  'internet-mode': 'Internet Mode / Researcher',
 })
 
 /** Per-message text bound: large enough for full fenced code-block reports, small enough for a tool result. */
@@ -957,7 +958,7 @@ export function createToolDefinitions(deps) {
         type: 'object',
         properties: {
           cwd: { type: 'string', minLength: 1, description: 'Absolute workspace path for the new session.' },
-          agentPreset: { type: 'string', minLength: 1, description: 'Dedicated preset id such as evaluator, orchestrator, designer, ptc, egm, or custodian.' },
+          agentPreset: { type: 'string', minLength: 1, description: 'Dedicated preset id such as evaluator, orchestrator, designer, ptc, egm, custodian, or internet-mode.' },
           title: { type: 'string', minLength: 1, description: 'Stable role title, e.g. [COORDINATOR] <project>.' },
           provider: { type: 'string', description: 'Optional model provider id.' },
           model: { type: 'string', description: 'Optional model id (requires provider).' },
@@ -1449,7 +1450,7 @@ export function createToolDefinitions(deps) {
           expectedAgentPreset: {
             type: 'string',
             minLength: 1,
-            description: 'Required target agentPreset id (evaluator, orchestrator, designer, ptc, egm, custodian).',
+            description: 'Required target agentPreset id (evaluator, orchestrator, designer, ptc, egm, custodian, internet-mode).',
           },
           expectedPermission: {
             type: 'string',

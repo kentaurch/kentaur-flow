@@ -12,39 +12,43 @@ import {
 } from '../flow-graph/index.js'
 import {
   FLOW_GRAPH_LIMITS,
-  addRecord,
+  addKeeperRecord,
   getGraphNeighbors,
   getGraphNode,
-  getRecord,
+  getKeeperRecord,
   graphFilePath,
   graphStatus,
   indexWorkspace,
+  keeperFilePath,
   loadWorkspaceGraph,
   memoryBrief,
   queryGraph,
-  recordFilePath,
-  searchRecords,
+  searchKeeperRecords,
   shortestGraphPath,
   summarizeGraph,
 } from '../flow-graph/engine.js'
 
 let root
 let previousGraphDir
+let previousKeeperDir
 let previousRecordsDir
 let previousDshHome
 
 beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'kentaur-flow-graph-test-'))
   previousGraphDir = process.env.DSH_FLOW_GRAPH_DIR
+  previousKeeperDir = process.env.DSH_FLOW_KEEPER_DIR
   previousRecordsDir = process.env.DSH_FLOW_RECORDS_DIR
   previousDshHome = process.env.DSH_HOME
   process.env.DSH_FLOW_GRAPH_DIR = path.join(root, 'graph-state')
-  process.env.DSH_FLOW_RECORDS_DIR = path.join(root, 'record-state')
+  process.env.DSH_FLOW_KEEPER_DIR = path.join(root, 'keeper-state')
+  delete process.env.DSH_FLOW_RECORDS_DIR
   delete process.env.DSH_HOME
 })
 
 afterEach(async () => {
   restore('DSH_FLOW_GRAPH_DIR', previousGraphDir)
+  restore('DSH_FLOW_KEEPER_DIR', previousKeeperDir)
   restore('DSH_FLOW_RECORDS_DIR', previousRecordsDir)
   restore('DSH_HOME', previousDshHome)
   await fs.rm(root, { recursive: true, force: true })
@@ -237,25 +241,29 @@ describe('native Flow Graph engine', () => {
     assert.equal(FLOW_GRAPH_LIMITS.MAX_QUERY_LIMIT, 50)
   })
 
-  it('stores compact record-agent memory, rejects secret shapes, trims old records and searches', async () => {
-    const first = await addRecord({ kind: 'decision', title: 'Use native graph', summary: 'Query graph before reading whole files', tags: ['perf', 'graph'], refs: ['src/app.js:1'] })
-    assert.match(first.id, /^rec-/)
-    assert.equal((await searchRecords({ query: 'native' })).total, 1)
-    assert.equal((await searchRecords({ kind: 'decision', tag: 'perf' })).total, 1)
-    const got = await getRecord(first.id)
+  it('stores compact Keeper Agent memory, rejects secret shapes, trims old records and searches', async () => {
+    const first = await addKeeperRecord({ kind: 'decision', title: 'Use native graph', summary: 'Query graph before reading whole files', tags: ['perf', 'graph'], refs: ['src/app.js:1'] })
+    assert.match(first.id, /^keep-/)
+    assert.equal((await searchKeeperRecords({ query: 'native' })).total, 1)
+    assert.equal((await searchKeeperRecords({ kind: 'decision', tag: 'perf' })).total, 1)
+    const research = await addKeeperRecord({ kind: 'research', title: 'Official docs', summary: 'Researcher findings with sources.', refs: ['https://example.com/docs'] })
+    assert.equal(research.kind, 'research')
+    assert.equal((await searchKeeperRecords({ kind: 'research' })).total, 1)
+    const got = await getKeeperRecord(first.id)
     assert.equal(got.title, 'Use native graph')
     await assert.rejects(
-      addRecord({ title: 'Bad', summary: ['api', '_key=', 'abcdefghijklmnopqrstuvwx'].join('') }),
+      addKeeperRecord({ title: 'Bad', summary: ['api', '_key=', 'abcdefghijklmnopqrstuvwx'].join('') }),
       /secret-shaped/,
     )
-    await assert.rejects(addRecord({ title: '', summary: 'x' }), /title/)
-    const recordFile = recordFilePath()
-    assert.equal((await fs.stat(recordFile)).mode & 0o777, 0o600)
+    await assert.rejects(addKeeperRecord({ title: '', summary: 'x' }), /title/)
+    const keeperFile = keeperFilePath()
+    assert.equal((await fs.stat(keeperFile)).mode & 0o777, 0o600)
     const ws = await makeWorkspace()
     const indexed = await indexWorkspace(ws)
-    const recent = await searchRecords({ kind: 'graph-index' })
+    const recent = await searchKeeperRecords({ kind: 'graph-index' })
     assert.equal(recent.total, 1)
     assert.match(recent.items[0].summary, /FLOW GRAPH SUMMARY/)
+    assert.ok((await searchKeeperRecords({ tag: 'keeper-agent' })).total >= 1)
     const brief = await memoryBrief(ws, { maxChars: 1500 })
     assert.equal(brief.graphIndexed, true)
     assert.equal(brief.graphFresh, true)
@@ -324,6 +332,7 @@ describe('Flow Graph Host plugin tools', () => {
     const readOnlyExec = execFor('evaluator')
     const ptcExec = execFor('ptc')
     const custodianExec = execFor('custodian')
+    const internetExec = execFor('internet-mode')
 
     const missing = await registered.get('flow_graph_status').execute({}, readOnlyExec)
     assert.equal(missing.indexed, false)
@@ -356,15 +365,20 @@ describe('Flow Graph Host plugin tools', () => {
     assert.equal(brief.records >= 1, true)
 
     await assert.rejects(
-      registered.get('flow_record_add').execute({ title: 'Nope', summary: 'x' }, readOnlyExec),
-      /Custodian Mode/,
+      registered.get('flow_keeper_add').execute({ title: 'Nope', summary: 'x' }, readOnlyExec),
+      /Internet Mode|Custodian Mode/,
     )
-    const added = await registered.get('flow_record_add').execute({ kind: 'decision', title: 'Custodian note', summary: 'Record compactly', tags: ['custodian'] }, custodianExec)
-    assert.match(added.id, /^rec-/)
-    const recordSearch = await registered.get('flow_record_search').execute({ query: 'Custodian note' }, readOnlyExec)
-    assert.equal(recordSearch.returned, 1)
-    const recordGet = await registered.get('flow_record_get').execute({ id: added.id }, readOnlyExec)
-    assert.equal(recordGet.found, true)
+    const added = await registered.get('flow_keeper_add').execute({ kind: 'decision', title: 'Custodian note', summary: 'Record compactly', tags: ['custodian'] }, custodianExec)
+    assert.match(added.id, /^keep-/)
+    const research = await registered.get('flow_keeper_add').execute({
+      kind: 'research', title: 'Researcher note', summary: 'Sourced finding', tags: ['research'], refs: ['https://example.com'],
+    }, internetExec)
+    assert.equal(research.kind, 'research')
+    const keeperSearch = await registered.get('flow_keeper_search').execute({ query: 'Custodian note' }, readOnlyExec)
+    assert.equal(keeperSearch.returned, 1)
+    assert.equal((await registered.get('flow_keeper_search').execute({ kind: 'research' }, readOnlyExec)).returned, 1)
+    const keeperGet = await registered.get('flow_keeper_get').execute({ id: added.id }, readOnlyExec)
+    assert.equal(keeperGet.found, true)
     const definitions = createToolDefinitions(ctx)
     assert.equal(definitions.length, 11)
     for (const definition of definitions) {

@@ -5,7 +5,7 @@
  * Host-scoped plugin shipped by the Evaluator Mode bundle:
  *
  *   evaluator_preflight      lock a read-only role to DSH `read-only` and report boundary.
- *   designer_preflight       verify Designer Mode + DSH AI Studio tools/targets.
+ *   designer_preflight       verify Designer Mode + Kentaur AI Studio tools/targets.
  *   evaluator_run_*          durable run ledger (init, gate_set, fix_round,
  *                            finalize, show). gate_set/init support model-typed
  *                            evidence, Host-captured commands, expected exit
@@ -44,9 +44,18 @@ const GATES = Object.freeze(['G0', 'G1', 'G2', 'G3', 'G4', 'G5', 'G_BUDGET', 'GN
 const STATUSES = Object.freeze(['PASS', 'FAIL', 'BLOCKED', 'N/A', 'WAIVED'])
 const VERDICTS = Object.freeze(['PASS', 'FAIL', 'BLOCKED'])
 const REQUIRED_FINAL_GATES = Object.freeze(['G1', 'G2', 'G3', 'G4', 'G5', 'G_BUDGET', 'GN'])
-const READ_ONLY_ROLES = Object.freeze(['evaluator', 'orchestrator', 'designer', 'custodian', 'egm', 'user-tester'])
+const READ_ONLY_ROLES = Object.freeze(['evaluator', 'orchestrator', 'designer', 'custodian', 'egm', 'user-tester', 'internet-mode'])
 /** Dedicated role presets whose new sessions are locked read-only at creation. */
-export const START_LOCKED_PRESETS = Object.freeze(['evaluator', 'orchestrator', 'designer', 'custodian', 'egm', 'user-tester'])
+export const START_LOCKED_PRESETS = Object.freeze(['evaluator', 'orchestrator', 'designer', 'custodian', 'egm', 'user-tester', 'internet-mode'])
+/** The only agent preset allowed to use internet search/fetch tools. */
+export const INTERNET_MODE_PRESET = 'internet-mode'
+/** Tool names that access the public internet; denied outside Internet Mode/Researcher. */
+export const INTERNET_ONLY_TOOLS = Object.freeze(['web_search', 'web_fetch', 'websearch', 'webfetch'])
+/** Return true for internet-access tools or browser-style internet action names. */
+export function isInternetOnlyToolName(toolName) {
+  if (typeof toolName !== 'string' || toolName === '') return false
+  return INTERNET_ONLY_TOOLS.includes(toolName) || toolName === 'browser' || toolName.startsWith('browser_') || toolName.startsWith('browser.')
+}
 /** QA/EGM presets allowed to use the mounted Playwright browser tools. */
 export const QA_BROWSER_PRESETS = Object.freeze(['egm', 'user-tester'])
 /** Namespaced prefix of the Playwright MCP tools mounted only in QA presets. */
@@ -72,6 +81,7 @@ export const EXTERNAL_SUBAGENT_DENIED_PRESETS = Object.freeze([
   'custodian',
   'egm',
   'user-tester',
+  'internet-mode',
 ])
 const QA_EVIDENCE_PRESETS = Object.freeze(['egm', 'user-tester'])
 /** Graphify command name registered by the profile's pinned dsh-graphify plugin. */
@@ -127,7 +137,6 @@ export class ToolInputError extends Error {
 export const TOOL_NAMES = Object.freeze([
   'evaluator_preflight',
   'designer_preflight',
-  'egm_reviewer_retire',
   'evaluator_run_init',
   'evaluator_gate_set',
   'evaluator_fix_round',
@@ -641,8 +650,14 @@ export function isUserTesterToolAllowed(toolName) {
   return toolName.startsWith(PLAYWRIGHT_TOOL_PREFIX) && !PLAYWRIGHT_DENIED_TOOLS.includes(toolName)
 }
 
-/** Full Host guard refusal: Playwright scope/deny-list, User Tester isolation, and target approval. */
+/** Full Host guard refusal: internet boundary, Playwright scope/deny-list, User Tester isolation, and target approval. */
 export function qaToolRefusal(ctx, toolName, agent, args) {
+  if (isInternetOnlyToolName(toolName)) {
+    const preset = agent ? activePreset(ctx, agent) : null
+    if (preset !== INTERNET_MODE_PRESET) {
+      return `Internet access tool "${toolName}" is restricted to Internet Mode/Researcher (preset "${INTERNET_MODE_PRESET}"); active preset: ${preset ?? 'unknown'}. Other roles must coordinate with Internet Mode through the session bridge.`
+    }
+  }
   const browserRefusal = qaBrowserToolRefusal(ctx, toolName, agent)
   if (browserRefusal !== undefined) return browserRefusal
   if (typeof toolName === 'string' && agent && activePreset(ctx, agent) === 'user-tester' && !isUserTesterToolAllowed(toolName)) {
@@ -720,8 +735,10 @@ function syncGraphifyCommandGuard(ctx, agent) {
 }
 
 /** Whether a preset must not see a globally registered tool. */
-function shouldHideGlobalTool(preset, toolName) {
+export function shouldHideGlobalTool(preset, toolName) {
   if (PLAYWRIGHT_DENIED_TOOLS.includes(toolName)) return true
+  if (typeof toolName === 'string' && toolName.startsWith(PLAYWRIGHT_TOOL_PREFIX)) return !QA_BROWSER_PRESETS.includes(preset ?? '')
+  if (isInternetOnlyToolName(toolName)) return preset !== INTERNET_MODE_PRESET
   if (preset === 'user-tester' && !isUserTesterToolAllowed(toolName)) return true
   if (preset !== null && EXTERNAL_SUBAGENT_DENIED_PRESETS.includes(preset) && EXTERNAL_SUBAGENT_TOOLS.includes(toolName)) return true
   return false
@@ -729,8 +746,8 @@ function shouldHideGlobalTool(preset, toolName) {
 
 /** Best-effort schema hiding for denied browser/external-delegation tools in role presets. */
 function restrictDisallowedAgentTools(ctx, agent, trackedAgents) {
-  const preset = agent ? activePreset(ctx, agent) : null
-  if (preset === null) return
+  if (!agent) return
+  const preset = activePreset(ctx, agent)
   const scoped = agent.ctx
   if (!scoped || typeof scoped.effect !== 'function') return
   let tools
@@ -1322,7 +1339,7 @@ export function createToolDefinitions(ctx) {
       name: 'evaluator_preflight',
       description:
         'Verify and optionally enforce the current role session boundary before evaluator pipeline work. ' +
-        'For read-only roles (Reviewer/Evaluator, Coordinator/Orchestrator, Designer Mode, QA/EGM, Custodian) this switches the current session ' +
+        'For read-only roles (Reviewer/Evaluator, Coordinator/Orchestrator, Designer Mode, QA/EGM, Custodian, Internet Mode/Researcher) this switches the current session ' +
         'to the DSH `read-only` permission preset (when enforceReadOnly is true, the default), then reports ' +
         'sessionId, active agentPreset, permissionPreset, sandbox, approval, enforcedReadOnly, readOnly, cwd, ' +
         'provider, model and reasoningEffort. It refuses to lock a PTC Editor session. Call this at G0 and record ' +
@@ -1437,8 +1454,8 @@ export function createToolDefinitions(ctx) {
       name: 'designer_preflight',
       description:
         'Mandatory preflight for Designer Mode. Verifies the caller is in the `designer` preset, the session is ' +
-        'read-only (call evaluator_preflight first), DSH AI Studio tools (`dsh_ai_studio_targets` and ' +
-        '`dsh_ai_studio_screenshot`) are mounted, screenshot capability is enabled, and at least one workspace ' +
+        'read-only (call evaluator_preflight first), Kentaur AI Studio tools (`kentaur_ai_studio_targets` and ' +
+        '`kentaur_ai_studio_screenshot`) are mounted, screenshot capability is enabled, and at least one workspace ' +
         'AI Studio target exists. Returns ok, reason and the AI Studio targets/capabilities JSON. Designer Mode ' +
         'must report BLOCKED and make no visual claims when ok is false; no fallback to other browser tools.',
       parameters: {
@@ -1479,10 +1496,10 @@ export function createToolDefinitions(ctx) {
         if (!tools || typeof tools.get !== 'function') {
           return { ok: false, reason: 'tool registry unavailable', json: '{}' }
         }
-        const targetsDef = tools.get('dsh_ai_studio_targets', agent)
-        const screenshotDef = tools.get('dsh_ai_studio_screenshot', agent)
+        const targetsDef = tools.get('kentaur_ai_studio_targets', agent)
+        const screenshotDef = tools.get('kentaur_ai_studio_screenshot', agent)
         if (!targetsDef || !screenshotDef) {
-          const reason = 'DSH AI Studio tools are not mounted for this session (need dsh_ai_studio_targets and dsh_ai_studio_screenshot)'
+          const reason = 'Kentaur AI Studio tools are not mounted for this session (need kentaur_ai_studio_targets and kentaur_ai_studio_screenshot)'
           return {
             ok: false,
             reason,
@@ -1494,8 +1511,8 @@ export function createToolDefinitions(ctx) {
           const capabilities = raw?.capabilities && typeof raw.capabilities === 'object' ? raw.capabilities : {}
           const targetCount = Array.isArray(raw?.targets) ? raw.targets.length : 0
           let reason = null
-          if (raw?.ok !== true) reason = typeof raw?.error === 'string' ? raw.error : 'dsh_ai_studio_targets failed'
-          else if (capabilities.screenshot !== true) reason = 'DSH AI Studio screenshot capability is disabled'
+          if (raw?.ok !== true) reason = typeof raw?.error === 'string' ? raw.error : 'kentaur_ai_studio_targets failed'
+          else if (capabilities.screenshot !== true) reason = 'Kentaur AI Studio screenshot capability is disabled'
           else if (targetCount === 0) reason = 'no workspace-scoped AI Studio preview target was discovered'
           return {
             ok: reason === null,
@@ -1505,7 +1522,7 @@ export function createToolDefinitions(ctx) {
         } catch (error) {
           return {
             ok: false,
-            reason: `DSH AI Studio target discovery failed: ${error instanceof Error ? error.message : String(error)}`,
+            reason: `Kentaur AI Studio target discovery failed: ${error instanceof Error ? error.message : String(error)}`,
             json: JSON.stringify({ tools: { targets: true, screenshot: true } }, null, 2),
           }
         }
@@ -1996,58 +2013,6 @@ export function createToolDefinitions(ctx) {
           runId: state.runId,
           status: state.status,
           json: JSON.stringify(view, null, 2),
-        }
-      },
-    },
-    {
-      name: 'egm_reviewer_retire',
-      description:
-        'EGM mode only: retire one live Goldfish reviewer child created by this EGM session, disposing its ' +
-        'activation and releasing maxActiveSubagents capacity. Only descendants of the calling EGM session are ' +
-        'eligible. Settled local reviewer children are also auto-retired by DSH natural settlement; use this to ' +
-        'stop/stale-clean a running or retained reviewer after capturing its findings. Does not delete history.',
-      parameters: {
-        type: 'object',
-        properties: {
-          subagentId: { type: 'string', minLength: 1, description: 'Reviewer child session id returned by egm_reviewer.' },
-        },
-        required: ['subagentId'],
-        additionalProperties: false,
-      },
-      output: {
-        schema: {
-          type: 'object',
-          properties: {
-            subagentId: { type: 'string' },
-            retired: { type: 'boolean' },
-            reason: { type: 'string' },
-          },
-          required: ['subagentId', 'retired', 'reason'],
-          additionalProperties: false,
-        },
-        render(_args, value) {
-          return [{
-            type: 'text',
-            text: `egm_reviewer_retire(${value.subagentId}): retired=${value.retired}${value.reason ? ` (${value.reason})` : ''}`,
-          }]
-        },
-      },
-      async execute(args, exec) {
-        const agent = callerAgent(exec)
-        const preset = activePreset(ctx, agent)
-        if (preset !== 'egm') {
-          throw new ToolInputError(`egm_reviewer_retire requires EGM mode (active preset: ${preset ?? 'unknown'})`)
-        }
-        const subagentId = requireNonEmptyString(args?.subagentId, 'subagentId', 200)
-        const subagents = ctx.get?.('subagents') ?? ctx.subagents
-        if (!subagents || typeof subagents.retireDescendant !== 'function') {
-          throw new ToolInputError('Host subagent retirement is unavailable (retire patch missing or service unavailable)')
-        }
-        const result = await subagents.retireDescendant(agent, subagentId)
-        return {
-          subagentId,
-          retired: result?.retired === true,
-          reason: typeof result?.reason === 'string' ? result.reason : '',
         }
       },
     },

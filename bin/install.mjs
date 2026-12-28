@@ -6,11 +6,10 @@
  * does not require downloading packages or credentials:
  *   - records the package as a local `link:` dependency and a DSH profile bundle
  *   - links the package into the profile's node_modules
- *   - copies the ten Kentaur Flow skills into <DSH_HOME>/skills
+ *   - copies the Kentaur Flow skills into <DSH_HOME>/skills
  *   - seeds blank rulebook templates only when absent
- *   - optionally links a local dsh-ai-studio checkout into the same profile
+ *   - optionally links a local kentaur-ai-studio checkout into the same profile
  *   - optionally installs the legacy code-only Graphify wrapper when requested
- *   - optionally applies the idempotent dsh-egm compatibility patch
  *
  * It never reads credentials, network state, or live sessions.
  */
@@ -20,8 +19,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { applyDshEgmCompat } from '../compat/apply-dsh-egm-compat.mjs'
 import {
+  AI_STUDIO_PACKAGE,
   MANIFEST_NAME,
   PACKAGE_NAME,
   backupTarget,
@@ -31,7 +30,6 @@ import {
   exists,
   parseArgs,
   readJson,
-  resolveDshEgmDir,
   sha256File,
   writeJson,
 } from './install-utils.mjs'
@@ -41,8 +39,8 @@ const PACKAGE_ROOT = fileURLToPath(new URL('..', import.meta.url))
 function usage() {
   console.error(
     'usage: node bin/install.mjs [--dsh-home <path>] [--profile <name>] [--package-dir <path>] '
-    + '[--ai-studio-dir <path>] [--graphify-bin-dir <path>] [--dsh-egm-dir <path>] '
-    + '[--skip-profile] [--skip-skills] [--skip-rulebook] [--skip-graphify] [--skip-compat]',
+    + '[--ai-studio-dir <path>] [--graphify-bin-dir <path>] '
+    + '[--skip-profile] [--skip-skills] [--skip-rulebook] [--skip-graphify]',
   )
 }
 
@@ -70,8 +68,8 @@ async function main() {
   if (typeof args['ai-studio-dir'] === 'string' && args['ai-studio-dir'].trim() !== '') {
     aiStudioDir = await fs.realpath(path.resolve(args['ai-studio-dir']))
     const aiStudioInfo = await readJson(path.join(aiStudioDir, 'package.json'))
-    if (aiStudioInfo.name !== 'dsh-ai-studio') {
-      throw new Error(`package at ${aiStudioDir} is ${JSON.stringify(aiStudioInfo.name)}, expected dsh-ai-studio`)
+    if (aiStudioInfo.name !== AI_STUDIO_PACKAGE) {
+      throw new Error(`package at ${aiStudioDir} is ${JSON.stringify(aiStudioInfo.name)}, expected ${AI_STUDIO_PACKAGE}`)
     }
   }
 
@@ -99,16 +97,6 @@ async function main() {
     qaEvidence: { createdDir: false },
     aiStudio: null,
     graphifyWrapper: null,
-    dshEgmCompat: null,
-  }
-
-  // Preflight the optional dsh-egm compatibility patch before making changes.
-  let dshEgmDir = null
-  if (!args['skip-compat']) {
-    dshEgmDir = await resolveDshEgmDir(typeof args['dsh-egm-dir'] === 'string' ? args['dsh-egm-dir'] : null, profileDir)
-    if (dshEgmDir) {
-      await applyDshEgmCompat({ dshEgmDir, dryRun: true })
-    }
   }
 
   if (!args['skip-profile']) {
@@ -122,15 +110,16 @@ async function main() {
     if (!bundles.includes(PACKAGE_NAME)) bundles.push(PACKAGE_NAME)
     let aiStudioState = null
     if (aiStudioDir !== null) {
-      const previousDependency = Object.prototype.hasOwnProperty.call(profilePackage.dependencies, 'dsh-ai-studio')
-        ? profilePackage.dependencies['dsh-ai-studio']
+      const previousDependency = Object.prototype.hasOwnProperty.call(profilePackage.dependencies, AI_STUDIO_PACKAGE)
+        ? profilePackage.dependencies[AI_STUDIO_PACKAGE]
         : null
-      profilePackage.dependencies['dsh-ai-studio'] = `link:${aiStudioDir}`
-      const bundleAdded = !bundles.includes('dsh-ai-studio')
-      if (bundleAdded) bundles.push('dsh-ai-studio')
+      profilePackage.dependencies[AI_STUDIO_PACKAGE] = `link:${aiStudioDir}`
+      const bundleAdded = !bundles.includes(AI_STUDIO_PACKAGE)
+      if (bundleAdded) bundles.push(AI_STUDIO_PACKAGE)
       aiStudioState = {
+        packageName: AI_STUDIO_PACKAGE,
         packageDir: aiStudioDir,
-        nodeModulesLink: path.join(profileDir, 'node_modules', 'dsh-ai-studio'),
+        nodeModulesLink: path.join(profileDir, 'node_modules', AI_STUDIO_PACKAGE),
         dependencyAdded: previousDependency === null,
         previousDependency,
         bundleAdded,
@@ -140,7 +129,7 @@ async function main() {
     }
     profilePackage.dsh.profile.bundles = bundles
     if (aiStudioState !== null) {
-      manifest.aiStudio = { ...aiStudioState, nodeModulesLink: path.join(profileDir, 'node_modules', 'dsh-ai-studio') }
+      manifest.aiStudio = { ...aiStudioState, nodeModulesLink: path.join(profileDir, 'node_modules', AI_STUDIO_PACKAGE) }
     }
     await writeJson(packageJsonPath, profilePackage)
     await chownTree(packageJsonPath, profileOwner)
@@ -160,7 +149,7 @@ async function main() {
     await chownTree(linkPath, profileOwner)
 
     if (aiStudioDir !== null) {
-      const aiLink = path.join(nodeModules, 'dsh-ai-studio')
+      const aiLink = path.join(nodeModules, AI_STUDIO_PACKAGE)
       if (await exists(aiLink)) {
         const stat = await fs.lstat(aiLink)
         if (!stat.isSymbolicLink()) {
@@ -230,15 +219,6 @@ async function main() {
     manifest.graphifyWrapper = { path: target, backup, sha256: await sha256File(target) }
   }
 
-  if (!args['skip-compat']) {
-    if (dshEgmDir) {
-      const result = await applyDshEgmCompat({ dshEgmDir, backupDir: path.join(backupDir, 'dsh-egm') })
-      manifest.dshEgmCompat = { dshEgmDir, ...result }
-    } else {
-      manifest.dshEgmCompat = { dshEgmDir: null, skipped: true, reason: 'dsh-egm not installed in this profile' }
-    }
-  }
-
   await writeJson(manifestPath, manifest)
   await chmodManifest(manifestPath)
   await chownTree(manifestPath, profileOwner)
@@ -246,14 +226,7 @@ async function main() {
   console.log(`${PACKAGE_NAME} ${packageInfo.version} installed into ${profileDir}`)
   console.log(`backup: ${backupDir}`)
   console.log(`manifest: ${manifestPath}`)
-  if (manifest.aiStudio) console.log(`dsh-ai-studio linked from ${manifest.aiStudio.packageDir}`)
-  if (manifest.dshEgmCompat?.skipped) {
-    console.log('dsh-egm compatibility patch skipped: dsh-egm is an optional external dependency not present in this profile')
-  } else if (manifest.dshEgmCompat?.alreadyCompatible) {
-    console.log('dsh-egm compatibility patch already present (idempotent no-op)')
-  } else if (manifest.dshEgmCompat?.changed) {
-    console.log('dsh-egm compatibility patch applied')
-  }
+  if (manifest.aiStudio) console.log(`${AI_STUDIO_PACKAGE} linked from ${manifest.aiStudio.packageDir}`)
 }
 
 async function chmodManifest(file) {

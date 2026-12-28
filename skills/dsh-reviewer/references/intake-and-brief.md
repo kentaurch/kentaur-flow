@@ -82,11 +82,12 @@ SCOPE      <the LOCKED SCOPE block, pasted>
 DO         <one sentence: what the Editor must produce>
 EDITOR     sessionId=<id>  (or: title=<title>)  — you drive this session over
            dsh-session-bridge; never edit target files yourself.
-QA         always active (egm/EGM mode + mandatory fresh single-use
-           egm_reviewer Goldfish reviewers; never reuse/resume; UI/layout =
-           N/A when designer=N/A)
-ARTIST     when UI active: must run designer_preflight and use DSH AI Studio
-           (dsh_ai_studio_targets + dsh_ai_studio_screenshot + read_image),
+QA         always active (egm/EGM mode; direct six-lens critique, no hidden
+           reviewer subagent; UI/layout = N/A when designer=N/A)
+RESEARCH   Internet Mode (internet-mode, role Researcher) only role allowed
+           web search/fetch/built-in browser; saves sourced Keeper research
+ARTIST     when UI active: must run designer_preflight and use Kentaur AI Studio
+           (kentaur_ai_studio_targets + kentaur_ai_studio_screenshot + read_image),
            desktop/mobile annotated screenshots, no shell/web/browser tools,
            no fallback; human "go" before Editor layout edits; clicked states
            captured by QA through Coordinator.

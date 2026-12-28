@@ -103,9 +103,10 @@ export function flowGraphRoot() {
   return path.join(path.resolve(dshHome()), 'flow-graph')
 }
 
-export function flowRecordRoot() {
+export function flowKeeperRoot() {
+  if (process.env.DSH_FLOW_KEEPER_DIR) return path.resolve(process.env.DSH_FLOW_KEEPER_DIR)
   if (process.env.DSH_FLOW_RECORDS_DIR) return path.resolve(process.env.DSH_FLOW_RECORDS_DIR)
-  return path.join(path.resolve(dshHome()), 'flow-records')
+  return path.join(path.resolve(dshHome()), 'flow-keeper')
 }
 
 export function workspaceKey(workspace) {
@@ -117,8 +118,8 @@ export function graphFilePath(workspace) {
   return path.join(flowGraphRoot(), 'workspaces', workspaceKey(abs), 'graph.json')
 }
 
-export function recordFilePath() {
-  return path.join(flowRecordRoot(), 'records.json')
+export function keeperFilePath() {
+  return path.join(flowKeeperRoot(), 'keeper.json')
 }
 
 function isSensitiveName(name) {
@@ -870,7 +871,7 @@ export async function indexWorkspace(workspace, options = {}) {
   index.stats = model.stats
   const file = graphFilePath(workspaceReal)
   await writeJsonAtomic(file, index)
-  const record = await recordGraphIndex(workspaceReal, model, index.generatedAt)
+  const record = await keeperGraphIndex(workspaceReal, model, index.generatedAt)
   return {
     workspace: workspaceReal,
     graphFile: file,
@@ -1175,17 +1176,17 @@ export function summarizeGraph(model, args = {}) {
   }
 }
 
-// ── Internal record service (Custodian + record agent) ──────────────────
+// ── Internal Keeper service (Custodian + Keeper Agent) ──────────────────
 
-const MAX_RECORDS = 500
-const MAX_RECORD_FIELDS = {
+const MAX_KEEPER_RECORDS = 500
+const MAX_KEEPER_FIELDS = {
   title: 200,
   summary: 4000,
   tag: 64,
   ref: 300,
 }
-const RECORD_KINDS = new Set(['decision', 'rule-ref', 'summary', 'handoff', 'graph-index', 'note'])
-const RECORD_SECRET_PATTERNS = [
+const KEEPER_KINDS = new Set(['decision', 'rule-ref', 'summary', 'handoff', 'graph-index', 'note', 'research'])
+const KEEPER_SECRET_PATTERNS = [
   /\bsk-[A-Za-z0-9_-]{16,}/,
   /\bghp_[A-Za-z0-9]{20,}/,
   /\bgithub_pat_[A-Za-z0-9_]{20,}/,
@@ -1197,12 +1198,12 @@ const RECORD_SECRET_PATTERNS = [
   /\b(?:api[_-]?key|secret|password|passwd|token)\s*[:=]\s*["']?[A-Za-z0-9_\-/.+=]{16,}/i,
 ]
 
-export function containsRecordSecret(text) {
-  return typeof text === 'string' && RECORD_SECRET_PATTERNS.some((rx) => rx.test(text))
+export function containsKeeperSecret(text) {
+  return typeof text === 'string' && KEEPER_SECRET_PATTERNS.some((rx) => rx.test(text))
 }
 
-export async function loadRecords() {
-  const file = recordFilePath()
+export async function loadKeeperRecords() {
+  const file = keeperFilePath()
   try {
     const parsed = JSON.parse(await fs.readFile(file, 'utf8'))
     if (!parsed || !Array.isArray(parsed.records)) return []
@@ -1213,8 +1214,8 @@ export async function loadRecords() {
   }
 }
 
-async function saveRecords(records) {
-  const file = recordFilePath()
+async function saveKeeperRecords(records) {
+  const file = keeperFilePath()
   await writeJsonAtomic(file, {
     version: 1,
     updatedAt: new Date().toISOString(),
@@ -1234,24 +1235,24 @@ function cleanText(value, field, maxLength, required = false) {
   return text
 }
 
-export async function addRecord(input = {}, options = {}) {
+export async function addKeeperRecord(input = {}, options = {}) {
   const kindRaw = cleanText(input.kind ?? 'note', 'kind', 40)
-  const kind = RECORD_KINDS.has(kindRaw) ? kindRaw : 'note'
-  const title = cleanText(input.title, 'title', MAX_RECORD_FIELDS.title, true)
-  const summary = cleanText(input.summary, 'summary', MAX_RECORD_FIELDS.summary, true)
+  const kind = KEEPER_KINDS.has(kindRaw) ? kindRaw : 'note'
+  const title = cleanText(input.title, 'title', MAX_KEEPER_FIELDS.title, true)
+  const summary = cleanText(input.summary, 'summary', MAX_KEEPER_FIELDS.summary, true)
   const tags = Array.isArray(input.tags)
-    ? input.tags.map((tag) => cleanText(tag, 'tag', MAX_RECORD_FIELDS.tag)).filter(Boolean).slice(0, 20)
+    ? input.tags.map((tag) => cleanText(tag, 'tag', MAX_KEEPER_FIELDS.tag)).filter(Boolean).slice(0, 20)
     : []
   const refs = Array.isArray(input.refs)
-    ? input.refs.map((ref) => cleanText(ref, 'ref', MAX_RECORD_FIELDS.ref)).filter(Boolean).slice(0, 20)
+    ? input.refs.map((ref) => cleanText(ref, 'ref', MAX_KEEPER_FIELDS.ref)).filter(Boolean).slice(0, 20)
     : []
   for (const [label, value] of [['title', title], ['summary', summary], ...tags.map((tag) => ['tag', tag]), ...refs.map((ref) => ['ref', ref])]) {
-    if (containsRecordSecret(value)) throw new Error(`${label} contains a secret-shaped literal; redact it as [REDACTED] before recording`)
+    if (containsKeeperSecret(value)) throw new Error(`${label} contains a secret-shaped literal; redact it as [REDACTED] before recording`)
   }
-  const records = await loadRecords()
+  const records = await loadKeeperRecords()
   const now = new Date().toISOString()
   const record = {
-    id: `rec-${Date.now().toString(36)}-${sha256(`${title}|${now}|${records.length}`).slice(0, 8)}`,
+    id: `keep-${Date.now().toString(36)}-${sha256(`${title}|${now}|${records.length}`).slice(0, 8)}`,
     kind,
     title,
     summary,
@@ -1263,13 +1264,13 @@ export async function addRecord(input = {}, options = {}) {
     updatedAt: now,
   }
   records.push(record)
-  const trimmed = records.length > MAX_RECORDS ? records.slice(records.length - MAX_RECORDS) : records
-  await saveRecords(trimmed)
+  const trimmed = records.length > MAX_KEEPER_RECORDS ? records.slice(records.length - MAX_KEEPER_RECORDS) : records
+  await saveKeeperRecords(trimmed)
   return record
 }
 
-export async function searchRecords(args = {}) {
-  const records = await loadRecords()
+export async function searchKeeperRecords(args = {}) {
+  const records = await loadKeeperRecords()
   const query = typeof args.query === 'string' ? args.query.trim().toLowerCase() : ''
   const kind = typeof args.kind === 'string' && args.kind.trim() !== '' ? args.kind.trim() : null
   const tag = typeof args.tag === 'string' && args.tag.trim() !== '' ? args.tag.trim().toLowerCase() : null
@@ -1283,11 +1284,11 @@ export async function searchRecords(args = {}) {
     }
     return true
   }).sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
-  const items = matched.slice(0, limit).map(compactRecord)
+  const items = matched.slice(0, limit).map(compactKeeperRecord)
   return { query, kind: kind ?? '', tag: tag ?? '', total: matched.length, returned: items.length, items }
 }
 
-function compactRecord(record) {
+function compactKeeperRecord(record) {
   return {
     id: record.id,
     kind: record.kind,
@@ -1300,25 +1301,25 @@ function compactRecord(record) {
   }
 }
 
-export async function getRecord(id) {
-  const records = await loadRecords()
+export async function getKeeperRecord(id) {
+  const records = await loadKeeperRecords()
   const record = records.find((item) => item.id === id)
-  return record ? compactRecord(record) : null
+  return record ? compactKeeperRecord(record) : null
 }
 
-export async function recordGraphIndex(workspace, model, generatedAt) {
+export async function keeperGraphIndex(workspace, model, generatedAt) {
   try {
     const summary = summarizeGraph(model, { maxChars: 1200 })
-    return await addRecord({
+    return await addKeeperRecord({
       kind: 'graph-index',
       title: `Flow Graph indexed: ${path.basename(workspace)}`,
       summary: summary.text,
-      tags: ['flow-graph', 'index', 'record-agent'],
+      tags: ['flow-graph', 'index', 'keeper-agent'],
       refs: [`workspace:${path.basename(workspace)}`, `generatedAt:${generatedAt}`],
       workspace,
-    }, { source: 'record-agent' })
+    }, { source: 'keeper-agent' })
   } catch (error) {
-    if (process.env.DSH_FLOW_GRAPH_DEBUG) console.error('[flow-graph] recordGraphIndex failed:', error)
+    if (process.env.DSH_FLOW_GRAPH_DEBUG) console.error('[flow-graph] keeperGraphIndex failed:', error)
     return null
   }
 }
@@ -1334,11 +1335,11 @@ export async function memoryBrief(workspace, args = {}) {
       graphText = `${summary.text}\nFreshness: ${status.fresh ? 'fresh' : 'stale'} (${status.stats.files} files, ${status.stats.symbols} symbols)`
     }
   }
-  const recent = (await searchRecords({ limit: 8 })).items
+  const recent = (await searchKeeperRecords({ limit: 8 })).items
   const recordLines = recent.length === 0
-    ? 'No saved flow records.'
+    ? 'No saved Keeper records.'
     : recent.map((record) => `- [${record.kind}] ${record.title}: ${record.summary.slice(0, 220).replace(/\s+/gu, ' ')}`).join('\n')
-  let text = `KENTAUR FLOW MEMORY BRIEF\n\n${graphText}\n\nRECENT FLOW RECORDS\n${recordLines}\n\nUse flow_graph_query/node/neighbors or flow_record_search for bounded detail instead of reading whole files.`
+  let text = `KENTAUR FLOW MEMORY BRIEF\n\n${graphText}\n\nRECENT KEEPER RECORDS\n${recordLines}\n\nUse flow_graph_query/node/neighbors or flow_keeper_search for bounded detail instead of reading whole files.`
   if (text.length > maxChars) text = `${text.slice(0, Math.max(0, maxChars - 24)).replace(/\s+$/u, '')}\n[brief truncated]`
   return { text, chars: text.length, estimatedTokens: Math.ceil(text.length / 4), graphIndexed: status.indexed, graphFresh: status.indexed ? status.fresh : false, records: recent.length }
 }
@@ -1350,6 +1351,6 @@ export const FLOW_GRAPH_LIMITS = Object.freeze({
   MAX_NEIGHBOR_LIMIT,
   MAX_SUMMARY_CHARS,
   MAX_EDGES,
-  MAX_RECORDS,
-  RECORD_KINDS: [...RECORD_KINDS],
+  MAX_KEEPER_RECORDS,
+  KEEPER_KINDS: [...KEEPER_KINDS],
 })

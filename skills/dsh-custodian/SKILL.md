@@ -40,9 +40,9 @@ Load `dsh-delivery-contract`, `dsh-taste` and `dsh-agent-rules`.
 4. **Confirm the result:** report the assigned/retained rule ID, file, section, severity/scope and the exact stored line. Ask the human to confirm; if they correct it, use `rulebook_update` (which opens another Approve prompt).
 5. **Do not delete silently:** there is no delete tool; mark obsolete rules via `rulebook_update` by wording them as superseded only after explicit human approval, or ask the human to review with the maintainer.
 
-## Native Flow Graph & record memory
+## Native Flow Graph & Keeper Agent memory
 
-Read-only Flow Graph tools (`flow_graph_status`, `flow_graph_query`, `flow_graph_node`, `flow_graph_neighbors`, `flow_graph_path`, `flow_graph_summary`, `flow_memory_brief`) and record readers (`flow_record_search`, `flow_record_get`) are available for rulebook curation context; report stale/missing indexes honestly. Never run `flow_graph_index`: only the Codebase Editor (`ptc`) may build or refresh the graph. As the recorder, you may save compact redacted rule references/decisions with `flow_record_add`; secrets are rejected by the Host store, and source/rulebook files remain authoritative.
+Read-only Flow Graph tools (`flow_graph_status`, `flow_graph_query`, `flow_graph_node`, `flow_graph_neighbors`, `flow_graph_path`, `flow_graph_summary`, `flow_memory_brief`) and Keeper readers (`flow_keeper_search`, `flow_keeper_get`) are available for rulebook curation context; report stale/missing indexes honestly. Never run `flow_graph_index`: only the Codebase Editor (`ptc`) may build or refresh the graph. As the recorder, you may save compact redacted rule references/decisions with `flow_keeper_add`; secrets are rejected by the Host store, and source/rulebook files remain authoritative.
 
 ## Scope and effect
 

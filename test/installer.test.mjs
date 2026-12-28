@@ -29,7 +29,6 @@ describe('installer and uninstaller', () => {
     const install = spawnSync(process.execPath, [
       path.join(ROOT, 'bin', 'install.mjs'),
       '--profile', 'web',
-      '--skip-compat',
     ], { env, encoding: 'utf8' })
     assert.equal(install.status, 0, install.stderr)
 
@@ -39,6 +38,7 @@ describe('installer and uninstaller', () => {
     const link = path.join(profileDir, 'node_modules', 'dsh-kentaur-flow')
     assert.equal((await fs.lstat(link)).isSymbolicLink(), true)
     assert.equal((await fs.stat(path.join(home, 'skills', 'dsh-reviewer', 'SKILL.md'))).isFile(), true)
+    assert.equal((await fs.stat(path.join(home, 'skills', 'dsh-internet-mode', 'SKILL.md'))).isFile(), true)
     assert.equal((await fs.stat(path.join(home, 'rulebook', 'taste.md'))).isFile(), true)
     assert.equal(await fs.stat(path.join(home, 'bin', 'graphify')).then(() => true, () => false), false)
     assert.equal((await fs.stat(path.join(home, '.kentaur-flow-install.json'))).isFile(), true)
@@ -61,7 +61,7 @@ describe('installer and uninstaller', () => {
     }
   })
 
-  it('links an optional local dsh-ai-studio checkout and uninstalls it cleanly', async () => {
+  it('links an optional local kentaur-ai-studio checkout and uninstalls it cleanly', async () => {
     const home = await fs.mkdtemp(path.join(os.tmpdir(), 'kentaur-flow-ai-studio-test-'))
     tempDirs.push(home)
     const profileDir = path.join(home, 'profiles', 'web')
@@ -73,21 +73,20 @@ describe('installer and uninstaller', () => {
       dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'] } },
     }
     await fs.writeFile(path.join(profileDir, 'package.json'), `${JSON.stringify(initialPackage, null, 2)}\n`)
-    const aiStudioDir = path.join(home, 'dsh-ai-studio')
+    const aiStudioDir = path.join(home, 'kentaur-ai-studio')
     await fs.mkdir(aiStudioDir, { recursive: true })
-    await fs.writeFile(path.join(aiStudioDir, 'package.json'), JSON.stringify({ name: 'dsh-ai-studio', version: '0.4.1' }) + '\n')
+    await fs.writeFile(path.join(aiStudioDir, 'package.json'), JSON.stringify({ name: 'kentaur-ai-studio', version: '0.4.1' }) + '\n')
     const env = { ...process.env, DSH_HOME: home }
     const install = spawnSync(process.execPath, [
       path.join(ROOT, 'bin', 'install.mjs'),
       '--profile', 'web',
       '--ai-studio-dir', aiStudioDir,
-      '--skip-compat',
     ], { env, encoding: 'utf8' })
     assert.equal(install.status, 0, install.stderr)
     const installedPackage = JSON.parse(await fs.readFile(path.join(profileDir, 'package.json'), 'utf8'))
-    assert.equal(installedPackage.dependencies['dsh-ai-studio'], `link:${await fs.realpath(aiStudioDir)}`)
-    assert.ok(installedPackage.dsh.profile.bundles.includes('dsh-ai-studio'))
-    const aiLink = path.join(profileDir, 'node_modules', 'dsh-ai-studio')
+    assert.equal(installedPackage.dependencies['kentaur-ai-studio'], `link:${await fs.realpath(aiStudioDir)}`)
+    assert.ok(installedPackage.dsh.profile.bundles.includes('kentaur-ai-studio'))
+    const aiLink = path.join(profileDir, 'node_modules', 'kentaur-ai-studio')
     assert.equal((await fs.lstat(aiLink)).isSymbolicLink(), true)
     assert.equal(await fs.realpath(aiLink), await fs.realpath(aiStudioDir))
     const manifest = JSON.parse(await fs.readFile(path.join(home, '.kentaur-flow-install.json'), 'utf8'))
@@ -114,7 +113,6 @@ describe('installer and uninstaller', () => {
       path.join(ROOT, 'bin', 'install.mjs'),
       '--profile', 'web',
       '--graphify-bin-dir', path.join(home, 'bin'),
-      '--skip-compat',
     ], { env, encoding: 'utf8' })
     assert.equal(install.status, 0, install.stderr)
     assert.equal((await fs.stat(path.join(home, 'bin', 'graphify'))).mode & 0o111, 0o111)

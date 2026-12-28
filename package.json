@@ -1,8 +1,8 @@
 {
   "name": "dsh-kentaur-flow",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
-  "description": "Kentaur Flow for DeepSeek Harness: evidence-first multi-role pipeline with native token-saving code-graph engine, Reviewer, Coordinator, Artist, Editor, QA/EGM, Custodian and restricted User Tester presets, Host operations ledger, Playwright target guard, record agent and session bridge.",
+  "description": "Kentaur Flow: cross-harness evidence-first multi-role pipeline with native token-saving code-graph engine, Reviewer, Coordinator, Artist, Editor, Internet Mode/Researcher (sole internet role), QA/EGM, Custodian, Keeper Agent memory and session bridge; full native plugin for DeepSeek Harness.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -22,7 +22,6 @@
   },
   "files": [
     "bin",
-    "compat",
     "cordis.patch.yml",
     "plugin",
     "rulebook",
@@ -33,14 +32,14 @@
     "LICENSE",
     "README.md",
     "THIRD_PARTY_NOTICES.md",
-    "flow-graph"
+    "flow-graph",
+    "docs"
   ],
   "scripts": {
     "test": "node scripts/run-tests.mjs",
     "verify": "node scripts/verify-package.mjs",
     "install-plugin": "node bin/install.mjs",
-    "uninstall-plugin": "node bin/uninstall.mjs",
-    "compat:dsh-egm": "node compat/apply-dsh-egm-compat.mjs"
+    "uninstall-plugin": "node bin/uninstall.mjs"
   },
   "dsh": {
     "bundle": {

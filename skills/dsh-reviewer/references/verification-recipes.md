@@ -10,7 +10,7 @@ not run. Paste the block exactly as it ran, redacted, into
 ```text
 evaluator_preflight()             # returns permissionPreset=read-only, sandbox=read-only, approval, model, cwd
 session_bridge_inspect({ sessionId: "<role-session>" })   # verify preset/permission/cwd/model for Reviewer/Coordinator/Artist/Editor/QA/Custodian
-designer_preflight()              # UI active only: must return ok=true (DSH AI Studio targets + screenshot)
+designer_preflight()              # UI active only: must return ok=true (Kentaur AI Studio targets + screenshot)
 ```
 
 Record the actual returned boundary and preset verification in LOCKED SCOPE; never type `read-only` unless the tool returned it. Any preset mismatch requires a human fix/waiver/abort decision recorded in the ledger.
@@ -90,7 +90,7 @@ $ git -C "$TARGET" diff -U0 -- '*test*' '*spec*' | grep -E '^-' | grep -vE '^---
 $ grep -rnE 'skip|only|xfail|@Ignore' <scoped test dirs> | head -20
 $ grep -rnE '<safety-gate identifiers: dry.?run|simulat|kill.?switch|MAX_|LIMIT_>' <scoped code> | head -20
 # UI active: verify Artist evidence cites AI Studio targets/screenshot paths/read_image + desktop/mobile + rulebook IDs; clicked states captured by QA
-# EGM/QA: verify fresh single-use egm_reviewer results + egm_reviewer_retire/lifecycle state
+# EGM/QA: verify direct six-lens critique findings (no hidden reviewer) + evidence + rule IDs; verify Internet Mode research Keeper records when research was used
 # All roles: verify applicable Taste/Agent rulebook IDs are cited; missing evidence is FAIL/BLOCKED
 ```
 

@@ -31,7 +31,7 @@ confirmed by: <human> (quoted confirmation)
 **FAIL if** any element is missing, inferred, or carried over from an earlier
 run, any role is not in its dedicated preset without a recorded human waiver,
 the Reviewer/read-only role is not locked to `read-only`, or UI evidence lacks
-mandatory DSH AI Studio preflight/evidence.
+mandatory Kentaur AI Studio preflight/evidence.
 **BLOCKED if** the human has not answered, the permission boundary cannot be
 locked, or Artist (Designer Mode) cannot use AI Studio. Do not proceed on a partial tuple
 "to save a round trip".

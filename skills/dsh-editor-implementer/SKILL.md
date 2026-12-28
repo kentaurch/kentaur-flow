@@ -18,9 +18,9 @@ Load `dsh-delivery-contract` first. You are the sole writer inside the confirmed
 
 ## Native Flow Graph (Editor-only build)
 
-Read-only native tools (`flow_graph_status`, `flow_graph_query`, `flow_graph_node`, `flow_graph_neighbors`, `flow_graph_path`, `flow_graph_summary`, `flow_memory_brief`, `flow_record_search`, `flow_record_get`) are mounted for orientation; report stale/missing results honestly and keep source files authoritative.
+Read-only native tools (`flow_graph_status`, `flow_graph_query`, `flow_graph_node`, `flow_graph_neighbors`, `flow_graph_path`, `flow_graph_summary`, `flow_memory_brief`, `flow_keeper_search`, `flow_keeper_get`) are mounted for orientation; report stale/missing results honestly and keep source files authoritative.
 
-Only the Codebase Editor (`ptc`) may run `flow_graph_index` to build or incrementally refresh the local code graph. It is dependency-free, requires no external runtime/API key/network, scans only source/config/doc files while skipping secret and binary files, and stores its index under the Host DSH state directory (never in the project or Git). Use `flow_memory_brief`/`flow_graph_summary` to save tokens, and `flow_record_add` to save compact redacted decisions/handoffs for later roles; never record secrets.
+Only the Codebase Editor (`ptc`) may run `flow_graph_index` to build or incrementally refresh the local code graph. It is dependency-free, requires no external runtime/API key/network, scans only source/config/doc files while skipping secret and binary files, and stores its index under the Host DSH state directory (never in the project or Git). Use `flow_memory_brief`/`flow_graph_summary` to save tokens, and `flow_keeper_add` to save compact redacted decisions/handoffs for later roles; never record secrets.
 
 ## Details in `references/`
 

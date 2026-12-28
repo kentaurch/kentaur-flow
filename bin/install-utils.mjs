@@ -4,6 +4,7 @@ import path from 'node:path'
 
 export const PACKAGE_NAME = 'dsh-kentaur-flow'
 export const MANIFEST_NAME = '.kentaur-flow-install.json'
+export const AI_STUDIO_PACKAGE = 'kentaur-ai-studio'
 
 export function parseArgs(argv) {
   const args = {}
@@ -99,17 +100,6 @@ export async function copyDirectory(source, target, owner) {
   await fs.mkdir(path.dirname(target), { recursive: true })
   await fs.cp(source, target, { recursive: true, preserveTimestamps: true })
   if (owner) await chownTree(target, owner)
-}
-
-export async function resolveDshEgmDir(explicit, profileDir) {
-  if (typeof explicit === 'string' && explicit.trim() !== '') return explicit
-  const linked = path.join(profileDir, 'node_modules', 'dsh-egm')
-  if (!(await exists(linked))) return null
-  try {
-    return await fs.realpath(linked)
-  } catch {
-    return null
-  }
 }
 
 export function packageRootFrom(importMetaUrl) {

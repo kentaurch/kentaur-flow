@@ -11,6 +11,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 import {
+  AI_STUDIO_PACKAGE,
   MANIFEST_NAME,
   PACKAGE_NAME,
   chownTree,
@@ -57,15 +58,16 @@ async function main() {
     const bundles = profilePackage.dsh?.profile?.bundles
     if (Array.isArray(bundles)) {
       let filtered = bundles.filter((name) => name !== PACKAGE_NAME)
-      if (manifest.aiStudio?.bundleAdded) filtered = filtered.filter((name) => name !== 'dsh-ai-studio')
+      if (manifest.aiStudio?.bundleAdded) filtered = filtered.filter((name) => name !== AI_STUDIO_PACKAGE)
       profilePackage.dsh.profile.bundles = filtered
     }
     if (manifest.aiStudio) {
       const deps = profilePackage.dependencies ?? {}
+      const aiPackage = manifest.aiStudio.packageName || AI_STUDIO_PACKAGE
       if (manifest.aiStudio.dependencyAdded) {
-        delete deps['dsh-ai-studio']
+        delete deps[aiPackage]
       } else if (manifest.aiStudio.previousDependency !== null && manifest.aiStudio.previousDependency !== undefined) {
-        deps['dsh-ai-studio'] = manifest.aiStudio.previousDependency
+        deps[aiPackage] = manifest.aiStudio.previousDependency
       }
       profilePackage.dependencies = deps
     }
@@ -84,7 +86,7 @@ async function main() {
     }
   }
 
-  // 2b. Optional dsh-ai-studio profile link added by --ai-studio-dir.
+  // 2b. Optional kentaur-ai-studio profile link added by --ai-studio-dir.
   if (manifest.aiStudio?.nodeModulesLink) {
     const link = manifest.aiStudio.nodeModulesLink
     if (await exists(link)) {
@@ -96,7 +98,7 @@ async function main() {
           await chownTree(link, profileOwner)
         }
       } else {
-        console.warn(`warning: leaving non-symlink dsh-ai-studio installation at ${link}`)
+        console.warn(`warning: leaving non-symlink kentaur-ai-studio installation at ${link}`)
       }
     }
   }
@@ -160,13 +162,6 @@ async function main() {
         console.warn(`warning: leaving modified graphify wrapper at ${target}`)
       }
     }
-  }
-
-  // 6. dsh-egm compatibility patch: restore only when this install changed it.
-  if (manifest.dshEgmCompat?.changed && manifest.dshEgmCompat.backup && await exists(manifest.dshEgmCompat.backup)) {
-    const file = manifest.dshEgmCompat.file
-    const stat = await fs.stat(file)
-    await copyFileWithMode(manifest.dshEgmCompat.backup, file, stat.mode & 0o777, { uid: stat.uid, gid: stat.gid })
   }
 
   await fs.rm(manifestPath, { force: true })

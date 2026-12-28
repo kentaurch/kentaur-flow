@@ -1,25 +1,26 @@
 /**
- * dsh-kentaur-flow-flow-graph — native code-graph and record-memory Host plugin.
+ * dsh-kentaur-flow-flow-graph — native code-graph and Keeper Agent memory Host plugin.
  *
  * Registers read-only graph query tools for every primary role, permits only
  * the Codebase Editor (`ptc`) to build/refresh a workspace graph, and exposes
- * the internal record-agent store plus Custodian/PTC record writes outside the
- * target workspace. No external runtime, binary, network, or API key is used.
+ * the internal Keeper Agent store plus Internet Mode/Researcher, Custodian and
+ * PTC record writes outside the target workspace. No external runtime, binary,
+ * network, or API key is used.
  */
 
 import path from 'node:path'
 
 import {
-  addRecord,
+  addKeeperRecord,
   getGraphNeighbors,
   getGraphNode,
-  getRecord,
+  getKeeperRecord,
   graphStatus,
   indexWorkspace,
   loadWorkspaceGraph,
   memoryBrief,
   queryGraph,
-  searchRecords,
+  searchKeeperRecords,
   shortestGraphPath,
   summarizeGraph,
 } from './engine.js'
@@ -36,9 +37,9 @@ export const FLOW_GRAPH_TOOL_NAMES = Object.freeze([
   'flow_graph_path',
   'flow_graph_summary',
   'flow_memory_brief',
-  'flow_record_add',
-  'flow_record_search',
-  'flow_record_get',
+  'flow_keeper_add',
+  'flow_keeper_search',
+  'flow_keeper_get',
 ])
 
 const FLOW_TOOL_NAMES = new Set(FLOW_GRAPH_TOOL_NAMES)
@@ -197,7 +198,7 @@ export function createToolDefinitions(ctx) {
       description:
         'Build or incrementally refresh the native Kentaur Flow code graph for this workspace. Codebase Editor (ptc) only. ' +
         'Parses source symbols/imports/references locally with no external binary, network, Docker, or API key; writes only to the Host Flow Graph state directory outside the project. ' +
-        'The internal record agent stores a compact graph-index record automatically.',
+        'The Keeper Agent stores a compact graph-index record automatically.',
       parameters: {
         type: 'object',
         properties: {
@@ -470,7 +471,7 @@ export function createToolDefinitions(ctx) {
     {
       name: 'flow_memory_brief',
       description:
-        'Return one compact token-budgeted brief combining Flow Graph status/summary and recent record-agent/Custodian records. Prefer this over reading whole files and transcripts. Read-only; available to every primary role.',
+        'Return one compact token-budgeted brief combining Flow Graph status/summary and recent Keeper Agent/Custodian records. Prefer this over reading whole files and transcripts. Read-only; available to every primary role.',
       parameters: {
         type: 'object',
         properties: {
@@ -503,14 +504,14 @@ export function createToolDefinitions(ctx) {
       },
     },
     {
-      name: 'flow_record_add',
+      name: 'flow_keeper_add',
       description:
-        'Internal record-agent memory write: save one compact decision, summary, handoff, rule reference, or note outside the target workspace. ' +
-        'Allowed only in Custodian Mode (custodian) or Codebase Editor (ptc). Secrets are rejected; size is bounded; old records are trimmed (max 500).',
+        'Keeper Agent memory write: save one compact decision, summary, handoff, rule reference, note, or sourced research outside the target workspace. ' +
+        'Allowed in Internet Mode/Researcher (internet-mode), Custodian Mode (custodian), or Codebase Editor (ptc). Secrets are rejected; size is bounded; old records are trimmed (max 500).',
       parameters: {
         type: 'object',
         properties: {
-          kind: { type: 'string', enum: ['decision', 'rule-ref', 'summary', 'handoff', 'note'], description: 'Record kind.' },
+          kind: { type: 'string', enum: ['decision', 'rule-ref', 'summary', 'handoff', 'note', 'research'], description: 'Keeper record kind.' },
           title: { type: 'string', description: 'Short record title.' },
           summary: { type: 'string', description: 'Compact redacted summary.' },
           tags: STRING_ARRAY,
@@ -536,21 +537,26 @@ export function createToolDefinitions(ctx) {
         },
       },
       async execute(args, exec) {
-        const agent = requireRole(ctx, exec, ['custodian', 'ptc'], 'flow_record_add requires Custodian Mode (custodian) or Codebase Editor (ptc)')
+        const agent = requireRole(
+          ctx,
+          exec,
+          ['internet-mode', 'custodian', 'ptc'],
+          'flow_keeper_add requires Internet Mode/Researcher (internet-mode), Custodian Mode (custodian), or Codebase Editor (ptc)',
+        )
         const workspace = agentWorkspace(agent)
-        const record = await addRecord({ ...args, workspace }, { source: activePreset(ctx, agent) ?? 'tool' })
+        const record = await addKeeperRecord({ ...args, workspace }, { source: activePreset(ctx, agent) ?? 'tool' })
         return {
           id: record.id,
           kind: record.kind,
           title: record.title,
-          text: `flow_record_add: saved ${record.id} [${record.kind}] "${record.title}" (${record.summary.length} chars)`,
+          text: `flow_keeper_add: saved ${record.id} [${record.kind}] "${record.title}" (${record.summary.length} chars)`,
         }
       },
     },
     {
-      name: 'flow_record_search',
+      name: 'flow_keeper_search',
       description:
-        'Search compact records saved by the internal record agent and Custodian/PTC (decisions, summaries, handoffs, rule references, graph-index snapshots). Read-only; available to every primary role.',
+        'Search compact Keeper records saved by the Keeper Agent, Internet Mode/Researcher, Custodian and PTC (decisions, summaries, handoffs, rule references, graph-index snapshots, sourced research). Read-only; available to every primary role.',
       parameters: {
         type: 'object',
         properties: {
@@ -580,20 +586,20 @@ export function createToolDefinitions(ctx) {
       },
       async execute(args, exec) {
         callerAgent(exec)
-        const result = await searchRecords(args ?? {})
+        const result = await searchKeeperRecords(args ?? {})
         const text = result.items.length === 0
-          ? 'No flow records matched.'
+          ? 'No Keeper records matched.'
           : boundedText(result.items.map((record) => `${record.id} [${record.kind}] ${record.title}: ${record.summary.replace(/\s+/gu, ' ').slice(0, 300)}`).join('\n'))
         return { text, total: result.total, returned: result.returned, itemsJson: JSON.stringify(result.items) }
       },
     },
     {
-      name: 'flow_record_get',
-      description: 'Read one compact record by id from the internal record-agent memory store. Read-only; available to every primary role.',
+      name: 'flow_keeper_get',
+      description: 'Read one compact record by id from the internal Keeper Agent memory store. Read-only; available to every primary role.',
       parameters: {
         type: 'object',
         properties: {
-          id: { type: 'string', description: 'Record id returned by flow_record_search.' },
+          id: { type: 'string', description: 'Keeper record id returned by flow_keeper_search.' },
         },
         required: ['id'],
         additionalProperties: false,
@@ -616,10 +622,10 @@ export function createToolDefinitions(ctx) {
       async execute(args, exec) {
         callerAgent(exec)
         const id = safeString(args?.id, 'id', 200, true)
-        const record = await getRecord(id)
-        if (!record) return { found: false, text: `Flow record ${id} not found.`, recordJson: 'null' }
+        const record = await getKeeperRecord(id)
+        if (!record) return { found: false, text: `Keeper record ${id} not found.`, recordJson: 'null' }
         const text = boundedText(
-          `flow_record_get(${record.id}): [${record.kind}] ${record.title}\n${record.summary}\n` +
+          `flow_keeper_get(${record.id}): [${record.kind}] ${record.title}\n${record.summary}\n` +
             `tags: ${record.tags.join(', ') || 'none'}\nrefs: ${record.refs.join(', ') || 'none'}\ncreated: ${record.createdAt}`,
         )
         return { found: true, text, recordJson: JSON.stringify(record) }
@@ -648,7 +654,7 @@ export function apply(ctx) {
         '## NATIVE KENTAUR FLOW CODE GRAPH & RECORD MEMORY\n' +
         'Use the native token-saving tools before reading large files: `flow_graph_status`, `flow_graph_query`, `flow_graph_node`, `flow_graph_neighbors`, `flow_graph_path`, `flow_graph_summary`, and `flow_memory_brief`. ' +
         'Only the Codebase Editor (`ptc`) may run `flow_graph_index` to build or refresh the local graph; the index lives under the Host DSH state directory, requires no external runtime or API key, and never writes project files. ' +
-        'Custodian (`custodian`) and Editor (`ptc`) can save compact decisions/summaries/handoffs with `flow_record_add`; every primary role can read them with `flow_record_search`/`flow_record_get`. ' +
+        'Internet Mode/Researcher (`internet-mode`), Custodian (`custodian`) and Editor (`ptc`) can save compact decisions/summaries/handoffs/sourced research with `flow_keeper_add`; every primary role can read them with `flow_keeper_search`/`flow_keeper_get`. ' +
         'The graph and records are compact navigation aids: source files remain authoritative, report stale/missing indexes honestly, and never claim a check you did not run.',
     }), `${name}: native code-graph prompt`)
   }

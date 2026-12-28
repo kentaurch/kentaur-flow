@@ -1,7 +1,7 @@
 /**
  * Unit tests for the Evaluator operations plugin: read-only preflight,
  * Designer Mode AI Studio preflight, the durable run ledger, the universal
- * Taste/Agent rulebook tools and EGM reviewer retirement. Uses temporary
+ * Taste/Agent rulebook tools and the Internet Mode/Researcher boundary. Uses temporary
  * directories and mocked Host services; never contacts DSH or target files.
  */
 
@@ -20,7 +20,10 @@ import {
   GRAPHIFY_COMMAND_NAME,
   GRAPHIFY_EDITOR_PRESET,
   GRAPHIFY_QUERY_TOOLS,
+  INTERNET_MODE_PRESET,
+  INTERNET_ONLY_TOOLS,
   PLAYWRIGHT_DENIED_TOOLS,
+  START_LOCKED_PRESETS,
   QA_BROWSER_PRESETS,
   TOOL_NAMES,
   apply,
@@ -28,12 +31,14 @@ import {
   containsSecretShape,
   createToolDefinitions,
   graphifyCommandRefusal,
+  isInternetOnlyToolName,
   isUserTesterToolAllowed,
   playwrightApprovedTargets,
   playwrightTargetGuardRefusal,
   qaBrowserToolRefusal,
   qaToolRefusal,
   resetPlaywrightTargetsForTests,
+  shouldHideGlobalTool,
 } from '../plugin/index.js'
 import {
   PlaywrightGuardError,
@@ -299,7 +304,7 @@ function aiStudioTools(targetsResult) {
   const calls = []
   const registry = {
     get(name) {
-      if (name === 'dsh_ai_studio_targets') {
+      if (name === 'kentaur_ai_studio_targets') {
         return {
           async execute() {
             calls.push('targets')
@@ -307,7 +312,7 @@ function aiStudioTools(targetsResult) {
           },
         }
       }
-      if (name === 'dsh_ai_studio_screenshot') {
+      if (name === 'kentaur_ai_studio_screenshot') {
         return {
           async execute() {
             calls.push('screenshot')
@@ -322,10 +327,10 @@ function aiStudioTools(targetsResult) {
 }
 
 describe('tool surface and apply()', () => {
-  it('registers all fourteen ops tools and the universal rulebook prompt section', () => {
-    assert.equal(TOOL_NAMES.length, 14)
+  it('registers all thirteen ops tools and the universal rulebook prompt section', () => {
+    assert.equal(TOOL_NAMES.length, 13)
     assert.ok(TOOL_NAMES.includes('designer_preflight'))
-    assert.ok(TOOL_NAMES.includes('egm_reviewer_retire'))
+    assert.ok(!TOOL_NAMES.some((name) => /reviewer/i.test(name)))
     assert.ok(TOOL_NAMES.includes('rulebook_add'))
     assert.ok(TOOL_NAMES.includes('qa_evidence_write'))
     assert.ok(TOOL_NAMES.includes('playwright_target_approve'))
@@ -377,20 +382,21 @@ describe('session-start permission lock', () => {
       agents.set(id, agent)
       return agent
     }
-    for (const preset of ['evaluator', 'orchestrator', 'designer', 'custodian', 'egm', 'user-tester']) {
+    assert.deepEqual([...START_LOCKED_PRESETS].sort(), ['custodian', 'designer', 'egm', 'evaluator', 'internet-mode', 'orchestrator', 'user-tester'])
+    for (const preset of ['evaluator', 'orchestrator', 'designer', 'custodian', 'egm', 'user-tester', 'internet-mode']) {
       listeners.get('agent/created')({ agent: makeAgent(`sess-${preset}`, preset) })
     }
-    assert.deepEqual(locked.map((item) => item.preset), Array(6).fill('read-only'))
+    assert.deepEqual(locked.map((item) => item.preset), Array(7).fill('read-only'))
     for (const preset of ['ptc', 'standard', 'minimal']) {
       listeners.get('agent/created')({ agent: makeAgent(`sess-${preset}`, preset) })
     }
-    assert.equal(locked.length, 6)
+    assert.equal(locked.length, 7)
     const selected = makeAgent('sess-selected', 'evaluator')
     listeners.get('agent-preset/selected')(selected.id, 'evaluator')
-    assert.equal(locked.length, 7)
-    assert.deepEqual(locked[6], { sessionId: 'sess-selected', preset: 'read-only' })
+    assert.equal(locked.length, 8)
+    assert.deepEqual(locked[7], { sessionId: 'sess-selected', preset: 'read-only' })
     listeners.get('agent-preset/selected')(selected.id, 'ptc')
-    assert.equal(locked.length, 7)
+    assert.equal(locked.length, 8)
   })
 })
 
@@ -409,7 +415,7 @@ describe('evaluator_preflight', () => {
   })
 
   it('locks all dedicated read-only role presets read-only', async () => {
-    for (const preset of ['orchestrator', 'designer', 'custodian', 'egm', 'user-tester']) {
+    for (const preset of ['orchestrator', 'designer', 'custodian', 'egm', 'user-tester', 'internet-mode']) {
       const h = makeHarness({ preset, permission: 'danger-full-access' })
       const result = await h.tools.evaluator_preflight.execute({}, h.exec)
       assert.equal(result.permissionPreset, 'read-only')
@@ -452,7 +458,7 @@ describe('designer_preflight', () => {
     )
   })
 
-  it('fails closed when DSH AI Studio tools, screenshot capability or targets are missing', async () => {
+  it('fails closed when Kentaur AI Studio tools, screenshot capability or targets are missing', async () => {
     const noTools = makeHarness({ preset: 'designer', permission: 'read-only' })
     const missing = await noTools.tools.designer_preflight.execute({}, noTools.exec)
     assert.equal(missing.ok, false)
@@ -461,7 +467,7 @@ describe('designer_preflight', () => {
     const emptyRegistry = makeHarness({ preset: 'designer', permission: 'read-only', toolsRegistry: { get: () => undefined } })
     const absent = await emptyRegistry.tools.designer_preflight.execute({}, emptyRegistry.exec)
     assert.equal(absent.ok, false)
-    assert.match(absent.reason, /DSH AI Studio tools are not mounted/)
+    assert.match(absent.reason, /Kentaur AI Studio tools are not mounted/)
 
     const disabled = aiStudioTools({ ok: true, targets: [{ id: 't1' }], capabilities: { screenshot: false } })
     const hDisabled = makeHarness({ preset: 'designer', permission: 'read-only', toolsRegistry: disabled.registry })
@@ -1233,41 +1239,6 @@ describe('universal rulebook tools', () => {
   })
 })
 
-describe('egm_reviewer_retire', () => {
-  it('retires only from EGM mode through the Host subagent runtime', async () => {
-    const notEgm = makeHarness({ preset: 'evaluator', permission: 'read-only' })
-    await assert.rejects(
-      notEgm.tools.egm_reviewer_retire.execute({ subagentId: 'child-1' }, notEgm.exec),
-      (error) => error.message.includes('EGM mode'),
-    )
-    const missing = makeHarness({ preset: 'egm', permission: 'read-only' })
-    await assert.rejects(
-      missing.tools.egm_reviewer_retire.execute({ subagentId: 'child-1' }, missing.exec),
-      (error) => error.message.includes('unavailable'),
-    )
-    const calls = []
-    const subagents = {
-      async retireDescendant(agent, id) {
-        calls.push({ agent, id })
-        return id === 'child-1' ? { retired: true, reason: 'retired' } : { retired: false, reason: 'not-resident' }
-      },
-    }
-    const h = makeHarness({ preset: 'egm', permission: 'read-only', subagents })
-    const result = await h.tools.egm_reviewer_retire.execute({ subagentId: 'child-1' }, h.exec)
-    assert.deepEqual(result, { subagentId: 'child-1', retired: true, reason: 'retired' })
-    assert.equal(calls.length, 1)
-    assert.equal(calls[0].agent, h.exec.agent)
-    assert.equal(calls[0].id, 'child-1')
-    const absent = await h.tools.egm_reviewer_retire.execute({ subagentId: 'child-2' }, h.exec)
-    assert.equal(absent.retired, false)
-    assert.equal(absent.reason, 'not-resident')
-    await assert.rejects(
-      h.tools.egm_reviewer_retire.execute({ subagentId: '' }, h.exec),
-      (error) => error.message.includes('subagentId'),
-    )
-  })
-})
-
 describe('QA evidence writer and browser tool guard', () => {
   it('writes reports only inside the QA evidence folder for egm and user-tester read-only sessions', async () => {
     for (const preset of ['egm', 'user-tester']) {
@@ -1298,7 +1269,7 @@ describe('QA evidence writer and browser tool guard', () => {
   })
 
   it('refuses non-QA roles, writable sessions, traversal, symlinks, secrets and oversize writes', async () => {
-    for (const preset of ['evaluator', 'orchestrator', 'designer', 'custodian']) {
+    for (const preset of ['evaluator', 'orchestrator', 'designer', 'custodian', 'internet-mode']) {
       const h = makeHarness({ preset, permission: 'read-only' })
       await assert.rejects(
         h.tools.qa_evidence_write.execute({ filename: 'report.md', content: 'ok' }, h.exec),
@@ -1358,6 +1329,24 @@ describe('QA evidence writer and browser tool guard', () => {
     const egmAgent = { ctx: { preset: 'egm' }, session: { id: 's-egm' } }
     const testerAgent = { ctx: { preset: 'user-tester' }, session: { id: 's-tester' } }
     const designerAgent = { ctx: { preset: 'designer' }, session: { id: 's-designer' } }
+    const internetAgent = { ctx: { preset: INTERNET_MODE_PRESET }, session: { id: 's-internet' } }
+    assert.deepEqual([...INTERNET_ONLY_TOOLS], ['web_search', 'web_fetch', 'websearch', 'webfetch'])
+    for (const tool of INTERNET_ONLY_TOOLS) {
+      assert.equal(isInternetOnlyToolName(tool), true)
+      assert.equal(qaToolRefusal(ctx, tool, internetAgent), undefined)
+      for (const agent of [egmAgent, testerAgent, designerAgent]) {
+        assert.match(qaToolRefusal(ctx, tool, agent), /restricted to Internet Mode\/Researcher/)
+      }
+      assert.match(qaToolRefusal(ctx, tool, null), /restricted to Internet Mode\/Researcher/)
+      assert.equal(shouldHideGlobalTool('internet-mode', tool), false)
+      for (const preset of ['evaluator', 'orchestrator', 'designer', 'ptc', 'egm', 'custodian', 'user-tester', null]) {
+        assert.equal(shouldHideGlobalTool(preset, tool), true, `${tool} must be hidden for ${preset}`)
+      }
+    }
+    assert.equal(isInternetOnlyToolName('browser'), true)
+    assert.equal(isInternetOnlyToolName('mcp__playwright__browser_click'), false)
+    assert.equal(shouldHideGlobalTool('internet-mode', 'mcp__playwright__browser_click'), true)
+    assert.equal(shouldHideGlobalTool('egm', 'mcp__playwright__browser_click'), false)
     for (const agent of [egmAgent, testerAgent]) {
       assert.equal(qaBrowserToolRefusal(ctx, 'mcp__playwright__browser_click', agent), undefined)
       assert.equal(qaBrowserToolRefusal(ctx, 'mcp__playwright__browser_take_screenshot', agent), undefined)

@@ -37,6 +37,7 @@ const REQUIRED_PRESET_IDS = [
   'preset-custodian',
   'preset-user-tester',
   'preset-egm',
+  'preset-internet-mode',
 ]
 const REQUIRED_SKILLS = [
   'dsh-agent-rules',
@@ -45,6 +46,7 @@ const REQUIRED_SKILLS = [
   'dsh-delivery-contract',
   'dsh-designer',
   'dsh-editor-implementer',
+  'dsh-internet-mode',
   'dsh-qa-egm',
   'dsh-reviewer',
   'dsh-taste',
@@ -93,23 +95,28 @@ export async function verifyPackage() {
   check('egm preset id', /id: preset-egm[\s\S]*?\n\s+id: egm\n/.test(patch), 'preset-egm must declare id egm')
   check('no legacy egr preset', !/preset-egr\b|\begr-readonly\b|id: egr\b/.test(patch), 'legacy egr/egr-readonly preset rows must be absent')
   check('native flow graph row', patch.includes("name: 'dsh-kentaur-flow/flow-graph'"), 'flow-graph row must use dsh-kentaur-flow/flow-graph')
-  check('flow graph env docs', patch.includes('DSH_FLOW_GRAPH_DIR') && patch.includes('DSH_FLOW_RECORDS_DIR'), 'native engine env variables must be documented')
+  check('internet-mode preset id', /id: preset-internet-mode[\s\S]*?\n\s+id: internet-mode\n/.test(patch), 'preset-internet-mode must declare id internet-mode')
+  check('internet-mode web tool only', (patch.match(/name: '@deepseek-ai\/dsh-tool-web'/g) ?? []).length === 1, 'only Internet Mode may mount the web tool')
+  check('internet-mode same-preset subagents', /id: preset-internet-mode[\s\S]*?agentPreset: internet-mode[\s\S]*?- internet-mode/.test(patch), 'Internet Mode subagents must be restricted to internet-mode')
+  check('flow graph env docs', patch.includes('DSH_FLOW_GRAPH_DIR') && patch.includes('DSH_FLOW_KEEPER_DIR'), 'native engine env variables must be documented')
+  check('no hidden reviewer references', !/egm[_-]reviewer|egr[_-]reviewer/iu.test(patch), 'reviewer tooling references must be absent from the patch')
   check('configurable guard port', patch.includes('KENTAUR_FLOW_GUARD_PORT'), 'guard port must be configurable by environment')
   check('configurable Playwright CLI', patch.includes('DSH_PLAYWRIGHT_MCP_CLI'), 'Playwright MCP command must be configurable')
 
-  for (const file of ['plugin/index.js', 'plugin/playwright-guard.js', 'session-bridge/index.js', 'session-bridge/tools.js', 'flow-graph/index.js', 'flow-graph/engine.js', 'compat/apply-dsh-egm-compat.mjs']) {
+  for (const file of ['plugin/index.js', 'plugin/playwright-guard.js', 'session-bridge/index.js', 'session-bridge/tools.js', 'flow-graph/index.js', 'flow-graph/engine.js']) {
     check(`module ${file}`, await fs.stat(path.join(ROOT, file)).then(() => true, () => false), 'missing')
   }
+  check('compat patch removed', !(await fs.stat(path.join(ROOT, 'compat', 'apply-dsh-egm-compat.mjs')).then(() => true, () => false)), 'compat patch must be removed')
   const flowIndex = await fs.readFile(path.join(ROOT, 'flow-graph', 'index.js'), 'utf8')
   const flowEngine = await fs.readFile(path.join(ROOT, 'flow-graph', 'engine.js'), 'utf8')
-  check('native flow graph tools', ['flow_graph_index', 'flow_graph_query', 'flow_graph_node', 'flow_graph_neighbors', 'flow_graph_path', 'flow_graph_summary', 'flow_memory_brief', 'flow_record_add', 'flow_record_search', 'flow_record_get'].every((name) => flowIndex.includes(`name: '${name}'`)), 'missing native Flow Graph tool definition')
-  check('native flow graph engine', flowEngine.includes('parseSourceFile') && flowEngine.includes('indexWorkspace') && flowEngine.includes('addRecord'), 'native Flow Graph engine exports missing')
+  check('native flow graph tools', ['flow_graph_index', 'flow_graph_query', 'flow_graph_node', 'flow_graph_neighbors', 'flow_graph_path', 'flow_graph_summary', 'flow_memory_brief', 'flow_keeper_add', 'flow_keeper_search', 'flow_keeper_get'].every((name) => flowIndex.includes(`name: '${name}'`)), 'missing native Flow Graph/Keeper tool definition')
+  check('keeper role access', flowIndex.includes("'internet-mode'") && flowIndex.includes("'custodian'") && flowIndex.includes("'ptc'"), 'flow_keeper_add must allow Internet Mode, Custodian and Editor')
+  check('research record kind', flowIndex.includes("'research'") && flowEngine.includes("'research'"), 'Keeper research kind missing')
+  check('native flow graph engine', flowEngine.includes('parseSourceFile') && flowEngine.includes('indexWorkspace') && flowEngine.includes('addKeeperRecord'), 'native Flow Graph/Keeper engine exports missing')
   check('native flow graph no external runtime', !/GRAPHIFY|graphify/i.test(flowEngine), 'native engine must not depend on Graphify')
-  const compat = await fs.readFile(path.join(ROOT, 'compat', 'apply-dsh-egm-compat.mjs'), 'utf8')
-  check('no child reviewer preset patch', compat.includes('REVIEWER_LABEL_PREFIX') && !compat.includes("const REVIEWER_PRESET = 'egr-readonly'"), 'compat patch must remove child preset dependency')
 
   const skillDirs = (await fs.readdir(path.join(ROOT, 'skills'), { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort()
-  check('ten skills', JSON.stringify(skillDirs) === JSON.stringify([...REQUIRED_SKILLS].sort()), `found ${skillDirs.join(', ')}`)
+  check('eleven skills', JSON.stringify(skillDirs) === JSON.stringify([...REQUIRED_SKILLS].sort()), `found ${skillDirs.join(', ')}`)
   for (const name of REQUIRED_SKILLS) {
     const skillFile = path.join(ROOT, 'skills', name, 'SKILL.md')
     try {
@@ -132,9 +139,12 @@ export async function verifyPackage() {
   const readme = await fs.readFile(readmePath, 'utf8')
   check('README title', /^# Kentaur Flow\s*$/m.test(readme), 'README H1 must be Kentaur Flow')
   check('README flowchart', /```mermaid\b/.test(readme), 'README must include a Mermaid flowchart')
-  check('README native graph', readme.includes('flow_graph_index') && readme.includes('flow_record_add'), 'README must document native Flow Graph/record tools')
-  check('README AI Studio repo', readme.includes('https://github.com/kentaurch/dsh-ai-studio'), 'README must link dsh-ai-studio repository')
-  for (const client of ['DeepSeek Harness', 'Claude', 'ChatGPT', 'OpenCode']) {
+  check('README native graph', readme.includes('flow_graph_index') && readme.includes('flow_keeper_add'), 'README must document native Flow Graph/Keeper tools')
+  check('README AI Studio repo', readme.includes('https://github.com/kentaurch/kentaur-ai-studio'), 'README must link kentaur-ai-studio repository')
+  check('README OpenCode plugin repo', readme.includes('https://github.com/kentaurch/opencode-kentaur-flow'), 'README must link opencode-kentaur-flow repository')
+  check('README roles', readme.includes('Internet Mode') && readme.includes('Researcher') && readme.includes('Keeper Agent'), 'README must document Internet Mode/Researcher and Keeper Agent')
+  check('README cross-harness', readme.includes('GUI') && readme.includes('CLI') && readme.includes('Claude Code') && readme.includes('Codex'), 'README must document cross-harness support and badges')
+  for (const client of ['DeepSeek Harness', 'Claude Code', 'ChatGPT', 'OpenCode', 'Goose', 'Cline']) {
     check(`README install ${client}`, readme.toLowerCase().includes(client.toLowerCase()), `README missing install guidance for ${client}`)
   }
   check('README no legacy preset name', !readme.includes('egr-readonly') && !/\|\s*`egr`\s*\|/.test(readme), 'README still advertises legacy egr/egr-readonly naming')
@@ -161,6 +171,7 @@ export async function verifyPackage() {
     for (const [label, pattern] of [...SECRET_PATTERNS, ...FORBIDDEN_PATTERNS]) {
       if (pattern.test(text)) problems.push(`${label} found in ${path.relative(ROOT, file)}`)
     }
+    if (/egm[_-]reviewer|egr[_-]reviewer/iu.test(text)) problems.push(`removed hidden reviewer reference found in ${path.relative(ROOT, file)}`)
   }
   passes.push(`scanned ${scanned} text files for secrets and personal host paths`)
   return { passes, problems, filesScanned: scanned }

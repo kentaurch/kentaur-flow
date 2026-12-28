@@ -71,7 +71,7 @@ session_bridge_read_evidence({ sessionId, afterSeq, maxRecords })
 
 Use `session_bridge_read_evidence` to verify what a Coordinator, Artist, Editor or QA/EGM session actually ran instead of trusting its prose summary. Tool evidence text is secret-redacted (`[REDACTED]`) and length-bounded; if `redacted: true`, know that a secret-shaped value existed there and report the hygiene finding without reproducing it. `session_bridge_read_tail` returns message text only and skips tool events.
 
-For UI work, require Artist evidence from `designer_preflight` + `dsh_ai_studio_targets` + `dsh_ai_studio_screenshot` + `read_image`; no shell/web/browser tools and no browser/curl fallback. Clicked states must be captured by QA through Coordinator, never by Artist. For QA/EGM, require fresh single-use `egm_reviewer` results; encourage `egm_reviewer_retire` for live reviewer cleanup (settled children auto-retire). Both roles must cite universal Taste/Agent rule IDs where relevant.
+For UI work, require Artist evidence from `designer_preflight` + `kentaur_ai_studio_targets` + `kentaur_ai_studio_screenshot` + `read_image`; no shell/web/browser tools and no browser/curl fallback. Clicked states must be captured by QA through Coordinator, never by Artist. For QA/EGM, require direct six-lens EGM critique findings with file/line or tool evidence, rule IDs, and Playwright/AI Studio evidence where UI is in scope (no hidden reviewer subagent). QA and all non-Internet roles must route web research to Internet Mode/Researcher through the bridge; cited research is saved via Keeper research records. All roles cite universal Taste/Agent rule IDs where relevant.
 
 ## Polling discipline and error handling
 
