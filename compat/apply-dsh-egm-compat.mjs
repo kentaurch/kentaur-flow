@@ -22,6 +22,8 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
+const OLD_REVIEWER_IMPORT = "import { apply as applyReviewerTools } from './reviewer-tools.js'"
+const NEW_REVIEWER_IMPORT = "import { apply as applyReviewerTools, isAllowed } from './reviewer-tools.js'"
 const OLD_LIST_CHECK = "if (!ctx.subagents.list().includes('spawn')) {"
 const NEW_LIST_CHECK = "if (ctx.subagents.getProvider('spawn') === undefined) {"
 const OLD_REQUEST_BLOCK = `        request: {
@@ -36,6 +38,22 @@ const NEW_REQUEST_BLOCK = `        prompt: [{ type: 'text', text: args.prompt }]
         agentPreset: REVIEWER_PRESET,
         // Depth 1 admits this child and forbids it from delegating further.
         maxDepth: 1,`
+
+const SCOPED_RESTRICT_FUNCTION = `function restrictReviewerTools(agent) {
+  const tools = agent.ctx.tools ?? agent.ctx.get?.('tools')
+  if (tools && typeof tools.schemas === 'function' && typeof tools.restrict === 'function') {
+    let denied = []
+    try {
+      denied = tools.schemas(agent).map((schema) => schema.name).filter((name) => !isAllowed(name))
+    } catch {
+      denied = []
+    }
+    if (denied.length > 0 && typeof agent.ctx.effect === 'function') {
+      agent.ctx.effect(() => tools.restrict({ deny: denied }), 'egm_reviewer scoped tool restriction')
+    }
+  }
+  applyReviewerTools(agent.ctx)
+}`
 
 const REVIEWER_CONSTANTS = `const REVIEWER_LABEL_PREFIX = 'EGM Goldfish reviewer: '
 const REVIEWER_PERSONA = 'You are a strictly read-only, fresh-context Elephant-Goldfish Model (EGM) reviewer powered by the {{model}} model, following google/elephant-goldfish-model. You can read and search files and use read-only inspection tools; you cannot write or edit files, run shell commands, ask the user, read the parent conversation, or delegate. Output review findings, redlines, and drafts directly in chat.'
@@ -72,7 +90,7 @@ const NEW_CREATED_LISTENER = `ctx.effect(() => ctx.on('agent/created', ({ agent 
           text: REVIEWER_PERSONA,
         })
       }
-      applyReviewerTools(agent.ctx)
+      restrictReviewerTools(agent)
     } catch (error) {
       throw new Error(\`egm_reviewer isolation failed: \${error instanceof Error ? error.message : String(error)}\`, { cause: error })
     }
@@ -95,12 +113,15 @@ function sha256(value) {
 
 function applyNoPresetTransform(source) {
   let updated = source
+  if (updated.includes(OLD_REVIEWER_IMPORT)) {
+    updated = updated.replace(OLD_REVIEWER_IMPORT, NEW_REVIEWER_IMPORT)
+  }
   // 1. Replace the preset constant with descriptor-label helpers + reviewer persona.
   const constantMatch = /const REVIEWER_PRESET = '[^']+'/u
   if (!constantMatch.test(updated)) {
     throw new Error('unsupported dsh-egm reviewer-host.js layout: REVIEWER_PRESET declaration not found')
   }
-  updated = updated.replace(constantMatch, REVIEWER_CONSTANTS)
+  updated = updated.replace(constantMatch, `${REVIEWER_CONSTANTS}\n\n${SCOPED_RESTRICT_FUNCTION}`)
 
   // 2. Support check no longer requires the agent-presets service.
   const supportMatch = /function reviewerSupportError\(ctx\) \{[\s\S]*?\n\}/u
@@ -179,6 +200,24 @@ export async function applyDshEgmCompat({ dshEgmDir, backupDir, dryRun = false }
     !updated.includes('REVIEWER_PRESET')
   if (!alreadyNoPreset) {
     updated = applyNoPresetTransform(updated)
+  }
+
+  // Upgrade a previously no-preset-patched file to the scoped reviewer-tool
+  // restriction that also hides inherited parent-preset tools.
+  if (updated.includes(OLD_REVIEWER_IMPORT)) {
+    updated = updated.replace(OLD_REVIEWER_IMPORT, NEW_REVIEWER_IMPORT)
+  }
+  if (!updated.includes('function restrictReviewerTools(agent)')) {
+    if (!updated.includes('function isReviewerChild(agent) {') || !updated.includes(NEW_REVIEWER_IMPORT)) {
+      throw new Error('unsupported dsh-egm reviewer-host.js layout: cannot install scoped reviewer tool restriction')
+    }
+    updated = updated.replace('function isReviewerChild(agent) {', `${SCOPED_RESTRICT_FUNCTION}\n\nfunction isReviewerChild(agent) {`)
+  }
+  if (!updated.includes('restrictReviewerTools(agent)\n    } catch (error)') && updated.includes('applyReviewerTools(agent.ctx)\n    } catch (error)')) {
+    updated = updated.replace('applyReviewerTools(agent.ctx)\n    } catch (error)', 'restrictReviewerTools(agent)\n    } catch (error)')
+  }
+  if (!updated.includes('restrictReviewerTools(agent)')) {
+    throw new Error('unsupported dsh-egm reviewer-host.js layout: reviewer listener does not call scoped restriction')
   }
 
   if (updated === original) {

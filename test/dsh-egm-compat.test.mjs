@@ -107,6 +107,10 @@ describe('dsh-egm compatibility patch', () => {
     assert.ok(updated.includes('function isReviewerChild(agent)'))
     assert.ok(updated.includes('const REVIEWER_PERSONA ='))
     assert.ok(updated.includes('agent.ctx.systemPrompt'))
+    assert.ok(updated.includes("import { apply as applyReviewerTools, isAllowed } from './reviewer-tools.js'"))
+    assert.ok(updated.includes('function restrictReviewerTools(agent)'))
+    assert.ok(updated.includes('tools.schemas(agent)'))
+    assert.ok(updated.includes('restrictReviewerTools(agent)'))
     assert.ok(updated.includes('applyReviewerTools(agent.ctx)'))
     assert.equal(updated.includes('REVIEWER_PRESET'), false)
     assert.equal(updated.includes('agentPresets'), false)
@@ -146,6 +150,30 @@ describe('dsh-egm compatibility patch', () => {
     assert.equal(updated.includes('REVIEWER_PRESET'), false)
     assert.equal(updated.includes('agentPreset:'), false)
     assert.ok(updated.includes('isReviewerChild(agent)'))
+  })
+
+  it('upgrades a previous no-preset patch with scoped inherited-tool hiding', async () => {
+    const first = await (async () => {
+      const { root, egm, file } = await fixture()
+      const result = await applyDshEgmCompat({ dshEgmDir: egm, backupDir: path.join(root, 'backups') })
+      assert.equal(result.changed, true)
+      const full = await fs.readFile(file, 'utf8')
+      // Simulate the earlier no-preset patch: old import, no scoped helper, listener calling applyReviewerTools directly.
+      const oldStyle = full
+        .replace("import { apply as applyReviewerTools, isAllowed } from './reviewer-tools.js'", "import { apply as applyReviewerTools } from './reviewer-tools.js'")
+        .replace(/function restrictReviewerTools\(agent\) \{[\s\S]*?\n\}\n\n/, '')
+        .replace('      restrictReviewerTools(agent)\n    } catch (error) {', '      applyReviewerTools(agent.ctx)\n    } catch (error) {')
+      await fs.writeFile(file, oldStyle)
+      const upgraded = await applyDshEgmCompat({ dshEgmDir: egm, backupDir: path.join(root, 'backups2') })
+      assert.equal(upgraded.changed, true)
+      const updated = await fs.readFile(file, 'utf8')
+      assert.ok(updated.includes("import { apply as applyReviewerTools, isAllowed } from './reviewer-tools.js'"))
+      assert.ok(updated.includes('function restrictReviewerTools(agent)'))
+      assert.ok(updated.includes('tools.schemas(agent)'))
+      assert.ok(updated.includes('restrictReviewerTools(agent)'))
+      return updated
+    })()
+    assert.ok(first.includes('egm_reviewer scoped tool restriction'))
   })
 
   it('refuses an unexpected upstream layout without writing', async () => {
