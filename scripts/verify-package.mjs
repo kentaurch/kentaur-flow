@@ -157,6 +157,8 @@ export async function verifyPackage() {
   const publicApiRefExists = await fs.stat(path.join(ROOT, 'skills', 'dsh-delivery-contract', 'references', 'public-apis-routing.md')).then(() => true, () => false)
   check('mandatory public-apis rule', allPromptsMentionCatalog && contractText.includes('kflow_public_api_lookup') && contractText.includes('public-apis-routing.md') && publicApiRefExists && publicApiToolsSource.includes('Local tools') && publicApiToolsSource.includes('never invent endpoints'), 'all prompts and the shared contract must require the public-apis catalog check')
   check('public-apis refresh script', await fs.stat(path.join(ROOT, 'scripts', 'sync-public-apis.mjs')).then(() => true, () => false), 'missing scripts/sync-public-apis.mjs')
+  const webSearchSource = await fs.readFile(path.join(ROOT, 'plugin', 'web-search.js'), 'utf8')
+  check('keyless web search provider', patch.includes('id: dsh-kflow-web-search') && webSearchSource.includes("const PROVIDER_ID = 'kflow-public-search'") && webSearchSource.includes('parseSeznamResults') && webSearchSource.includes('maxResults'), 'bundle must mount the keyless kflow-public-search provider')
   check('Playwright Leader-only approval prompt', kflowPrompt.includes('playwright_target_approve({ target, sessionId })') && kflowPrompt.includes('no human card') && kflowPrompt.includes('denied/unavailable means QA records UI/smoke `BLOCKED`'), 'Leader prompt must document direct Leader-only Playwright target approval and BLOCKED fallback')
   check('session naming convention', patch.includes('(Harness Code) - (Project Code): (Role)'), 'cordis must document role-session naming convention')
   let registryCodes = []

@@ -979,6 +979,10 @@
           listenHost: 127.0.0.1
           listenPort: !!js Number(process.env.KENTAUR_FLOW_GUARD_PORT || 38179)
 
+    # ── Keyless public web search fallback (Seznam results HTML, no API key) ──
+    - id: dsh-kflow-web-search
+      name: 'dsh-kentaur-flow/web-search'
+
     # ── Native code-graph engine + Keeper Agent memory ──────────────────
     - id: dsh-flow-graph
       name: 'dsh-kentaur-flow/flow-graph'

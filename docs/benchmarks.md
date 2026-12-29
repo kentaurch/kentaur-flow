@@ -22,7 +22,7 @@ this checkout: Flow/OpenCode tests, package verification, each portable package'
 dry-run and shared MCP server handshake, read-only host CLI detection and the Flow Graph
 micro-benchmark. It never installs external harnesses and never uses the network.
 
-Latest local run recorded `2026-12-29T08:28:45.551Z`: 8 of 8 harnesses **`VERIFIED`**, 586 of 586 local
+Latest local run recorded `2026-12-29T08:55:39.527Z`: 8 of 8 harnesses **`VERIFIED`**, 591 of 591 local
 checks passed. Per-harness metrics are in
 [`docs/data/harness-comparison.json`](data/harness-comparison.json); the README table and chart reflect
 those real measurements.
@@ -51,9 +51,9 @@ node scripts/benchmark-flow-graph.mjs --workspace /absolute/path/to/repo
 ```
 
 Default fixture: deterministic temporary workspace with 120 JavaScript files, 10 exported functions
-each (1,200 symbols). Latest local run (`2026-12-29T08:29:19.774Z`, Node `v24.22.3`, `linux-x64`):
-index `615.47 ms`, freshness `141.54 ms`, symbol query `1.56 ms`,
-memory brief `247.51 ms` (`2334` chars,
+each (1,200 symbols). Latest local run (`2026-12-29T08:56:16.778Z`, Node `v24.22.3`, `linux-x64`):
+index `653.21 ms`, freshness `95.85 ms`, symbol query `5.27 ms`,
+memory brief `271.98 ms` (`2334` chars,
 `3.23%` of `72200` source bytes). Full fields are
 in `benchmarks.flowGraph` inside [`docs/data/harness-comparison.json`](data/harness-comparison.json).
 

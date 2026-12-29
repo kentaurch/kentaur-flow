@@ -1,6 +1,6 @@
 {
   "name": "dsh-kentaur-flow",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "private": true,
   "description": "Kentaur Flow: cross-harness evidence-first multi-role pipeline with native token-saving code-graph engine, Leader, Coordinator, Designer, Deep Scan Editor (Standard Mode), Wide Scan Editor (PTC Mode), Pentester (Cybersecurity Mode), QA (EGM Mode Elephant) with Tester (Goldfish) subagent, Researcher (shared internet with Leader), Keeper Agent (Custodian Mode, project Markdown KB), Trainer (Teaching Mode), pinned public-apis catalog lookup with mandatory network-check rule, cross-harness session bridge and portable harness packages; full native plugin for DeepSeek Harness.",
   "license": "MIT",
@@ -10,6 +10,7 @@
   },
   "exports": {
     "./kflow-ops": "./plugin/index.js",
+    "./web-search": "./plugin/web-search.js",
     "./session-bridge": "./session-bridge/index.js",
     "./playwright-guard": "./plugin/playwright-guard.js",
     "./package.json": "./package.json",

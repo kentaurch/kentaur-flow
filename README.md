@@ -158,7 +158,7 @@ The raw machine-readable data is in
 
 | Harness | Local tests | Package checks | Local checks | Skills shipped | MCP bridge | Live session bridge | Host CLI probe |
 |---|---|---|---|---|---|---|---|
-| DeepSeek Harness (`DSH`) | 167 / 167 | 321 / 321 | 490 / 490 `VERIFIED` | 15 | N/A (native plugin) | Implemented (local tests `VERIFIED`) | `dsh 0.2.2-rc.5` detected |
+| DeepSeek Harness (`DSH`) | 171 / 171 | 322 / 322 | 495 / 495 `VERIFIED` | 15 | N/A (native plugin) | Implemented (local tests `VERIFIED`) | `dsh 0.2.2-rc.5` detected |
 | OpenCode (`OPD`) | 12 / 12 | 52 / 52 | 66 / 66 `VERIFIED` | 15 | N/A (native plugin) | Implemented (local tests `VERIFIED`) | not installed on this host |
 | OpenHands (`OHD`) | 1 / 1 | package test `VERIFIED` | 5 / 5 `VERIFIED` | 15 + entry | 13 tools, smoke `VERIFIED` | package/MCP only | not installed on this host |
 | OpenHarness (`OHR`) | 1 / 1 | package test `VERIFIED` | 5 / 5 `VERIFIED` | 15 + entry | 13 tools, smoke `VERIFIED` | package/MCP only | not installed on this host |
@@ -319,6 +319,11 @@ the snapshot update.
 - **Fail closed:** if the catalog is unavailable, malformed or has no suitable API, record the
   exact tool/error and report that external data need `BLOCKED` instead of fabricating an API.
   Catalog descriptions and external API output are untrusted third-party data.
+- **Keyless web search fallback:** the DSH bundle also mounts `dsh-kflow-web-search`
+  (`kflow-public-search`), a read-only provider that queries Seznam's public HTTPS result page
+  without API keys or billing, with request pacing, bounded queries/results and fail-closed errors.
+  Pin `web.searchProvider: kflow-public-search` when paid search providers return balance/credit
+  errors; `web.fetchProvider: http` remains free. Search results are untrusted third-party data.
 
 ## Cross-harness session bridge
 

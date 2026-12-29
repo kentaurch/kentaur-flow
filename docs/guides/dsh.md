@@ -114,13 +114,19 @@ Leader session; Playwright target approval is Leader-only direct approval with n
 - **Autonomous model routing:** `capabilities/model-routing.json`, `session_bridge_models`,
   `session_bridge_select_model` (Leader/Coordinator direct, cited evidence required, read-back and
   audit) plus `model-routing-audit.jsonl`/`model-routing-evidence.json`.
+- **Keyless web search fallback:** when built-in DeepSeek/Command Code search providers fail
+  with balance or credit errors, the bundle mounts `dsh-kflow-web-search` (`kflow-public-search`)
+  and the profile can pin `web.searchProvider: kflow-public-search` while keeping
+  `web.fetchProvider: http`. It queries Seznam's public HTTPS results page without API keys or
+  billing, paces requests, bounds output/query length, fails closed on HTTP/layout errors and treats
+  results as untrusted third-party data. No automatic paid-provider fallback is attempted.
 - **Validation:** `npm test`, `npm run verify`, `npm run check`.
 
-If DSH `web_search` returns provider quota/credit errors, check the profile `web.searchProvider`
-setting and switch to an available provider such as `deepseek-official` (using the existing
-DeepSeek account) while keeping `web.fetchProvider: http` unless a different fetch provider is
-needed; verify with a live `web_search`/`web_fetch` session after restarting only when no sessions
-are running. Recheck the catalog lookup path whenever search/fetch fails.
+If `web_search` returns provider quota/credit errors, check the profile `web.searchProvider`
+setting and select an available provider (`kflow-public-search` for this bundle's keyless fallback,
+or another configured provider); keep `web.fetchProvider: http` unless a different fetch provider
+is needed, and verify with a live `web_search`/`web_fetch` session after restarting only when no
+sessions are running. Recheck the public-apis catalog lookup path whenever search/fetch fails.
 
 Live authenticated DSH session runs are environment-specific and must be verified on your own
 host after installation.
