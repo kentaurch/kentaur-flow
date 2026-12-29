@@ -5,32 +5,34 @@ observable state, paste verbatim (redacted) output, never invent a result.
 
 ## G4 — Model routing and execution bounds
 
-**Pass criteria.** Every role/task uses the Leader-selected task-fit model in
-policy order (paid-plan provider free endpoints > other free > subscription-covered
-paid > cheapest paid within $1/1M input OR output cap; `opencode-zen-free`/free
-routers excluded; pricing/plan evidence cited) and is recorded in the
-model-routing audit/evidence files; token/context caps, timeouts, retries and
-backoff are set to the approved values; no unintended paid tier, add-on, or route
-drift exists. A blocked route is re-evaluated and switched automatically to the
-next eligible policy model by Leader/Coordinator, or reported `BLOCKED` if none.
+**Pass criteria.** Every role/subagent/default/harness route uses an owner-approved
+allowlisted model (`opencode-go/beam-contributor`, `opencode-go/iceman-contributor-free`,
+`opencode-go/deepseek-v4.1-flash`, `opencode-go/hy4-flash`) with cited benchmark/provider-doc
+evidence recorded in the model-routing audit/evidence files, or holds a matching single-use
+Leader-approved exception grant from `model-approval-ledger.json` (triple fresh UI approval,
+named model + role + session + task/run, audited in `model-approval-audit.jsonl`, enforced by the
+Host `llm/stream` guard). Token/context caps, timeouts, retries and backoff are set to the approved
+values; no unintended paid tier, add-on, or route drift exists. A blocked allowlisted route is
+re-evaluated and switched automatically to the next allowlisted task-fit model by
+Leader/Coordinator, or reported `BLOCKED` if none.
 
 **Evidence.**
 
 ```text
 $ <model config dump, e.g. grep -rn 'model\|provider\|max_tokens\|timeout\|retry\|backoff' <scoped config files>
 $ <CLI/agent config show> | sed -n '1,80p'      # route list per role/task
-$ grep -rn 'gpt-4\|deepseek\|\$0\.\|premium\|paid' <scoped config> | head -20
+$ grep -rn 'claude\|gemini\|gpt-\|opencode-zen-free\|commandcode\|qwen-token-plan' <scoped config> | head -20
+$ cat <DSH_HOME>/kflow-runs/model-routing-audit.jsonl <DSH_HOME>/kflow-runs/model-approval-ledger.json
 ```
 
-**FAIL if** an excluded provider (`opencode-zen-free`/free router) or out-of-policy
-model is active anywhere in scope, model-routing evidence/audit is missing, a cap
-is missing so a run can consume unbounded context, or a paid/add-on route was
-enabled outside policy. **BLOCKED if** the route is unavailable (for example a
-regional `HTTP 403`, revoked key, provider outage): report the exact refusal and
-switch to the next eligible policy model with Leader/Coordinator approval (no
-human model card needed); only when no eligible model remains, mark `BLOCKED`.
-Never simulate the missing model's output, and never grade a dependent gate on a
-substitution's word alone.
+**FAIL if** a banned vendor (Anthropic/Claude, Google/Gemini, OpenAI/ChatGPT/GPT) or excluded
+provider (`opencode-zen-free`) is active anywhere in scope, a non-allowlisted model lacks a valid
+matching Leader approval grant, model-routing evidence/audit is missing, a cap is missing so a run
+can consume unbounded context, or a paid/add-on route was enabled outside policy. **BLOCKED if** the
+route is unavailable (for example a regional `HTTP 403`, revoked key, provider outage): report the
+exact refusal and switch to the next allowlisted task-fit model; a non-allowlisted fallback requires
+Leader-only triple approval. Only when no allowlisted model remains, mark `BLOCKED`. Never simulate
+the missing model's output, and never grade a dependent gate on a substitution's word alone.
 
 ## G5 — Service health, tests, and safety invariants
 

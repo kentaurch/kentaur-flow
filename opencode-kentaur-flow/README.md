@@ -48,8 +48,8 @@ slash commands and optional Playwright MCP for QA.
 
 | Agent | Mode | Boundary |
 |---|---|---|
-| `kentaur-leader` | primary | Read-only final verifier/leader; full read-only project tools + internet (`websearch`, `webfetch`, browser); sole human interface (only Leader may call `question`/`ask_user_question` or display human cards); on startup auto-detects/reviews the active workspace and asks one confirmation, canonicalizes its own Leader title to `(Harness Code) - (Project Code): Leader` where supported, asks auto/manual provisioning and selects policy-compliant models automatically with cited evidence (one card approves session creation only), requires workspace-grouped role sessions and reports missing create/attach/archive/quarantine/model-select tooling, then asks the goal and scan-informed brainstorm before dispatch; never edits code; never spawns subagents |
-| `kentaur-coordinator` | primary | Read-only coordination and evidence audit; may apply autonomous model routing directly where the DSH bridge is available; never asks the human or shows cards; no writes, no subagents |
+| `kentaur-leader` | primary | Read-only final verifier/leader; full read-only project tools + internet (`websearch`, `webfetch`, browser); sole human interface (only Leader may call `question`/`ask_user_question` or display human cards); on startup auto-detects/reviews the active workspace and asks one confirmation, canonicalizes its own Leader title to `(Harness Code) - (Project Code): Leader` where supported, asks auto/manual provisioning and selects allowlisted models automatically with cited evidence (one card approves session creation only; non-allowlisted exceptions are Leader-only triple UI approval), requires workspace-grouped role sessions and reports missing create/attach/archive/quarantine/model-select tooling, then asks the goal and scan-informed brainstorm before dispatch; never edits code; never spawns subagents |
+| `kentaur-coordinator` | primary | Read-only coordination and evidence audit; may apply allowlisted model routing where the DSH bridge is available (cannot request/approve exceptions); never asks the human or shows cards; no writes, no subagents |
 | `kentaur-designer` | primary | Read-only UI/layout specialist; no shell/web/browser; AI Studio screenshot tooling is not ported (configure AI Studio MCP or report `BLOCKED`) |
 | `kentaur-deep-scan-editor` | primary | **Deep Scan Editor — Standard Mode**: focused deep file/module writer; graph indexing + Keeper writes; same-agent subagents only |
 | `kentaur-wide-scan-editor` | primary | **Wide Scan Editor — PTC Mode**: broad repo-wide/multi-file work with documented fallback; graph indexing + Keeper writes; same-agent subagents only |
@@ -130,19 +130,26 @@ brainstorm options before G0/dispatch.
   actions outside `kentaur-leader`; non-Leader roles must return a structured `DECISION REQUEST`
   (context, exact question, options with `[RECOMMENDED]`, recommendation/why, evidence/rule IDs,
   impact) through Coordinator to Leader. Never tell another role to ask the human.
-- **Autonomous model authority:** Leader decides task-fit model routing; Leader and Coordinator
-  may change any root role session model directly via the DSH bridge
+- **Default-deny model policy:** hard rule for every role, subagent, default and harness route.
+  Only `opencode-go/beam-contributor`, `opencode-go/iceman-contributor-free` (free/$0),
+  `opencode-go/deepseek-v4.1-flash` ($0.15/$0.60 per 1M) and `opencode-go/hy4-flash`
+  ($0.07/$0.281 per 1M) run automatically; stale aliases `beam-free`/`longcat-2.5-free` are not
+  allowlisted. Anthropic/Claude, Google/Gemini and OpenAI/ChatGPT/GPT are unconditionally banned;
+  `opencode-zen-free` is excluded; every other route (for example `commandcode`,
+  `qwen-token-plan`) is approval-required and blocked by default. Leader decides task-fit routing;
+  Leader and Coordinator may apply allowlisted changes on root role sessions via the DSH bridge
   `session_bridge_select_model` with `rationale` and cited benchmark/provider-doc
-  `benchmarkEvidence` — no human approval prompt, `approvalRef`, `error` or GUI step. Policy order:
-  paid-plan provider free endpoints (`opencode-go`, `commandcode`, any `qwen-token-plan` free
-  endpoint) > other genuine free models > subscription-covered paid > cheapest paid within
-  **$1 per 1M input OR output tokens**; `opencode-zen-free`/free routers are excluded; missing
-  pricing or plan evidence is refused. Changes are session-local, read-back verified, audited to
-  `<DSH_HOME>/kflow-runs/model-routing-audit.jsonl` + `model-routing-evidence.json`, and
+  `benchmarkEvidence`; Coordinator can create only allowlisted sessions and cannot request or
+  approve exceptions. A non-allowlisted, non-banned route requires Leader only + named `taskId`,
+  three consecutive fresh UI cards (model/role/session/task/reason/cost impact) each returning
+  exact `Approve` (any abort fails closed), a single-use 30-minute grant in
+  `<DSH_HOME>/kflow-runs/model-approval-ledger.json` audited in `model-approval-audit.jsonl`, and
+  Host `llm/stream` guard enforcement. Allowlisted changes are session-local, read-back verified,
+  audited to `<DSH_HOME>/kflow-runs/model-routing-audit.jsonl` + `model-routing-evidence.json`, and
   re-evaluated before tasks, on task changes, on failures/quota/403/context, and periodically.
   This OpenCode server adapter does not expose model selection; use the DSH cross-harness bridge
   when connected or report the limit honestly. One batch approval card in DSH bootstrap approves
-  session creation only; models are informational/automatic.
+  session creation only; allowlisted models are informational/automatic.
 - **Playwright targets:** Leader-only direct approval in DSH via
   `playwright_target_approve({ target, sessionId: <QA root session id> })` with no human card;
   approval is inherited by Tester and expires per TTL. This adapter does not provide that tool or

@@ -76,14 +76,17 @@ $ grep -rnE 'premium|paid|\$[0-9]|add-?on' <scoped config> | head -20
 $ <agent/CLI config show> | sed -n '1,60p'
 ```
 
-Confirm the routed model per role is in the Leader model policy (paid-plan provider
-free endpoints > other free > subscription-covered paid > cheapest paid within
-$1/1M input OR output; `opencode-zen-free`/free routers excluded), citations are
-present, and `model-routing-audit.jsonl` + `model-routing-evidence.json` record the
-decision. Also verify caps and absence of unintended paid paths. A blocked route
-is re-evaluated and switched automatically to the next eligible policy model by
-Leader/Coordinator; if none remains, report the exact refusal (for example a
-regional `HTTP 403`), name what cannot be verified, and mark `BLOCKED`.
+Confirm each role runs an owner-approved allowlisted route (`opencode-go/beam-contributor`,
+`opencode-go/iceman-contributor-free`, `opencode-go/deepseek-v4.1-flash`, `opencode-go/hy4-flash`),
+citations are present, and `model-routing-audit.jsonl` + `model-routing-evidence.json` record the
+decision. Banned vendors (Anthropic/Claude, Google/Gemini, OpenAI/ChatGPT/GPT) and excluded
+`opencode-zen-free` must never appear; any other non-allowlisted route needs a matching
+Leader-approved single-use grant in `model-approval-ledger.json` plus `model-approval-audit.jsonl`
+and was enforced by the Host `llm/stream` guard. Also verify caps and absence of unintended paid
+paths via the approval-gated exception flow. A blocked allowlisted route is re-evaluated and
+switched automatically to the next allowlisted task-fit model by Leader/Coordinator; if none
+remains, report the exact refusal (for example a regional `HTTP 403`), name what cannot be
+verified, and mark `BLOCKED`.
 
 ## G5 — health, tests, safety invariants, UI AI Studio & rulebook
 

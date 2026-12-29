@@ -2,126 +2,173 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import {
-  MODEL_COST_CAP_USD_PER_MILLION,
+  approvalPolicyFor,
+  bannedVendorFor,
   chooseModelCandidate,
+  classifyModelRoute,
   evaluateModelCandidate,
   evaluateModelCandidates,
+  findAllowlistEntry,
+  isAllowlistedModel,
+  isBannedModel,
   loadModelRoutingPolicy,
   modelFreeHint,
+  modelUsageCostImpact,
   providerPolicyFor,
+  routingPolicySummary,
   taskProfileForPreset,
+  trustedEvidenceSources,
 } from '../model-policy.js'
-import { normalizeBenchmarkEvidence as normalizeEvidenceFromAudit, resolveModelRoutingAuditPath, resolveModelRoutingEvidencePath } from '../model-routing-audit.js'
+import { normalizeBenchmarkEvidence, resolveModelRoutingEvidencePath } from '../model-routing-audit.js'
 
-describe('Leader model policy', () => {
-  it('allows free models and ranks them ahead of paid models after quality review', () => {
-    const freeLow = evaluateModelCandidate({ provider: 'free', model: 'small-free', isFree: true, qualityScore: 60 })
-    const freeHigh = evaluateModelCandidate({ provider: 'free', model: 'big-free', inputPricePerMillion: 0, outputPricePerMillion: 0, qualityScore: 90 })
-    const paid = evaluateModelCandidate({ provider: 'cheap', model: 'paid', inputPricePerMillion: 0.2, outputPricePerMillion: 0.5, qualityScore: 99 })
-    assert.equal(freeLow.ok, true)
-    assert.equal(freeLow.tier, 'free')
-    assert.equal(freeHigh.ok, true)
-    assert.equal(paid.ok, true)
-    assert.equal(paid.tier, 'paid')
-    const ranked = evaluateModelCandidates([freeLow.candidate, paid.candidate, freeHigh.candidate]).allowed
-    assert.deepEqual(ranked.map((item) => item.candidate.model), ['big-free', 'small-free', 'paid'])
-  })
-
-  it('ranks paid-plan free endpoints above other free, subscription-covered and paid models', () => {
-    const paidPlanFree = evaluateModelCandidate({ provider: 'opencode-go', model: 'beam-contributor', isFree: true, qualityScore: 50 })
-    const otherFree = evaluateModelCandidate({ provider: 'other', model: 'community-free', isFree: true, qualityScore: 99 })
-    const subscribed = evaluateModelCandidate({
-      provider: 'other', model: 'sub', inputPricePerMillion: 5, outputPricePerMillion: 10,
-      subscriptionCovered: true, subscriptionPlan: 'Owner annual plan', qualityScore: 100,
-    })
-    const paid = evaluateModelCandidate({ provider: 'cheap', model: 'paid', inputPricePerMillion: 0.2, outputPricePerMillion: 0.2, qualityScore: 100 })
-    assert.equal(paidPlanFree.ok, true)
-    assert.equal(paidPlanFree.tier, 'subscription-free')
-    assert.equal(otherFree.tier, 'free')
-    assert.equal(subscribed.tier, 'subscription')
-    assert.equal(paid.tier, 'paid')
-    const ranked = evaluateModelCandidates([paid.candidate, subscribed.candidate, otherFree.candidate, paidPlanFree.candidate]).allowed
-    assert.deepEqual(ranked.map((item) => item.tier), ['subscription-free', 'free', 'subscription', 'paid'])
-    assert.equal(modelFreeHint('opencode-go', 'beam-contributor'), true)
-    assert.equal(modelFreeHint('opencode-go', 'deepseek-v4.1-flash'), false)
-    assert.equal(modelFreeHint('other', 'something-free'), true)
-  })
-
-  it('refuses excluded free-router providers even when marked free or subscription-covered', () => {
-    const excludedFree = evaluateModelCandidate({ provider: 'opencode-zen-free', model: 'free-router-model', isFree: true })
-    assert.equal(excludedFree.ok, false)
-    assert.match(excludedFree.reason, /excluded from KFlow routing/)
-    const excludedSub = evaluateModelCandidate({
-      provider: 'opencode-zen-free', model: 'router-paid', subscriptionCovered: true, subscriptionPlan: 'Free router plan',
-    })
-    assert.equal(excludedSub.ok, false)
-    const info = providerPolicyFor('opencode-zen-free')
-    assert.equal(info.excluded, true)
-    assert.match(info.exclusionReason, /Free-router provider/)
-    const ranked = evaluateModelCandidates([
-      { provider: 'opencode-zen-free', model: 'free-router-model', isFree: true },
-      { provider: 'opencode-go', model: 'beam-contributor', isFree: true },
-    ])
-    assert.equal(ranked.refused.length, 1)
-    assert.equal(ranked.allowed.length, 1)
-    assert.equal(ranked.allowed[0].candidate.provider, 'opencode-go')
-  })
-
-  it('enforces the $1 per 1M input OR output cap with citations retained', () => {
-    assert.equal(MODEL_COST_CAP_USD_PER_MILLION, 1)
-    const overInput = evaluateModelCandidate({
-      provider: 'p', model: 'm', inputPricePerMillion: 1.01, outputPricePerMillion: 0,
-      sourceUrl: 'https://openrouter.ai/model',
-    })
-    assert.equal(overInput.ok, false)
-    assert.match(overInput.reason, /exceeds the \$1\/1M input OR output cap/)
-    assert.equal(overInput.candidate.sourceUrl, 'https://openrouter.ai/model')
-    const overOutput = evaluateModelCandidate({ provider: 'p', model: 'm2', inputPricePerMillion: 0, outputPricePerMillion: 1.01 })
-    assert.equal(overOutput.ok, false)
-    const atCap = evaluateModelCandidate({ provider: 'p', model: 'm3', inputPricePerMillion: 1, outputPricePerMillion: 1 })
-    assert.equal(atCap.ok, true)
-    assert.equal(atCap.tier, 'paid')
-    assert.match(atCap.reason, /input OR output cap/)
-  })
-
-  it('accepts owner-confirmed subscription plans and refuses missing pricing', () => {
-    const subscribed = evaluateModelCandidate({
-      provider: 'p', model: 'subscription-model', inputPricePerMillion: 15, outputPricePerMillion: 75,
-      subscriptionCovered: true, subscriptionPlan: 'Owner annual plan',
-    })
-    assert.equal(subscribed.ok, true)
-    assert.equal(subscribed.tier, 'subscription')
-    const noPlanName = evaluateModelCandidate({ provider: 'p', model: 'x', inputPricePerMillion: 3, outputPricePerMillion: 3, subscriptionCovered: true })
-    assert.equal(noPlanName.ok, false)
-    const missing = evaluateModelCandidate({ provider: 'p', model: 'unknown', isFree: false })
-    assert.equal(missing.ok, false)
-    assert.match(missing.reason, /pricing evidence missing/)
-    assert.throws(
-      () => chooseModelCandidate([{ provider: 'p', model: 'unknown' }]),
-      (error) => error.code === 'MODEL_POLICY_REFUSED' && /pricing evidence missing/.test(error.message),
-    )
-  })
-
-  it('loads provider plans, task profiles and trusted benchmark plus provider-doc sources', () => {
+describe('default-deny Leader model policy', () => {
+  it('allows only the explicit owner-approved allowlist and exposes pricing metadata', () => {
     const policy = loadModelRoutingPolicy()
-    assert.equal(policy.costCapUsdPerMillionInputOrOutput, 1)
-    assert.ok(policy.paidSubscriptionProviders['opencode-go'].freeEndpoints.includes('beam-contributor'))
-    assert.ok(policy.paidSubscriptionProviders['opencode-go'].freeEndpoints.includes('iceman-contributor-free'))
-    assert.equal(policy.paidSubscriptionProviders['opencode-go'].freeEndpoints.includes('longcat-2.5-free'), false)
-    assert.ok(policy.paidSubscriptionProviders.commandcode)
-    assert.ok(policy.paidSubscriptionProviders['qwen-token-plan'])
-    assert.deepEqual(taskProfileForPreset('designer', policy)?.id, 'design')
-    assert.deepEqual(taskProfileForPreset('egm', policy)?.id, 'qa')
+    const allowed = [
+      ['opencode-go', 'beam-contributor', 'free'],
+      ['opencode-go', 'iceman-contributor-free', 'free'],
+      ['opencode-go', 'deepseek-v4.1-flash', 'low-cost'],
+      ['opencode-go', 'hy4-flash', 'low-cost'],
+    ]
+    for (const [provider, model, tier] of allowed) {
+      const result = classifyModelRoute({ provider, model }, { policy })
+      assert.equal(result.ok, true, `${provider}/${model} should be allowlisted`)
+      assert.equal(result.status, 'allowed')
+      assert.equal(result.tier, tier)
+      assert.equal(isAllowlistedModel(provider, model, policy), true)
+      assert.ok(findAllowlistEntry(provider, model, policy))
+    }
+    assert.equal(findAllowlistEntry('opencode-go', 'beam-free', policy), null, 'stale alias is not allowlisted')
+    assert.equal(findAllowlistEntry('opencode-go', 'longcat-2.5-free', policy), null, 'stale alias is not allowlisted')
+    assert.equal(modelFreeHint('opencode-go', 'beam-contributor', policy), true)
+    assert.equal(modelFreeHint('opencode-go', 'iceman-contributor-free', policy), true)
+    assert.equal(modelFreeHint('opencode-go', 'deepseek-v4.1-flash', policy), false)
+    assert.equal(modelFreeHint('other', 'something-free', policy), false, 'free suffix never implies allowed')
+  })
+
+  it('unconditionally bans Anthropic/Claude, Google/Gemini and OpenAI/ChatGPT/GPT models', () => {
+    const policy = loadModelRoutingPolicy()
+    const banned = [
+      ['anthropic', 'claude-haiku-5-5', 'anthropic'],
+      ['openrouter', 'claude-sonnet-4', 'anthropic'],
+      ['google', 'gemini-4-argon', 'google'],
+      ['opencode-go', 'gemini-4-argon', 'google'],
+      ['openai', 'gpt-6-luna', 'openai'],
+      ['opencode-go', 'gpt-5.6-luna', 'openai'],
+      ['azure', 'chatgpt-4o', 'openai'],
+    ]
+    for (const [provider, model, vendorId] of banned) {
+      const vendor = bannedVendorFor(provider, model, policy)
+      assert.equal(vendor?.id, vendorId, `${provider}/${model} should match ${vendorId}`)
+      const result = classifyModelRoute({ provider, model }, { policy })
+      assert.equal(result.ok, false)
+      assert.equal(result.status, 'banned')
+      assert.equal(result.requiresApproval, false)
+      assert.match(result.policyReason, /unconditionally banned/)
+      assert.equal(isBannedModel(provider, model, policy), true)
+    }
+    const custom = {
+      ...policy,
+      allowlist: [{ ...policy.allowlist[0], provider: 'anthropic', model: 'claude-haiku-5-5' }],
+    }
+    assert.equal(classifyModelRoute({ provider: 'anthropic', model: 'claude-haiku-5-5' }, { policy: custom }).status, 'banned', 'ban wins over allowlist')
+  })
+
+  it('hard-refuses excluded providers and requires approval for every other unknown route', () => {
+    const policy = loadModelRoutingPolicy()
+    const excluded = classifyModelRoute({ provider: 'opencode-zen-free', model: 'anything' }, { policy })
+    assert.equal(excluded.ok, false)
+    assert.equal(excluded.status, 'excluded')
+    assert.equal(excluded.requiresApproval, false)
+    assert.equal(providerPolicyFor('opencode-zen-free', policy).excluded, true)
+    for (const provider of ['qwen-token-plan', 'commandcode']) {
+      const result = classifyModelRoute({ provider, model: 'anything' }, { policy })
+      assert.equal(result.ok, false)
+      assert.equal(result.status, 'approval-required')
+      assert.equal(result.requiresApproval, true)
+      assert.equal(providerPolicyFor(provider, policy).excluded, false)
+    }
+    const unknown = classifyModelRoute({
+      provider: 'vendor-x',
+      model: 'new-model',
+      inputPricePerMillion: 0,
+      outputPricePerMillion: 0,
+      subscriptionCovered: true,
+      subscriptionPlan: 'owner-confirmed paid plan',
+      isFree: true,
+    }, { policy })
+    assert.equal(unknown.ok, false)
+    assert.equal(unknown.status, 'approval-required')
+    assert.equal(unknown.requiresApproval, true)
+    assert.match(unknown.policyReason, /not on the owner-approved allowlist/)
+    const missing = classifyModelRoute({ provider: 'opencode-go' }, { policy })
+    assert.equal(missing.status, 'invalid')
+  })
+
+  it('ranks allowlisted free models ahead of low-cost models and never auto-selects unknown models', () => {
+    const madeFree = evaluateModelCandidate({ provider: 'opencode-go', model: 'beam-contributor', qualityScore: 60 })
+    const madeFreeTwo = evaluateModelCandidate({ provider: 'opencode-go', model: 'iceman-contributor-free', qualityScore: 90 })
+    const cheap = evaluateModelCandidate({ provider: 'opencode-go', model: 'hy4-flash', qualityScore: 99 })
+    const pricier = evaluateModelCandidate({ provider: 'opencode-go', model: 'deepseek-v4.1-flash', qualityScore: 100 })
+    assert.equal(madeFree.ok, true)
+    assert.equal(madeFree.tier, 'free')
+    assert.equal(cheap.ok, true)
+    assert.equal(cheap.tier, 'low-cost')
+
+    const unknownFree = evaluateModelCandidate({ provider: 'other', model: 'community-free', isFree: true, inputPricePerMillion: 0, outputPricePerMillion: 0 })
+    assert.equal(unknownFree.ok, false)
+    assert.equal(unknownFree.requiresApproval, true)
+
+    const ranked = evaluateModelCandidates([
+      madeFree.candidate,
+      cheap.candidate,
+      madeFreeTwo.candidate,
+      pricier.candidate,
+    ]).allowed
+    assert.deepEqual(ranked.map((item) => item.candidate.model), [
+      'iceman-contributor-free', 'beam-contributor', 'hy4-flash', 'deepseek-v4.1-flash',
+    ])
+
+    assert.throws(
+      () => chooseModelCandidate([{ provider: 'other', model: 'unknown' }]),
+      (error) => error.code === 'MODEL_POLICY_REFUSED' && /default-deny allowlist policy/.test(error.message),
+    )
+    const choice = chooseModelCandidate([
+      { provider: 'opencode-go', model: 'deepseek-v4.1-flash' },
+      { provider: 'opencode-go', model: 'beam-contributor' },
+    ])
+    assert.equal(choice.selected.candidate.model, 'beam-contributor')
+    assert.equal(choice.refused.length, 0)
+  })
+
+  it('exposes hard approval policy floors, cost impact, task profiles and trusted evidence sources', () => {
+    const policy = loadModelRoutingPolicy()
+    const approval = approvalPolicyFor({ ...policy, approval: { approverPreset: 'orchestrator', confirmations: 1, ttlMinutes: 0 } })
+    assert.deepEqual(approval, { approverPreset: 'kflow', confirmations: 3, ttlMinutes: 30, singleUseActivation: true, audit: true })
+    const summary = routingPolicySummary(policy)
+    assert.equal(summary.defaultDeny, true)
+    assert.equal(summary.approval.confirmations, 3)
+    assert.equal(summary.approval.approverPreset, 'kflow')
+    assert.equal(summary.allowlist.length, 4)
+    assert.equal(summary.paidSubscriptionProviders, undefined)
+    assert.equal(summary.costCapUsdPerMillionInputOrOutput, undefined)
+    assert.match(modelUsageCostImpact({ provider: 'opencode-go', model: 'deepseek-v4.1-flash' }, { policy }), /input \$0\.15 \/ 1M tokens, output \$0\.6 \/ 1M tokens/)
+    assert.match(modelUsageCostImpact({ provider: 'other', model: 'unknown' }, { policy }), /NOT verified/)
+    assert.equal(taskProfileForPreset('designer', policy)?.id, 'design')
+    assert.equal(taskProfileForPreset('egm', policy)?.id, 'qa')
     assert.equal(taskProfileForPreset('unknown', policy), null)
-    const trusted = normalizeEvidenceFromAudit([
-      { sourceUrl: 'https://artificialanalysis.ai/models/beam-contributor', summary: 'AA benchmark scores', scores: { coding: 80 } },
-      { sourceUrl: 'https://opencode.ai/docs/models/', summary: 'Provider model/pricing documentation', checkedAt: '2026-12-20T00:00:00Z' },
-    ], { policy })
-    assert.equal(trusted.length, 2)
-    assert.equal(trusted[0].checkedAt.startsWith('2026-') || trusted[0].checkedAt.endsWith('Z'), true)
-    assert.throws(() => normalizeEvidenceFromAudit([{ sourceUrl: 'https://untrusted.example/model', summary: 'x' }], { policy }), /not a trusted benchmark source/)
-    assert.throws(() => normalizeEvidenceFromAudit([{ sourceUrl: 'https://arena.ai/leaderboard', summary: '' }], { policy }), /summary is required/)
-    assert.match(resolveModelRoutingAuditPath({ DSH_HOME: '/tmp/kflow-policy-home' }), /kflow-runs[\\/]model-routing-audit\.jsonl$/)
-    assert.match(resolveModelRoutingEvidencePath({ DSH_HOME: '/tmp/kflow-policy-home' }), /kflow-runs[\\/]model-routing-evidence\.json$/)
+    const sources = trustedEvidenceSources(policy)
+    assert.ok(sources.includes('artificialanalysis.ai'))
+    assert.ok(sources.includes('opencode.ai'))
+  })
+
+  it('keeps evidence normalization tied to trusted hosts', () => {
+    const evidence = normalizeBenchmarkEvidence([{ sourceUrl: 'https://benchlm.ai/models/x', summary: 'benchmark and pricing' }])
+    assert.equal(evidence.length, 1)
+    assert.throws(
+      () => normalizeBenchmarkEvidence([{ sourceUrl: 'https://untrusted.example/model', summary: 'bad' }]),
+      /not a trusted benchmark source/,
+    )
+    assert.match(resolveModelRoutingEvidencePath({ DSH_HOME: '/tmp/dsh' }), /model-routing-evidence\.json$/)
   })
 })

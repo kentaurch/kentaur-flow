@@ -21,6 +21,7 @@ import * as naming from './naming.js'
 import * as harnesses from './harnesses.js'
 import * as secrets from '../opencode-kentaur-flow/src/secret-patterns.js'
 import * as modelPolicy from './model-policy.js'
+import * as modelApprovalLedger from './model-approval-ledger.js'
 import * as routingAudit from './model-routing-audit.js'
 import { createBridgeContext } from './bridge-context.js'
 import { createDiscoveryTools } from './tools-discovery.js'
@@ -62,6 +63,7 @@ export function createToolDefinitions(deps) {
     ...harnesses,
     ...secrets,
     ...modelPolicy,
+    ...modelApprovalLedger,
     ...routingAudit,
     randomUUID,
     isAbsolute,

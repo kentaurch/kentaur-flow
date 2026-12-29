@@ -25,31 +25,33 @@ has a valid workspace cwd.
    every setup start. It then asks the human to choose automatic role-session creation under this
    workspace or manual existing root session IDs.
 4. **Models and roles:**
-   - **Automatic:** discover connected models with `session_bridge_models({ harness })`, adapter
-     availability and the capability registry. Research current benchmark, free-endpoint, pricing
-     and provider-doc evidence from trusted sources (artificialanalysis.ai, arena.ai, openrouter.ai,
-     benchlm.ai and configured provider docs). For each role choose the best task-fit candidate
-     yourself; **never ask the human to choose models**. Policy order: free endpoints from
-     configured owner-paid-plan providers (`opencode-go`, `commandcode`, any `qwen-token-plan`
-     free endpoint) first, then other genuine free models, then owner-confirmed subscription-covered
-     paid models, then cheapest paid within **$1 per 1M input OR output tokens** with cited
-     pricing. Never select `opencode-zen-free` or any free router; missing pricing or plan evidence
-     is refused. Call `session_bridge_bootstrap_roles` with `mode: "automatic"` and full role
-     candidates including `benchmarkEvidence` (or trusted `sourceUrl`), rationale, and
-     free/subscription/pricing fields as applicable. One batch approval card approves **creating
-     role sessions only**; models are informational and applied/audited automatically. Baseline
-     roster: Coordinator `orchestrator`, Designer `designer`, Deep Scan Editor `deep-scan-editor`,
-     Wide Scan Editor `wide-scan-editor`, Researcher `research`, Pentester `cybersecurity`, QA/EGM
+   - **Automatic:** discover connected allowlisted models with `session_bridge_models({ harness })`,
+     adapter availability and the capability registry. Research current task-fit evidence from
+     trusted sources (artificialanalysis.ai, arena.ai, openrouter.ai, benchlm.ai and configured
+     provider docs). For each role choose the best task-fit **allowlisted** candidate yourself;
+     **never ask the human to choose allowlisted models**. Hard default-deny rule: only
+     `opencode-go/beam-contributor`, `opencode-go/iceman-contributor-free` (free/$0),
+     `opencode-go/deepseek-v4.1-flash` ($0.15/$0.60 per 1M) and `opencode-go/hy4-flash`
+     ($0.07/$0.281 per 1M) may run automatically; stale aliases `beam-free`/`longcat-2.5-free` are
+     not allowlisted. Anthropic/Claude, Google/Gemini and OpenAI/ChatGPT/GPT are unconditionally
+     banned everywhere; `opencode-zen-free` is excluded; every other route is approval-required and
+     must not be auto-created. Call `session_bridge_bootstrap_roles` with `mode: "automatic"` and
+     full role candidates including allowlisted provider/model, `benchmarkEvidence` (or trusted
+     `sourceUrl`) and rationale. One batch approval card approves **creating role sessions only**;
+     allowlisted models are informational and applied/audited automatically. Baseline roster:
+     Coordinator `orchestrator`, Designer `designer`, Deep Scan Editor `deep-scan-editor`, Wide
+     Scan Editor `wide-scan-editor`, Researcher `research`, Pentester `cybersecurity`, QA/EGM
      `egm`, Keeper Agent `custodian`, Trainer `teaching`; Tester `tester` is a QA subagent, never
      root. Project code comes from workspace config or is inferred from the folder name and shown
      in the approval card. In DSH, role sessions are created with `workspaceId` inside the resolved
      workspace record (auto-created with `workspaceRegistry.create` when missing), never bare `cwd`;
      creation verifies membership and fails rather than leaving an Ungrouped session. Report
      `workspaceId`, `workspacePath`, `workspaceCreated`, and the model-routing audit status/paths.
-   - **Manual:** collect only the existing root session ID per active role; never ask for model
-     choices and never assume IDs. Leader selects and applies compliant task-fit models itself
-     with `session_bridge_select_model` (no approval prompt) before verification. No session is
-     created; Leader title is still canonicalized.
+   - **Manual:** collect only the existing root session ID per active role; never ask for allowlisted
+     model choices and never assume IDs. Leader selects and applies allowlisted task-fit models
+     itself with `session_bridge_select_model` before verification; a non-allowlisted route needs
+     the separate Leader-only triple approval flow with a named `taskId`. No session is created;
+     Leader title is still canonicalized.
 5. **Verify and quarantine:** immediately call `session_bridge_verify_roles({ cwd, projectCode,
    roles: [{ agentPreset, sessionId, provider, model, reasoningEffort?, expectedPermission }] })`.
    It verifies preset, cwd, permission, routed model/provider/reasoningEffort, title and DSH
@@ -75,7 +77,8 @@ approval cards belong in the Leader session only.
 
 ## Model routing and decision protocol
 
-Follow `references/autonomous-routing-and-decisions.md` for the full authority, tiers, evidence
+Follow `references/autonomous-routing-and-decisions.md` for the full default-deny allowlist,
+banned/excluded rules, Leader-only triple approval and ledger/stream-guard lifecycle, evidence
 cache/audit paths, re-evaluation triggers, structured `DECISION REQUEST` flow, Playwright direct
 Leader approval for QA/Tester, and Leader-session-only approval routing. Key application commands:
 
@@ -84,14 +87,17 @@ session_bridge_models({ harness })
 session_bridge_select_model({
   harness?, sessionId?, provider, model, reasoningEffort?, taskProfile?,
   rationale, benchmarkEvidence: [{ sourceUrl, checkedAt?, summary, scores? }],
-  isFree?, subscriptionCovered?, subscriptionPlan?,
-  inputPricePerMillion?, outputPricePerMillion?, sourceUrl?, qualityScore?
+  taskId?, inputPricePerMillion?, outputPricePerMillion?, sourceUrl?, qualityScore?
 })
 ```
 
-Never pass or require `approvalRef`/`error`; never open a human model approval card. Model changes
-are session-local, read-back verified and audited to
-`<DSH_HOME>/kflow-runs/model-routing-audit.jsonl` + `model-routing-evidence.json`.
+Allowlisted model changes are session-local, read-back verified and audited to
+`<DSH_HOME>/kflow-runs/model-routing-audit.jsonl` + `model-routing-evidence.json`. A
+non-allowlisted, non-banned route requires Leader only, `taskId`, three consecutive fresh UI
+cards each returning exact `Approve`, and issues a single-use 30-minute grant in
+`<DSH_HOME>/kflow-runs/model-approval-ledger.json` (audit: `model-approval-audit.jsonl`) enforced
+by the Host `llm/stream` guard; any abort fails closed with no grant. Coordinator and other roles
+cannot request or approve exceptions.
 
 ## LOCKED SCOPE block
 
@@ -120,8 +126,9 @@ sessions:   leader=<harness:id|title>  coordinator=<harness:id|title>
              designer=<harness:id|title|N/A>  pentester=<harness:id|title|N/A>
              trainer=<harness:id|title|N/A>  provisioning=automatic|manual
              verification=<all roles verified; workspace_repaired=<n>; quarantined=<n>>
-models:     per-session provider/model/effort + tier + rationale + cited evidence; session-local
-            Leader/Coordinator apply directly with session_bridge_select_model (no approvalRef)
+models:     per-session provider/model/effort + tier + rationale + cited evidence; allowlisted only
+            Leader/Coordinator apply allowlisted changes with session_bridge_select_model
+            exceptions: Leader-only x3 fresh UI approval + taskId -> single-use grant (model-approval-ledger)
             audit: <DSH_HOME>/kflow-runs/model-routing-audit.jsonl + model-routing-evidence.json
 brainstorm: <approved goal + chosen approach + disposition summary>
 branch:     <branch>                  budget baseline: <n> tracked files

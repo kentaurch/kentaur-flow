@@ -64,13 +64,23 @@ function makeBootstrapHarness({ answer, leaderCwd, preset = 'kflow' } = {}) {
     return { answers: [{ id: item.id, selected: [item.options[0].label] }] }
   }))
   const catalog = {
-    default: { provider: 'free', model: 'free-model', reasoningEffort: 'default' },
+    default: { provider: 'opencode-go', model: 'deepseek-v4.1-flash', reasoningEffort: 'default' },
     routableProviders: ['free', 'paid'],
     groups: [
       { id: 'free', name: 'Free Provider', models: [{ id: 'free-model', name: 'Free Model' }] },
       { id: 'paid', name: 'Paid Provider', models: [{ id: 'sub-model', name: 'Sub Model' }] },
       { id: 'expensive', name: 'Expensive Provider', models: [{ id: 'expensive-model', name: 'Expensive' }] },
-      { id: 'opencode-go', name: 'OpenCode Go', models: [{ id: 'beam-contributor', name: 'Beam Free' }] },
+      {
+        id: 'opencode-go',
+        name: 'OpenCode Go',
+        models: [
+          { id: 'beam-contributor', name: 'Beam Contributor' },
+          { id: 'iceman-contributor-free', name: 'Iceman Contributor Free' },
+          { id: 'deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash' },
+          { id: 'hy4-flash', name: 'Hy4 flash' },
+          { id: 'gemini-4-argon', name: 'Gemini 4 Argon' },
+        ],
+      },
       { id: 'other', name: 'Other Provider', models: [{ id: 'other-free', name: 'Other Free' }] },
       { id: 'opencode-zen-free', name: 'OpenCode Zen Free', models: [{ id: 'router-free', name: 'Router Free' }] },
     ],
@@ -84,7 +94,7 @@ function makeBootstrapHarness({ answer, leaderCwd, preset = 'kflow' } = {}) {
       const sessionId = `sess-${created.length + 1}`
       created.push(request)
       createdCwds.push(workspace.path)
-      let current = { provider: 'free', model: 'free-model' }
+      let current = { provider: 'opencode-go', model: 'deepseek-v4.1-flash' }
       agents.set(sessionId, {
         id: sessionId,
         session: { id: sessionId, header: { cwd: workspace.path, agentPreset: request.agentPreset } },
@@ -113,7 +123,7 @@ function makeBootstrapHarness({ answer, leaderCwd, preset = 'kflow' } = {}) {
       ...(presetName === 'kflow' ? { header: { cwd: leaderCwd, agentPreset: presetName, origin: 'human' } } : {}),
     },
     ctx: { __preset: presetName },
-    model: { current: () => ({ provider: 'free', model: 'free-model' }) },
+    model: { current: () => ({ provider: 'opencode-go', model: 'deepseek-v4.1-flash' }) },
   })
   const auditRoot = path.join(leaderCwd, '.kflow-runs-test')
   const deps = {
@@ -144,14 +154,14 @@ describe('session_bridge_bootstrap_roles', () => {
     const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'kflow-bootstrap-'))
     tempDirs.push(cwd)
     const h = makeBootstrapHarness({ leaderCwd: cwd, preset: 'orchestrator' })
-    const roles = [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'free', model: 'free-model', isFree: true }] }]
+    const roles = [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-go', model: 'beam-contributor' }] }]
     await assert.rejects(
       h.create({ mode: 'automatic', roles }, h.execFor()),
       /requires Leader \(kflow\)/,
     )
     const leader = makeBootstrapHarness({ leaderCwd: cwd })
     await assert.rejects(
-      leader.create({ mode: 'automatic', cwd: '/tmp/outside-kflow', roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'free', model: 'free-model', isFree: true }] }] }, leader.execFor()),
+      leader.create({ mode: 'automatic', cwd: '/tmp/outside-kflow', roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-go', model: 'beam-contributor' }] }] }, leader.execFor()),
       /must use the Leader current workspace/,
     )
   })
@@ -169,7 +179,7 @@ describe('session_bridge_bootstrap_roles', () => {
     })
     const result = await h.create({
       mode: 'ask',
-      roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'free', model: 'free-model', isFree: true, sourceUrl: 'https://artificialanalysis.ai/' }] }],
+      roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-go', model: 'beam-contributor', sourceUrl: 'https://artificialanalysis.ai/' }] }],
     }, h.execFor())
     assert.equal(result.mode, 'manual')
     assert.equal(result.approved, false)
@@ -204,12 +214,12 @@ describe('session_bridge_bootstrap_roles', () => {
           agentPreset: 'orchestrator',
           modelCandidates: [
             { provider: 'paid', model: 'sub-model', inputPricePerMillion: 0.5, outputPricePerMillion: 0.5 },
-            { provider: 'free', model: 'free-model', isFree: true, qualityScore: 80, sourceUrl: 'https://artificialanalysis.ai/' },
+            { provider: 'opencode-go', model: 'beam-contributor', qualityScore: 80, sourceUrl: 'https://artificialanalysis.ai/' },
           ],
         },
         {
           agentPreset: 'cybersecurity',
-          modelCandidates: [{ provider: 'paid', model: 'sub-model', subscriptionCovered: true, subscriptionPlan: 'Team plan', sourceUrl: 'https://openrouter.ai/models/sub-model' }],
+          modelCandidates: [{ provider: 'opencode-go', model: 'deepseek-v4.1-flash', sourceUrl: 'https://openrouter.ai/models/deepseek-v4.1-flash' }],
         },
       ],
     }, h.execFor())
@@ -223,10 +233,10 @@ describe('session_bridge_bootstrap_roles', () => {
     assert.equal(result.workspaceCreated, true)
     assert.equal(result.sessions.length, 2)
     assert.equal(result.sessions[0].title, 'DSH - KT: Coordinator')
-    assert.equal(result.sessions[0].model, 'free-model')
+    assert.equal(result.sessions[0].model, 'beam-contributor')
     assert.equal(result.sessions[0].tier, 'free')
     assert.equal(result.sessions[1].title, 'DSH - KT: Pentester')
-    assert.equal(result.sessions[1].tier, 'subscription')
+    assert.equal(result.sessions[1].tier, 'low-cost')
     assert.deepEqual(h.created.map((item) => item.agentPreset), ['orchestrator', 'cybersecurity'])
     assert.equal(h.created.every((item) => item.workspaceId === 'ws-1' && !('cwd' in item)), true)
     assert.deepEqual(h.createdCwds, [cwd, cwd])
@@ -253,7 +263,7 @@ describe('session_bridge_bootstrap_roles', () => {
     assert.equal(h.userQuestions.calls.length, 2, 'one mode card + one batch roster approval card')
     assert.match(h.userQuestions.calls[1].questions[0].question, /DSH - KT: Coordinator/)
     assert.match(h.userQuestions.calls[1].questions[0].question, /Leader session title: DSH - KT: Leader/)
-    assert.match(h.userQuestions.calls[1].questions[0].question, /\$1 per million input OR output/)
+    assert.match(h.userQuestions.calls[1].questions[0].question, /default-deny owner-approved allowlist/)
   })
 
   it('infers a project code from the workspace name and shows it in the batch approval card', async () => {
@@ -264,7 +274,7 @@ describe('session_bridge_bootstrap_roles', () => {
     const h = makeBootstrapHarness({ leaderCwd: cwd })
     const result = await h.create({
       mode: 'automatic',
-      roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'free', model: 'free-model', isFree: true, sourceUrl: 'https://artificialanalysis.ai/' }] }],
+      roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-go', model: 'beam-contributor', sourceUrl: 'https://artificialanalysis.ai/' }] }],
     }, h.execFor())
     assert.equal(result.projectCode, 'KE01')
     assert.equal(result.projectCodeSource, 'inferred')
@@ -289,26 +299,30 @@ describe('session_bridge_bootstrap_roles', () => {
     assert.deepEqual(h.renamed, [{ sessionId: 'sess-leader', title: 'DSH - KT: Leader' }])
     assert.match(result.instructions, /Leader session title set to "DSH - KT: Leader"/)
     assert.match(result.instructions, /Automatic provisioning selected/)
-    assert.match(result.instructions, /free endpoints first/)
+    assert.match(result.instructions, /default-deny allowlist|owner-approved allowlisted/)
     assert.equal(h.userQuestions.calls.length, 1)
     assert.equal(h.created.length, 0)
   })
 
-  it('refuses over-cap, missing-pricing and Tester roster entries and applies nothing without approval', async () => {
+  it('refuses non-allowlisted, banned, excluded and Tester roster entries and applies nothing without approval', async () => {
     const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'kflow-bootstrap-'))
     tempDirs.push(cwd)
     await fs.writeFile(path.join(cwd, '.kentaur-flow.json'), JSON.stringify({ projectCode: 'KT' }))
     const h = makeBootstrapHarness({ leaderCwd: cwd })
     await assert.rejects(
       h.create({ mode: 'automatic', roles: [{ agentPreset: 'egm', modelCandidates: [{ provider: 'expensive', model: 'expensive-model', inputPricePerMillion: 2, outputPricePerMillion: 2 }] }] }, h.execFor()),
-      /exceeds the \$1\/1M input OR output cap/,
+      /default-deny allowlist policy.*not on the owner-approved allowlist/,
     )
     await assert.rejects(
-      h.create({ mode: 'automatic', roles: [{ agentPreset: 'egm', modelCandidates: [{ provider: 'paid', model: 'sub-model' }] }] }, h.execFor()),
-      /pricing evidence missing/,
+      h.create({ mode: 'automatic', roles: [{ agentPreset: 'egm', modelCandidates: [{ provider: 'opencode-go', model: 'gemini-4-argon' }] }] }, h.execFor()),
+      /unconditionally banned/,
     )
     await assert.rejects(
-      h.create({ mode: 'automatic', roles: [{ agentPreset: 'tester', modelCandidates: [{ provider: 'free', model: 'free-model', isFree: true }] }] }, h.execFor()),
+      h.create({ mode: 'automatic', roles: [{ agentPreset: 'egm', modelCandidates: [{ provider: 'opencode-zen-free', model: 'router-free' }] }] }, h.execFor()),
+      /excluded from KFlow routing/,
+    )
+    await assert.rejects(
+      h.create({ mode: 'automatic', roles: [{ agentPreset: 'tester', modelCandidates: [{ provider: 'opencode-go', model: 'beam-contributor' }] }] }, h.execFor()),
       /Tester is a QA-only subagent/,
     )
     const rejecting = makeBootstrapHarness({
@@ -320,14 +334,14 @@ describe('session_bridge_bootstrap_roles', () => {
       },
     })
     await assert.rejects(
-      rejecting.create({ mode: 'automatic', roles: [{ agentPreset: 'egm', modelCandidates: [{ provider: 'free', model: 'free-model', isFree: true, sourceUrl: 'https://artificialanalysis.ai/' }] }] }, rejecting.execFor()),
+      rejecting.create({ mode: 'automatic', roles: [{ agentPreset: 'egm', modelCandidates: [{ provider: 'opencode-go', model: 'beam-contributor', sourceUrl: 'https://artificialanalysis.ai/' }] }] }, rejecting.execFor()),
       /did not select exact "Approve"/,
     )
     assert.equal(rejecting.created.length, 0)
     assert.deepEqual(rejecting.renamed, [{ sessionId: 'sess-leader', title: 'DSH - KT: Leader' }])
   })
 
-  it('prefers paid-plan free endpoints, refuses excluded free routers and requires cited evidence', async () => {
+  it('prefers allowlisted zero-cost models, refuses excluded/banned/non-allowlisted routes and requires cited evidence', async () => {
     const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'kflow-bootstrap-'))
     tempDirs.push(cwd)
     await fs.writeFile(path.join(cwd, '.kentaur-flow.json'), JSON.stringify({ projectCode: 'KT' }))
@@ -337,23 +351,23 @@ describe('session_bridge_bootstrap_roles', () => {
       roles: [{
         agentPreset: 'orchestrator',
         modelCandidates: [
-          { provider: 'opencode-zen-free', model: 'router-free', isFree: true, sourceUrl: 'https://opencode.ai/docs/' },
-          { provider: 'other', model: 'other-free', isFree: true, sourceUrl: 'https://artificialanalysis.ai/' },
-          { provider: 'opencode-go', model: 'beam-contributor', isFree: true, sourceUrl: 'https://opencode.ai/docs/models/' },
+          { provider: 'opencode-zen-free', model: 'router-free', sourceUrl: 'https://opencode.ai/docs/' },
+          { provider: 'other', model: 'other-free', sourceUrl: 'https://artificialanalysis.ai/' },
+          { provider: 'opencode-go', model: 'beam-contributor', sourceUrl: 'https://opencode.ai/docs/models/' },
         ],
       }],
     }, h.execFor())
     assert.equal(result.sessions[0].provider, 'opencode-go')
     assert.equal(result.sessions[0].model, 'beam-contributor')
-    assert.equal(result.sessions[0].tier, 'subscription-free')
-    assert.match(result.sessions[0].policyReason, /free endpoint from owner-paid plan provider opencode-go/)
+    assert.equal(result.sessions[0].tier, 'free')
+    assert.match(result.sessions[0].policyReason, /owner-approved allowlisted free model/)
     assert.equal(h.selectedModels[0].selection.provider, 'opencode-go')
 
     const missingEvidence = makeBootstrapHarness({ leaderCwd: cwd })
     await assert.rejects(
       missingEvidence.create({
         mode: 'automatic',
-        roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-go', model: 'beam-contributor', isFree: true }] }],
+        roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-go', model: 'beam-contributor' }] }],
       }, missingEvidence.execFor()),
       /requires cited benchmarkEvidence or a trusted sourceUrl/,
     )
@@ -363,7 +377,7 @@ describe('session_bridge_bootstrap_roles', () => {
     await assert.rejects(
       untrustedEvidence.create({
         mode: 'automatic',
-        roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-go', model: 'beam-contributor', isFree: true, sourceUrl: 'https://untrusted.example/model' }] }],
+        roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-go', model: 'beam-contributor', sourceUrl: 'https://untrusted.example/model' }] }],
       }, untrustedEvidence.execFor()),
       /not a trusted benchmark source/,
     )
@@ -373,7 +387,7 @@ describe('session_bridge_bootstrap_roles', () => {
     await assert.rejects(
       excludedOnly.create({
         mode: 'automatic',
-        roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-zen-free', model: 'router-free', isFree: true, sourceUrl: 'https://opencode.ai/docs/' }] }],
+        roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-zen-free', model: 'router-free', sourceUrl: 'https://opencode.ai/docs/' }] }],
       }, excludedOnly.execFor()),
       /excluded from KFlow routing/,
     )

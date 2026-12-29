@@ -86,15 +86,15 @@ async function makeHarness({ rows, workspaceRegistry, workspaceRegistryFactory, 
 describe('session_bridge_verify_roles', () => {
   it('verifies matching role sessions and quarantines current-roster mismatches by rename-to-dot plus archive', async () => {
     const h = await makeHarness({ rows: [] })
-    const coordinator = rowFor({ sessionId: 'sess-coord', title: 'DSH - KT: Coordinator', preset: 'orchestrator', permission: 'read-only', cwd: h.cwd, provider: 'p', model: 'm' })
+    const coordinator = rowFor({ sessionId: 'sess-coord', title: 'DSH - KT: Coordinator', preset: 'orchestrator', permission: 'read-only', cwd: h.cwd, provider: 'opencode-go', model: 'beam-contributor' })
     const badDesigner = rowFor({ sessionId: 'sess-bad', title: 'DSH - KT: Designer', preset: 'egm', permission: 'danger-full-access', cwd: '/wrong/folder', provider: 'old', model: 'old-model' })
     h.state.push(coordinator, badDesigner)
     const result = await h.tools.session_bridge_verify_roles.execute({
       cwd: h.cwd,
       projectCode: 'KT',
       roles: [
-        { agentPreset: 'orchestrator', sessionId: 'sess-coord', provider: 'p', model: 'm' },
-        { agentPreset: 'designer', sessionId: 'sess-bad', provider: 'p', model: 'm' },
+        { agentPreset: 'orchestrator', sessionId: 'sess-coord', provider: 'opencode-go', model: 'beam-contributor' },
+        { agentPreset: 'designer', sessionId: 'sess-bad', provider: 'opencode-go', model: 'beam-contributor' },
       ],
     }, h.leaderExec)
     assert.equal(result.ok, false)
@@ -117,6 +117,7 @@ describe('session_bridge_verify_roles', () => {
     assert.ok(bad.mismatches.some((item) => /permission mismatch/.test(item)))
     assert.ok(bad.mismatches.some((item) => /provider mismatch/.test(item)))
     assert.ok(bad.mismatches.some((item) => /model mismatch/.test(item)))
+    assert.ok(bad.mismatches.some((item) => /model policy violation: old\/old-model is not on the owner-approved allowlist/.test(item)))
     assert.deepEqual(h.calls.rename, [{ sessionId: 'sess-bad', title: '.' }])
     assert.deepEqual(h.calls.archive, [{ sessionId: 'sess-bad', options: { stopActivity: true } }])
     assert.equal(h.state.find((item) => item.sessionId === 'sess-bad').projections.values.title, '.')
@@ -130,18 +131,18 @@ describe('session_bridge_verify_roles', () => {
     assert.equal(records[0].callerSessionId, 'sess-leader')
     assert.equal(records[0].quarantinedCount, 1)
     assert.equal(records[0].results.find((item) => item.sessionId === 'sess-bad').archived, true)
-    assert.deepEqual(records[0].results.find((item) => item.sessionId === 'sess-bad').mismatches.length, 5)
+    assert.deepEqual(records[0].results.find((item) => item.sessionId === 'sess-bad').mismatches.length, 6)
   })
 
   it('reports check-only mismatches without quarantining, rejects Leader self and non-Leader callers, and flags missing sessions', async () => {
     const h = await makeHarness({ rows: [] })
-    const wrongTitle = rowFor({ sessionId: 'sess-coord', title: 'Wrong title', preset: 'orchestrator', permission: 'read-only', cwd: h.cwd, provider: 'p', model: 'm' })
+    const wrongTitle = rowFor({ sessionId: 'sess-coord', title: 'Wrong title', preset: 'orchestrator', permission: 'read-only', cwd: h.cwd, provider: 'opencode-go', model: 'beam-contributor' })
     h.state.push(wrongTitle)
     const checkOnly = await h.tools.session_bridge_verify_roles.execute({
       cwd: h.cwd,
       projectCode: 'KT',
       quarantineMismatches: false,
-      roles: [{ agentPreset: 'orchestrator', sessionId: 'sess-coord', provider: 'p', model: 'm' }],
+      roles: [{ agentPreset: 'orchestrator', sessionId: 'sess-coord', provider: 'opencode-go', model: 'beam-contributor' }],
     }, h.leaderExec)
     assert.equal(checkOnly.allVerified, false)
     assert.equal(checkOnly.results[0].status, 'mismatch')
@@ -151,7 +152,7 @@ describe('session_bridge_verify_roles', () => {
 
     const missing = await h.tools.session_bridge_verify_roles.execute({
       cwd: h.cwd,
-      roles: [{ agentPreset: 'egm', sessionId: 'sess-missing', provider: 'p', model: 'm' }],
+      roles: [{ agentPreset: 'egm', sessionId: 'sess-missing', provider: 'opencode-go', model: 'beam-contributor' }],
     }, h.leaderExec)
     assert.equal(missing.results[0].status, 'not-found')
     assert.equal(missing.failedCount, 1)
@@ -209,11 +210,11 @@ describe('session_bridge_verify_roles', () => {
         }
       },
     })
-    h.state.push(rowFor({ sessionId: 'sess-coord', title: 'DSH - KE01: Coordinator', preset: 'orchestrator', permission: 'read-only', cwd: h.cwd, provider: 'p', model: 'm' }))
+    h.state.push(rowFor({ sessionId: 'sess-coord', title: 'DSH - KE01: Coordinator', preset: 'orchestrator', permission: 'read-only', cwd: h.cwd, provider: 'opencode-go', model: 'beam-contributor' }))
     const result = await h.tools.session_bridge_verify_roles.execute({
       cwd: h.cwd,
       projectCode: 'KE01',
-      roles: [{ agentPreset: 'orchestrator', sessionId: 'sess-coord', provider: 'p', model: 'm' }],
+      roles: [{ agentPreset: 'orchestrator', sessionId: 'sess-coord', provider: 'opencode-go', model: 'beam-contributor' }],
     }, h.leaderExec)
     assert.equal(result.allVerified, true)
     assert.equal(result.results[0].status, 'verified')
@@ -256,12 +257,12 @@ describe('session_bridge_verify_roles', () => {
         }
       },
     })
-    h.state.push(rowFor({ sessionId: 'sess-coord', title: 'DSH - KE01: Coordinator', preset: 'orchestrator', permission: 'read-only', cwd: h.cwd, provider: 'p', model: 'm' }))
+    h.state.push(rowFor({ sessionId: 'sess-coord', title: 'DSH - KE01: Coordinator', preset: 'orchestrator', permission: 'read-only', cwd: h.cwd, provider: 'opencode-go', model: 'beam-contributor' }))
     const checkOnly = await h.tools.session_bridge_verify_roles.execute({
       cwd: h.cwd,
       projectCode: 'KE01',
       quarantineMismatches: false,
-      roles: [{ agentPreset: 'orchestrator', sessionId: 'sess-coord', provider: 'p', model: 'm' }],
+      roles: [{ agentPreset: 'orchestrator', sessionId: 'sess-coord', provider: 'opencode-go', model: 'beam-contributor' }],
     }, h.leaderExec)
     assert.equal(checkOnly.allVerified, false)
     assert.equal(checkOnly.results[0].status, 'mismatch')
@@ -271,7 +272,7 @@ describe('session_bridge_verify_roles', () => {
     const repaired = await h.tools.session_bridge_verify_roles.execute({
       cwd: h.cwd,
       projectCode: 'KE01',
-      roles: [{ agentPreset: 'orchestrator', sessionId: 'sess-coord', provider: 'p', model: 'm' }],
+      roles: [{ agentPreset: 'orchestrator', sessionId: 'sess-coord', provider: 'opencode-go', model: 'beam-contributor' }],
     }, h.leaderExec)
     assert.equal(repaired.allVerified, true)
     assert.equal(created, 1)
@@ -293,11 +294,11 @@ describe('session_bridge_verify_roles', () => {
     const blocker = path.join(tmp, 'file-not-dir')
     await fs.writeFile(blocker, 'x')
     const h = await makeHarness({ rows: [], auditHome: blocker })
-    h.state.push(rowFor({ sessionId: 'sess-coord', title: 'DSH - KT: Coordinator', preset: 'orchestrator', permission: 'read-only', cwd: h.cwd, provider: 'p', model: 'm' }))
+    h.state.push(rowFor({ sessionId: 'sess-coord', title: 'DSH - KT: Coordinator', preset: 'orchestrator', permission: 'read-only', cwd: h.cwd, provider: 'opencode-go', model: 'beam-contributor' }))
     const result = await h.tools.session_bridge_verify_roles.execute({
       cwd: h.cwd,
       projectCode: 'KT',
-      roles: [{ agentPreset: 'orchestrator', sessionId: 'sess-coord', provider: 'p', model: 'm' }],
+      roles: [{ agentPreset: 'orchestrator', sessionId: 'sess-coord', provider: 'opencode-go', model: 'beam-contributor' }],
     }, h.leaderExec)
     assert.equal(result.allVerified, true)
     assert.equal(result.audit.recorded, false)
@@ -332,7 +333,7 @@ describe('session_bridge_verify_roles', () => {
 
   it('falls back to rename-to-dot and reports archive limitation on adapters without archiveSession', async () => {
     const h = await makeHarness({ rows: [] })
-    const openhandsRows = [rowFor({ sessionId: 'ohd-bad', title: 'OHD - KT: Designer', preset: 'egm', permission: 'read-only', cwd: h.cwd, provider: 'p', model: 'm' })]
+    const openhandsRows = [rowFor({ sessionId: 'ohd-bad', title: 'OHD - KT: Designer', preset: 'egm', permission: 'read-only', cwd: h.cwd, provider: 'opencode-go', model: 'beam-contributor' })]
     const renamed = []
     const fakeAdapter = {
       id: 'openhands',
@@ -355,7 +356,7 @@ describe('session_bridge_verify_roles', () => {
     const result = await h2.tools.session_bridge_verify_roles.execute({
       harness: 'openhands',
       cwd: h.cwd,
-      roles: [{ agentPreset: 'designer', sessionId: 'ohd-bad', provider: 'p', model: 'm' }],
+      roles: [{ agentPreset: 'designer', sessionId: 'ohd-bad', provider: 'opencode-go', model: 'beam-contributor' }],
     }, h2.leaderExec)
     assert.equal(result.allVerified, false)
     assert.equal(result.quarantinedCount, 1)

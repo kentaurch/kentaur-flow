@@ -62,14 +62,20 @@ token/cost savings and comparisons against other harnesses remain `NOT VERIFIED`
 
 ## Model pricing and quality evidence policy
 
-No model scores or prices are bundled. Leader (`kflow`) decides autonomous task-fit routing using
-live harness model lists plus cited evidence from artificialanalysis.ai, arena.ai, openrouter.ai,
-benchlm.ai and provider documentation. Policy order: free endpoints from configured owner-paid-plan
-providers (`opencode-go`, `commandcode`, any `qwen-token-plan` free endpoint) > other genuine free
-models > paid models explicitly covered by an owner-confirmed plan > cheapest paid within
-**$1 per 1M input OR output tokens** with cited pricing. Excluded free routers
-(`opencode-zen-free`/`dsh-opencode-free`) are never selected; missing pricing or plan evidence is
-refused. Leader and Coordinator apply session-local changes with `session_bridge_select_model`
-(required rationale/evidence, read-back, audit to `kflow-runs/model-routing-audit.jsonl` +
-`model-routing-evidence.json`); no human model approval card exists. Model benchmark/pricing claims
-in this repository are `NOT VERIFIED` unless rechecked live by the Leader at decision time.
+No model scores or prices beyond the owner-approved allowlist policy are bundled. The default-deny
+allowlist in `capabilities/model-routing.json` permits automatic routing only to
+`opencode-go/beam-contributor`, `opencode-go/iceman-contributor-free` (free/$0),
+`opencode-go/deepseek-v4.1-flash` ($0.15/$0.60 per 1M), and `opencode-go/hy4-flash`
+($0.07/$0.281 per 1M); stale aliases `beam-free`/`longcat-2.5-free` are not allowlisted.
+Anthropic/Claude, Google/Gemini and OpenAI/ChatGPT/GPT are unconditionally banned;
+`opencode-zen-free` (`dsh-opencode-free`) is excluded. Every other non-banned route is
+approval-required and blocked by default: Leader (`kflow`) must obtain three consecutive fresh UI
+confirmations for one named model + role + session + task/run showing reason and cost/usage impact;
+any abort fails closed. Confirmation issues a single-use 30-minute grant in
+`kflow-runs/model-approval-ledger.json` (audit: `model-approval-audit.jsonl`), enforced by the Host
+`llm/stream` guard. Leader and Coordinator apply allowlisted session-local changes with
+`session_bridge_select_model` (required rationale and cited evidence from artificialanalysis.ai,
+arena.ai, openrouter.ai, benchlm.ai or provider docs; read-back; audit to
+`kflow-runs/model-routing-audit.jsonl` + `model-routing-evidence.json`); Coordinator cannot request
+or approve exceptions. Model benchmark/pricing claims in this repository are `NOT VERIFIED` unless
+rechecked live at decision time.

@@ -207,10 +207,10 @@ function sameSelection(left, right) {
 export function bridgeErrorGuidance(error) {
   const text = `${error?.code ?? ''} ${error?.message ?? String(error)}`
   if (/HTTP\s*403|\b403\b|region|geographic|blocked route|forbidden/i.test(text)) {
-    return 'blocked route/region error: stop blind retries, report it verbatim to Leader; Leader/Coordinator switch to the next eligible policy model via session_bridge_select_model without human approval, or mark BLOCKED if none remains'
+    return 'blocked route/region error: stop blind retries, report it verbatim to Leader; Leader/Coordinator may switch to the next eligible owner-approved allowlisted model via session_bridge_select_model (non-allowlisted models require Leader-only triple human approval), or mark BLOCKED if none remains'
   }
   if (/context|token.{0,24}(limit|overflow|exceed)|max.{0,12}tokens/i.test(text)) {
-    return 'context-limit error: pause, request fresh context or switch to the next eligible policy model via Leader/Coordinator, and never fabricate output'
+    return 'context-limit error: pause, request fresh context or switch to the next eligible allowlisted policy model via Leader/Coordinator (non-allowlisted exceptions require Leader-only triple human approval), and never fabricate output'
   }
   if (/timeout|timed out|stall|wait-timeout/i.test(text)) {
     return 'stall/timeout: pause and report the observed state; retry bounded waits only, and never invent the missing reply'

@@ -186,8 +186,8 @@ chars, `3.23%` of 72,200 source bytes). Latest run values are stored in
 
 | Role | Preset | Subagents | Boundary |
 |---|---|---|---|
-| Leader | `kflow` (KFlow Mode) | Never | Read-only project tools + internet; ledger only; sole human interface; decides autonomous model routing; only role asking human questions/approval cards |
-| Coordinator | `orchestrator` (Orchestrator Mode) | Never | Read-only coordination, session creation/naming, assignments, evidence checks and autonomous model application; never shows human cards |
+| Leader | `kflow` (KFlow Mode) | Never | Read-only project tools + internet; ledger only; sole human interface; default-deny model routing and only role allowed to request triple-approved single-use exceptions; only role asking human questions/approval cards |
+| Coordinator | `orchestrator` (Orchestrator Mode) | Never | Read-only coordination, session creation/naming, assignments, evidence checks and allowlisted model application only; cannot request/approve exceptions; never shows human cards |
 | Designer | `designer` (Designer Mode) | 2+ parts | Read-only UI/layout specialist; Kentaur AI Studio evidence is mandatory |
 | Deep Scan Editor | `deep-scan-editor` (Standard Mode) | 2+ parts | Focused deep writer inside locked scope; default merge owner when both editors run |
 | Wide Scan Editor | `wide-scan-editor` (PTC Mode) | 2+ parts | Broad repo-wide/multi-file writer using programmatic tool calling or documented fallback |
@@ -229,10 +229,12 @@ chars, `3.23%` of 72,200 source bytes). Latest run values are stored in
   verification before asking auto vs manual role-session provisioning. Auto mode resolves the DSH
   workspace for the Leader folder (creating/registering it automatically when absent), creates role
   sessions with `workspaceId` inside that workspace after one approval card whose exact `Approve`
-  approves **creating role sessions only**, and refuses Ungrouped fallback; models are informational,
-  selected and applied automatically, and audited. Manual mode verifies human-provided session IDs
-  only; Leader selects models without asking human model questions. Project code is configured or
-  inferred from the workspace folder and shown for override.
+  approves **creating role sessions only**, and refuses Ungrouped fallback; allowlisted models are
+  informational, selected and applied automatically, and audited. Manual mode verifies
+  human-provided session IDs only; Leader selects allowlisted models without asking human model
+  questions (a non-allowlisted route requires the separate Leader-only triple approval flow with a
+  named task). Project code is configured or inferred from the workspace folder and shown for
+  override.
 - **Verification and quarantine:** `session_bridge_verify_roles` checks every current-roster session
   for preset, workspace cwd, DSH workspace membership, read-only boundary, routed
   model/provider/reasoning effort and title. A valid ungrouped current-roster session whose cwd
@@ -246,26 +248,45 @@ chars, `3.23%` of 72,200 source bytes). Latest run values are stored in
 - **Brainstorm gate:** only after role setup verifies does Leader ask for the goal/task and run
   scan-informed structured brainstorming with recommendations; human approval precedes G0 and
   Coordinator dispatch.
-- **Autonomous model authority:** Leader decides task-fit routing. **Leader and Coordinator
-  (`orchestrator`) may change any root role session model (including self/Coordinator/Leader)
-  directly** with `session_bridge_select_model` using a required `rationale` and cited
-  `benchmarkEvidence` (or cached evidence for that provider/model) plus applicable free/subscription/
-  pricing fields — **no human model approval prompt, `approvalRef`, `error` or DSH GUI step**.
-  Other roles cannot change models. Policy order from `capabilities/model-routing.json`:
-  **paid-plan provider free endpoints** (`opencode-go` `beam-contributor`/`iceman-contributor-free`,
-  `commandcode`, any `qwen-token-plan` free endpoint) > **other genuine free
-  models** > **subscription-covered paid** (explicit owner plan) > **cheapest paid** within
-  **$1 per 1M input OR output tokens** with cited pricing. `opencode-zen-free` (installed via
-  `dsh-opencode-free`) and free-router providers are always excluded; missing pricing/plan evidence
-  is refused. Trusted evidence sources: artificialanalysis.ai, arena.ai, openrouter.ai, benchlm.ai
-  and configured provider docs. Leader re-evaluates before tasks/phases, on task-category changes,
-  on quota/403/context/tool failures, and periodically; failures switch to the next eligible policy
-  model automatically or report `BLOCKED` if none remains. Changes are session-local, read-back
-  verified, and audited to `<DSH_HOME>/kflow-runs/model-routing-audit.jsonl` plus
+- **Default-deny model policy:** every role, subagent, default and harness route is blocked by
+  default. Only explicitly owner-approved allowlisted models run automatically:
+  `opencode-go/beam-contributor`, `opencode-go/iceman-contributor-free` (free/$0),
+  `opencode-go/deepseek-v4.1-flash` ($0.15/$0.60 per 1M), and `opencode-go/hy4-flash`
+  ($0.07/$0.281 per 1M); stale aliases `beam-free`/`longcat-2.5-free` are not allowlisted.
+  Anthropic/Claude, Google/Gemini and OpenAI/ChatGPT/GPT vendors are unconditionally banned for
+  every role, subagent, default and harness route; `opencode-zen-free` (installed via
+  `dsh-opencode-free`) is excluded. Subscription-tier bypasses, missing-pricing allowances,
+  price-cap heuristics and automatic expensive fallbacks are removed. **Leader and Coordinator
+  (`orchestrator`) may apply allowlisted root-session model changes (including self/Coordinator/
+  Leader)** with `session_bridge_select_model` using required `rationale` and cited
+  `benchmarkEvidence` (or cached evidence for that provider/model); Coordinator can create sessions
+  only with allowlisted models and can apply allowlisted changes but cannot request/approve
+  non-allowlisted exceptions. Other roles cannot change models. Trusted evidence sources:
+  artificialanalysis.ai, arena.ai, openrouter.ai, benchlm.ai and configured provider docs. Leader
+  re-evaluates before tasks/phases, on task-category changes, on quota/403/context/tool failures,
+  and periodically; failures switch to the next allowlisted task-fit model automatically or report
+  `BLOCKED` if none remains. Changes are session-local, read-back verified, and audited to
+  `<DSH_HOME>/kflow-runs/model-routing-audit.jsonl` plus
   `<DSH_HOME>/kflow-runs/model-routing-evidence.json`; bootstrap assignments are audited too.
-  Provider account privacy/region restrictions can still refuse an otherwise eligible free endpoint
-  (for example OpenCode Go requires opting in to training-data endpoints for its free models); on a
-  runtime refusal, switch to the next eligible policy model and record the provider error.
+  Provider account privacy/region restrictions can still refuse an allowlisted free endpoint (for
+  example OpenCode Go requires opting in to training-data endpoints for its free models); record
+  the provider error and switch to the next allowlisted model.
+- **Leader-only triple-approved exceptions:** every other non-banned, non-allowlisted route (for
+  example `commandcode` or `qwen-token-plan`) is blocked by default and requires Leader (`kflow`) to
+  call `session_bridge_select_model` with a named `taskId`, reason and cost/usage impact. The tool
+  shows three consecutive fresh UI confirmation cards naming the model, target role, session,
+  task/run, reason and cost impact; all three must select exact `Approve`. Any No, cancel, timeout,
+  custom text, skipped card or unavailable UI aborts with no model change. Confirmation issues a
+  single-use expiring grant (30-minute TTL; policy hard-floored to approver `kflow` and >=3
+  confirmations) in the shared ledger `<DSH_HOME>/kflow-runs/model-approval-ledger.json`, activated
+  only after selection read-back; approval and refusal events are written to
+  `<DSH_HOME>/kflow-runs/model-approval-audit.jsonl`. The Host `llm/stream` waterfall guard enforces
+  the primary gate synchronously: banned/excluded routes are always refused; allowlisted routes
+  pass; any other route requires an active or consumed grant matching exact session, role and
+  provider/model, failing closed on missing live session/role, ungated route, ledger/corruption,
+  expiry or mismatch. The first matching stream consumes activation; only follow-up streams with
+  the same exact binding are allowed until expiry; reuse for another session/role/model/task is
+  refused. Coordinator and all other roles cannot request or approve exceptions.
 - **Sole-Leader human interface:** only Leader (`kflow`) may call `ask_user_question` or display any
   human question/approval card; Host guards hide/refuse `ask_user_question` in every non-Leader
   preset and only `preset-kflow` mounts the ask-user tool. Non-Leader roles return a structured
@@ -280,7 +301,8 @@ chars, `3.23%` of 72,200 source bytes). Latest run values are stored in
   `playwright_target_approve({ target, sessionId: <QA root id> })`; approval is stored for the QA
   session (inherited by Tester), expires per TTL, and still enforces blocked-port/host/non-public
   safety checks. Denied/unavailable target -> QA records live UI/smoke checks `BLOCKED` and
-  continues.
+  continues. Model exception cards for a non-allowlisted route are also Leader-only and require
+  three consecutive fresh exact `Approve` selections; any abort fails closed with no grant.
 
 ## Native Flow Graph, Keeper and Trainer tools
 

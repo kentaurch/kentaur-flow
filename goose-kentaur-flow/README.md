@@ -63,11 +63,17 @@ defaults to `custodian`), `KENTAUR_FLOW_WORKSPACE` (workspace override).
 - Session startup order: Leader auto-detects and reviews the active workspace (never asks for a
   directory when the workspace is known), asks one confirmation, canonicalizes its own title to
   `(Harness Code) - (Project Code): Leader` where rename tools exist, asks auto vs manual
-  role-session provisioning, then selects policy-compliant task-fit models automatically with cited
-  benchmark/provider-doc evidence (paid-plan provider free endpoints > other free > subscription
-  covered paid > cheapest paid within $1/1M input OR output; `opencode-zen-free`/free routers
-  excluded; missing pricing refused; no human model-choice question). One batch approval card
-  approves creating role sessions only; models are automatic/audited where Host tooling exists.
+  role-session provisioning, then selects only owner-approved allowlisted task-fit models
+  automatically with cited benchmark/provider-doc evidence (`opencode-go` `beam-contributor`,
+  `iceman-contributor-free`, `deepseek-v4.1-flash`, `hy4-flash`; stale aliases excluded;
+  Anthropic/Claude, Google/Gemini and OpenAI/ChatGPT/GPT banned; `opencode-zen-free` excluded;
+  every other route is approval-required and blocked; no human allowlisted-model-choice question).
+  One batch approval card approves creating role sessions only; allowlisted models are
+  automatic/audited where Host tooling exists. A non-allowlisted, non-banned route requires Leader
+  only + named `taskId`, three consecutive fresh UI cards (model/role/session/task/reason/cost
+  impact) each returning exact `Approve` (any abort fails closed), and a single-use 30-minute grant
+  in `model-approval-ledger.json` audited in `model-approval-audit.jsonl`, enforced by the Host
+  `llm/stream` guard; Coordinator cannot request or approve exceptions.
   Each role session must be created/attached inside the resolved workspace (auto-created if
   missing, never Ungrouped), then verified for preset/cwd/permission/model/title/workspace
   membership before Leader asks the goal and approves a scan-informed brainstorm before

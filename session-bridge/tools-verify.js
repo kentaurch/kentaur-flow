@@ -12,7 +12,8 @@ import path from 'node:path'
 
 import { buildRoleSessionTitle, inferProjectCode, resolveProjectCode, roleTitleForPreset, validateProjectCode } from './naming.js'
 import { appendRoleVerificationAudit } from './role-audit.js'
-import { isExcludedProvider } from './model-policy.js'
+import { classifyModelRoute, loadModelRoutingPolicy } from './model-policy.js'
+import { findValidModelApprovalSync } from './model-approval-ledger.js'
 import { requireNonEmptyString, ToolInputError } from './tool-shared.js'
 
 const READ_ONLY_ROLE_PRESETS = new Set([
@@ -40,8 +41,14 @@ function normalizeRoleEntry(entry, index) {
   const provider = optionalString(entry.provider, `roles[${index}].provider`, 200)
   const model = optionalString(entry.model, `roles[${index}].model`, 200)
   if ((provider === null) !== (model === null)) throw new ToolInputError(`roles[${index}]: provider and model must be provided together`)
-  if (provider !== null && isExcludedProvider(provider)) {
-    throw new ToolInputError(`roles[${index}].provider ${provider} is excluded from KFlow routing; select an eligible model before verification`)
+  if (provider !== null) {
+    const classification = classifyModelRoute({ provider, model }, { policy: loadModelRoutingPolicy() })
+    if (classification.status === 'banned') {
+      throw new ToolInputError(`roles[${index}] model route ${provider}/${model} is unconditionally banned: ${classification.policyReason}`)
+    }
+    if (classification.status === 'excluded') {
+      throw new ToolInputError(`roles[${index}].provider ${provider} is excluded from KFlow routing; select an eligible allowlisted model or a Leader-approved exception before verification`)
+    }
   }
   const reasoningEffort = optionalString(entry.reasoningEffort, `roles[${index}].reasoningEffort`, 100)
   if (reasoningEffort !== null && (provider === null || model === null)) {
@@ -109,7 +116,7 @@ export function createVerifyTools(context) {
       name: 'session_bridge_verify_roles',
       description:
         'Leader (kflow) only: verify current-roster root role sessions for the expected agent preset, workspace cwd, permission boundary, ' +
-        'approved provider/model/reasoningEffort and naming title when projectCode is provided. Automatically quarantine mismatched current-roster ' +
+        'approved provider/model/reasoningEffort (owner-approved allowlist; non-allowlisted requires an active Leader-approved exception grant) and naming title when projectCode is provided. Automatically quarantine mismatched current-roster ' +
         'sessions by renaming the title to "." and archiving where supported (DSH workspaceRegistry archive when available); never quarantines ' +
         'the Leader session itself or unrelated sessions not in the roster. Returns per-role results and blocks dispatch until all roles verify.',
       parameters: {
@@ -340,8 +347,24 @@ export function createVerifyTools(context) {
           if (role.provider !== null && row.provider !== role.provider) {
             mismatches.push(`provider mismatch: expected ${role.provider}, got ${row.provider ?? 'unknown'}`)
           }
-          if (typeof row.provider === 'string' && isExcludedProvider(row.provider)) {
-            mismatches.push(`provider policy violation: ${row.provider} is excluded from KFlow routing`)
+          if (typeof row.provider === 'string' && typeof row.model === 'string') {
+            const actualPolicy = loadModelRoutingPolicy()
+            const actualClassification = classifyModelRoute({ provider: row.provider, model: row.model }, { policy: actualPolicy })
+            if (actualClassification.status === 'banned') {
+              mismatches.push(`model policy violation: ${row.provider}/${row.model} is banned (${actualClassification.bannedVendor?.label ?? 'banned vendor'})`)
+            } else if (actualClassification.status === 'excluded') {
+              mismatches.push(`provider policy violation: ${row.provider} is excluded from KFlow routing`)
+            } else if (actualClassification.status === 'approval-required') {
+              const grant = findValidModelApprovalSync({
+                provider: row.provider,
+                model: row.model,
+                role: row.agentPreset ?? role.agentPreset,
+                sessionId: role.sessionId,
+              }, { env: context.deps?.env ?? process.env })
+              if (!grant) {
+                mismatches.push(`model policy violation: ${row.provider}/${row.model} is not on the owner-approved allowlist and has no active Leader-approved exception grant`)
+              }
+            }
           }
           if (role.model !== null && row.model !== role.model) {
             mismatches.push(`model mismatch: expected ${role.model}, got ${row.model ?? 'unknown'}`)

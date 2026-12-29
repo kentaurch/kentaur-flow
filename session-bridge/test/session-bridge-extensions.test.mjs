@@ -22,6 +22,7 @@ import {
   formatModelSelection,
   redactSecrets,
 } from '../tools.js'
+import { listModelApprovalGrants } from '../model-approval-ledger.js'
 
 const SELF_EXEC = { signal: new AbortController().signal, agent: { id: 'sess-self', session: { id: 'sess-self' }, ctx: {} } }
 const MOCK_SECRET = ['sk', 'bridgeextensionsecret1234567890'].join('-')
@@ -60,6 +61,8 @@ const DEFAULT_CATALOG = {
         },
         { id: 'hy4-flash', name: 'HY4 Flash' },
         { id: 'beam-contributor', name: 'Beam Free' },
+        { id: 'gemini-4-argon', name: 'Gemini 4 Argon' },
+        { id: 'extra-model', name: 'Extra Non-Allowlisted Model' },
       ],
     },
     {
@@ -301,10 +304,12 @@ describe('extension inventory', () => {
     assert.equal(tools.session_bridge_select_model.parameters.required.includes('rationale'), true)
     assert.equal(tools.session_bridge_select_model.parameters.properties.benchmarkEvidence.type, 'array')
     assert.equal(tools.session_bridge_select_model.parameters.properties.taskProfile.type, 'string')
+    assert.equal(tools.session_bridge_select_model.parameters.properties.taskId.type, 'string')
+    assert.equal(tools.session_bridge_select_model.parameters.properties.subscriptionCovered, undefined)
     assert.equal(tools.session_bridge_create.parameters.properties.projectCode.type, 'string')
     assert.equal(tools.session_bridge_list.parameters.properties.harness.type, 'string')
     assert.equal(tools.session_bridge_rename.timeoutMs, undefined, 'human rename approval must not expire at 30s')
-    assert.equal(tools.session_bridge_select_model.timeoutMs, 30000, 'Leader/Coordinator apply model changes without a human prompt')
+    assert.equal(tools.session_bridge_select_model.timeoutMs, undefined, 'non-allowlisted exceptions use triple human approval cards that must not expire at 30s')
     assert.equal(tools.session_bridge_send.timeoutMs, undefined, 'human send-guard approval must not expire at 30s')
     assert.equal(tools.session_bridge_inspect.timeoutMs, 30000)
   })
@@ -639,25 +644,35 @@ describe('session_bridge_rename authorization', () => {
 })
 
 describe('session_bridge_models and session_bridge_select_model', () => {
-  it('lists provider groups, reasoning efforts, defaults, policy and failures', async () => {
+  it('lists only owner-approved allowlisted models with reasoning efforts, defaults, policy and failures', async () => {
     const { tools, calls } = makeTools()
     const result = await tools.session_bridge_models.execute({}, SELF_EXEC)
     assert.equal(result.defaultProvider, 'opencode-go')
     assert.equal(result.defaultModel, 'deepseek-v4.1-flash')
     assert.equal(result.defaultReasoningEffort, 'max')
-    assert.equal(result.groups.length, 2)
-    assert.equal(result.groups[0].paidPlanProvider, true)
-    assert.match(result.groups[0].plan, /owner-confirmed paid subscription/)
+    assert.equal(result.groups.length, 1)
+    assert.equal(result.groups[0].id, 'opencode-go')
+    assert.equal(result.groups[0].paidPlanProvider, false)
+    assert.equal(result.groups[0].plan, null)
+    assert.deepEqual(result.groups[0].models.map((model) => model.id), ['deepseek-v4.1-flash', 'hy4-flash', 'beam-contributor'])
     assert.equal(result.groups[0].models[0].freeHint, false)
+    assert.equal(result.groups[0].models[0].tier, 'low-cost')
+    assert.equal(result.groups[0].models[0].ownerApproved, true)
+    assert.equal(result.groups[0].models[1].freeHint, false)
+    assert.equal(result.groups[0].models[1].tier, 'low-cost')
     assert.equal(result.groups[0].models[2].freeHint, true)
+    assert.equal(result.groups[0].models[2].tier, 'free')
     assert.deepEqual(result.groups[0].models[0].reasoningEfforts, ['max', 'high'])
     assert.equal(result.groups[0].models[0].defaultReasoningEffort, 'max')
     assert.deepEqual(result.groups[0].models[1].reasoningEfforts, [])
     assert.equal(result.groups[0].models[1].defaultReasoningEffort, null)
     assert.deepEqual(result.failures, [{ id: 'broken', name: 'Broken Provider', message: 'HTTP 403' }])
-    assert.equal(result.routingPolicy.costCapUsdPerMillionInputOrOutput, 1)
+    assert.equal(result.routingPolicy.costCapUsdPerMillionInputOrOutput, undefined)
+    assert.equal(result.routingPolicy.paidSubscriptionProviders, undefined)
+    assert.equal(result.routingPolicy.defaultDeny, true)
+    assert.equal(result.routingPolicy.approval.confirmations, 3)
+    assert.equal(result.routingPolicy.approval.approverPreset, 'kflow')
     assert.match(result.routingPolicy.excludedProviders['opencode-zen-free'], /Free-router/)
-    assert.equal(result.routingPolicy.paidSubscriptionProviders['opencode-go'].freeEndpoints.includes('beam-contributor'), true)
     assert.ok(result.routingPolicy.taskProfiles['leader-verification'])
     assert.ok(result.routingPolicy.benchmarkSources.includes('artificialanalysis.ai'))
     assert.ok(result.routingPolicy.providerDocSources.includes('opencode.ai'))
@@ -669,9 +684,10 @@ describe('session_bridge_models and session_bridge_select_model', () => {
     )
   })
 
-  it('marks excluded free-router provider groups explicitly in the model catalog', async () => {
+  it('omits banned, excluded and non-allowlisted models and clears non-allowlisted defaults from the selectable catalog', async () => {
     const catalog = {
       ...DEFAULT_CATALOG,
+      default: { provider: 'commandcode', model: 'cc-model', reasoningEffort: 'default' },
       groups: [
         ...DEFAULT_CATALOG.groups,
         { id: 'opencode-zen-free', name: 'OpenCode Zen Free', models: [{ id: 'router-free', name: 'Router Free' }] },
@@ -679,10 +695,11 @@ describe('session_bridge_models and session_bridge_select_model', () => {
     }
     const { tools } = makeTools({ modelCatalog: catalog })
     const result = await tools.session_bridge_models.execute({}, SELF_EXEC)
-    const excluded = result.groups.find((group) => group.id === 'opencode-zen-free')
-    assert.equal(excluded.excluded, true)
-    assert.match(excluded.excludedReason, /excluded from KFlow routing/i)
-    assert.equal(excluded.models[0].freeHint, true)
+    assert.equal(result.defaultProvider, null)
+    assert.equal(result.defaultModel, null)
+    assert.equal(result.defaultReasoningEffort, null)
+    assert.deepEqual(result.groups.map((group) => group.id), ['opencode-go'])
+    assert.deepEqual(result.groups[0].models.map((model) => model.id), ['deepseek-v4.1-flash', 'hy4-flash', 'beam-contributor'])
   })
 
   it('lets Leader change its session-local model/effort with cited evidence, audit and no approval or global selectModel', async () => {
@@ -694,8 +711,6 @@ describe('session_bridge_models and session_bridge_select_model', () => {
       reasoningEffort: 'max',
       rationale: 'Leader verification needs strong reasoning and tool use',
       benchmarkEvidence: [EVIDENCE],
-      subscriptionCovered: true,
-      subscriptionPlan: 'owner-confirmed paid subscription',
     }, execFor('sess-self', 'kflow'))
     assert.equal(result.harness, 'dsh')
     assert.equal(result.harnessCode, 'DSH')
@@ -707,7 +722,11 @@ describe('session_bridge_models and session_bridge_select_model', () => {
     assert.equal(result.previousProvider, 'opencode-go')
     assert.equal(result.previousModel, 'old-model')
     assert.equal(result.previousReasoningEffort, 'high')
-    assert.equal(result.tier, 'subscription')
+    assert.equal(result.tier, 'low-cost')
+    assert.equal(result.policyStatus, 'allowed')
+    assert.equal(result.modelApproval.required, false)
+    assert.equal(result.modelApproval.status, 'not-required')
+    assert.equal(result.modelApproval.grantId, null)
     assert.equal(result.taskProfile, 'leader-verification')
     assert.equal(result.rationale, 'Leader verification needs strong reasoning and tool use')
     assert.equal(result.localOnly, true)
@@ -726,7 +745,7 @@ describe('session_bridge_models and session_bridge_select_model', () => {
     assert.equal(auditLines[0].type, 'model-selection')
     assert.equal(auditLines[0].actor, 'kflow')
     assert.equal(auditLines[0].targetRole, 'kflow')
-    assert.equal(auditLines[0].tier, 'subscription')
+    assert.equal(auditLines[0].tier, 'low-cost')
     assert.equal(auditLines[0].rationale, 'Leader verification needs strong reasoning and tool use')
     assert.equal(auditLines[0].benchmarkEvidence.length, 1)
     assert.equal(auditLines[0].evidenceKeys[0], 'opencode-go/deepseek-v4.1-flash')
@@ -734,53 +753,49 @@ describe('session_bridge_models and session_bridge_select_model', () => {
     assert.match(cache.models['opencode-go/deepseek-v4.1-flash'].sources[0].sourceUrl, /artificialanalysis\.ai/)
   })
 
-  it('lets Coordinator and Leader change any root session directly and accepts cached cited evidence', async () => {
+  it('lets Coordinator and Leader change any root session directly to allowlisted models and accepts cached cited evidence', async () => {
     const questions = mockUserQuestions()
     const list = () => ({ items: [row({ sessionId: 'sess-target' }), leaderRow()] })
     const { tools, calls } = makeTools({ list, userQuestions: questions })
     const coordinator = execFor('sess-coordinator', 'orchestrator')
     const first = await tools.session_bridge_select_model.execute({
       sessionId: 'sess-target',
-      provider: 'commandcode',
-      model: 'cc-model',
-      reasoningEffort: 'default',
-      rationale: 'Coordinator applies task-fit model for deep-scan work',
+      provider: 'opencode-go',
+      model: 'beam-contributor',
+      rationale: 'Coordinator applies task-fit allowlisted model for deep-scan work',
       benchmarkEvidence: [EVIDENCE],
-      subscriptionCovered: true,
-      subscriptionPlan: 'owner-confirmed paid subscription',
     }, coordinator)
     assert.equal(first.actor, 'orchestrator')
     assert.equal(first.sessionId, 'sess-target')
-    assert.equal(first.model, 'cc-model')
-    assert.equal(first.tier, 'subscription')
+    assert.equal(first.model, 'beam-contributor')
+    assert.equal(first.tier, 'free')
+    assert.equal(first.policyStatus, 'allowed')
     assert.equal(first.taskProfile, 'orchestration')
     assert.equal(first.audit.recorded, true)
     assert.equal(first.audit.error, null)
     assert.deepEqual(calls.modelSelect.at(-1), {
       sessionId: 'sess-target',
-      selection: { provider: 'commandcode', model: 'cc-model', reasoningEffort: 'default' },
+      selection: { provider: 'opencode-go', model: 'beam-contributor' },
     })
     assert.equal(calls.selectModel.length, 0, 'global default model selection is never called')
 
     const leader = execFor('sess-leader', 'kflow')
     const second = await tools.session_bridge_select_model.execute({
       sessionId: 'sess-target',
-      provider: 'commandcode',
-      model: 'cc-model',
+      provider: 'opencode-go',
+      model: 'beam-contributor',
       rationale: 'Leader re-checks cached benchmark evidence and keeps the route',
-      subscriptionCovered: true,
-      subscriptionPlan: 'owner-confirmed paid subscription',
     }, leader)
     assert.equal(second.actor, 'kflow')
     assert.equal(second.audit.recorded, true)
     assert.equal(second.taskProfile, 'orchestration')
-    assert.equal(second.model, 'cc-model')
-    assert.equal(questions.calls.length, 0, 'no human prompt is opened for Leader/Coordinator model changes')
+    assert.equal(second.model, 'beam-contributor')
+    assert.equal(questions.calls.length, 0, 'no human prompt is opened for allowlisted Leader/Coordinator model changes')
     const auditLines = (await fs.readFile(second.audit.path, 'utf8')).trim().split('\n').map((line) => JSON.parse(line))
     assert.equal(auditLines.length, 2)
     assert.equal(auditLines[1].actor, 'kflow')
     assert.equal(auditLines[1].benchmarkEvidence.length, 1)
-    assert.equal(auditLines[1].evidenceKeys[0], 'commandcode/cc-model')
+    assert.equal(auditLines[1].evidenceKeys[0], 'opencode-go/beam-contributor')
   })
 
   it('infers free endpoints, supports omitted effort, and rejects missing/unsafe/untrusted or excluded policy inputs', async () => {
@@ -792,22 +807,23 @@ describe('session_bridge_models and session_bridge_select_model', () => {
       benchmarkEvidence: [EVIDENCE],
     }, execFor('sess-self', 'kflow'))
     assert.equal(free.reasoningEffort, null)
-    assert.equal(free.tier, 'subscription-free')
-    assert.match(free.policyReason, /free endpoint from owner-paid plan provider opencode-go/)
+    assert.equal(free.tier, 'free')
+    assert.match(free.policyReason, /owner-approved allowlisted free model/)
     assert.deepEqual(calls.modelSelect[0].selection, { provider: 'opencode-go', model: 'beam-contributor' })
 
     const fresh = makeTools()
     const rejects = [
       [{ provider: 'opencode-go', model: 'beam-contributor', benchmarkEvidence: [EVIDENCE] }, /rationale/],
-      [{ provider: 'opencode-go', model: 'deepseek-v4.1-flash', rationale: 'fit', subscriptionCovered: true, subscriptionPlan: 'owner-confirmed paid subscription' }, /benchmarkEvidence/],
+      [{ provider: 'opencode-go', model: 'deepseek-v4.1-flash', rationale: 'fit' }, /benchmarkEvidence/],
       [{ provider: 'opencode-go', model: 'beam-contributor', rationale: 'fit', taskProfile: 'nonexistent-profile', benchmarkEvidence: [EVIDENCE] }, /unknown taskProfile/],
       [{ provider: 'opencode-zen-free', model: 'router-free', isFree: true, rationale: 'fit', benchmarkEvidence: [EVIDENCE] }, /excluded from KFlow routing/],
+      [{ provider: 'opencode-go', model: 'gemini-4-argon', rationale: 'fit', benchmarkEvidence: [EVIDENCE] }, /unconditionally banned/],
       [{ provider: 'opencode-go', model: 'beam-contributor', rationale: 'fit', benchmarkEvidence: [{ sourceUrl: 'https://untrusted.example/model', summary: 'bad' }] }, /not a trusted benchmark source/],
       [{ provider: 'opencode-go', model: 'beam-contributor', rationale: `leak ${MOCK_SECRET}`, benchmarkEvidence: [EVIDENCE] }, /secret-shaped/],
       [{ provider: 'opencode-go', model: 'beam-contributor', rationale: 'fit', benchmarkEvidence: [{ sourceUrl: 'https://openrouter.ai/models/x', summary: `token ${MOCK_SECRET}` }] }, /secret-shaped/],
-      [{ provider: 'missing', model: 'x', isFree: true, rationale: 'fit', benchmarkEvidence: [EVIDENCE] }, /not in the current model catalog/],
-      [{ provider: 'opencode-go', model: 'missing', isFree: true, rationale: 'fit', benchmarkEvidence: [EVIDENCE] }, /not available under provider/],
-      [{ provider: 'opencode-go', model: 'hy4-flash', reasoningEffort: 'max', rationale: 'fit', benchmarkEvidence: [EVIDENCE], subscriptionCovered: true, subscriptionPlan: 'owner-confirmed paid subscription' }, /not supported/],
+      [{ provider: 'missing', model: 'x', isFree: true, rationale: 'fit', benchmarkEvidence: [EVIDENCE], taskId: 'run-1' }, /not in the current model catalog/],
+      [{ provider: 'opencode-go', model: 'missing', isFree: true, rationale: 'fit', benchmarkEvidence: [EVIDENCE], taskId: 'run-1' }, /not available under provider/],
+      [{ provider: 'opencode-go', model: 'hy4-flash', reasoningEffort: 'max', rationale: 'fit', benchmarkEvidence: [EVIDENCE] }, /not supported/],
     ]
     for (const [args, pattern] of rejects) {
       await assert.rejects(
@@ -853,7 +869,7 @@ describe('session_bridge_models and session_bridge_select_model', () => {
     await assert.rejects(
       tools.session_bridge_select_model.execute({
         provider: 'opencode-go', model: 'deepseek-v4.1-flash', reasoningEffort: 'max',
-        rationale: 'fit', benchmarkEvidence: [EVIDENCE], subscriptionCovered: true, subscriptionPlan: 'owner-confirmed paid subscription',
+        rationale: 'fit', benchmarkEvidence: [EVIDENCE],
       }, execFor('sess-self', 'kflow')),
       (error) => error instanceof ToolInputError && /read-back mismatch/.test(error.message),
     )
@@ -898,6 +914,206 @@ describe('session_bridge_models and session_bridge_select_model', () => {
     assert.equal(applied.audit.recorded, false)
     assert.equal(typeof applied.audit.error, 'string')
     assert.equal(applied.audit.error.length > 0, true)
+  })
+
+  it('requires three consecutive fresh Leader confirmations and records an audited single-use exception grant', async () => {
+    const questions = choose('Approve')
+    const { tools, calls } = makeTools({ userQuestions: questions })
+    const result = await tools.session_bridge_select_model.execute({
+      provider: 'opencode-go',
+      model: 'extra-model',
+      rationale: 'Leader needs a non-allowlisted model for one named task',
+      benchmarkEvidence: [EVIDENCE],
+      inputPricePerMillion: 3,
+      outputPricePerMillion: 15,
+      taskId: 'run-leader-1',
+    }, execFor('sess-self', 'kflow'))
+    assert.equal(result.modelApproval.required, true)
+    assert.equal(result.modelApproval.status, 'approved')
+    assert.equal(result.modelApproval.confirmations, 3)
+    assert.equal(result.modelApproval.role, 'kflow')
+    assert.equal(result.modelApproval.taskId, 'run-leader-1')
+    assert.match(result.modelApproval.grantId, /^mg-/)
+    assert.equal(result.policyStatus, 'approval-required')
+    assert.equal(result.tier, 'exception')
+    assert.match(result.modelApproval.costImpact, /input \$3 \/ 1M tokens, output \$15 \/ 1M tokens/)
+    assert.equal(questions.calls.length, 3)
+    for (const [index, request] of questions.calls.entries()) {
+      assert.equal(request.agent.id, 'sess-self')
+      assert.equal(request.questions[0].id, `model-exception-approval-${index + 1}`)
+      assert.equal(request.questions[0].header, `Approve model exception ${index + 1}/3`)
+      assert.match(request.questions[0].question, /opencode-go\/extra-model/)
+      assert.match(request.questions[0].question, /Role: kflow/)
+      assert.match(request.questions[0].question, /Task\/run: run-leader-1/)
+      assert.match(request.questions[0].question, /Reason: Leader needs a non-allowlisted model for one named task/)
+      assert.match(request.questions[0].question, /Cost\/usage impact: input \$3 \/ 1M tokens, output \$15 \/ 1M tokens/)
+      assert.match(request.questions[0].question, /single-use exception bound to this named model, role, session and task\/run for 30 minutes/)
+      assert.deepEqual(request.questions[0].options.map((option) => option.label), ['Approve', 'No'])
+    }
+    assert.equal(calls.modelSelect.length, 1)
+    assert.deepEqual(calls.modelSelect[0], {
+      sessionId: 'sess-self',
+      selection: { provider: 'opencode-go', model: 'extra-model' },
+    })
+    const grants = listModelApprovalGrants({ env: process.env })
+    assert.equal(grants.length, 1)
+    assert.equal(grants[0].id, result.modelApproval.grantId)
+    assert.equal(grants[0].status, 'active')
+    assert.equal(grants[0].provider, 'opencode-go')
+    assert.equal(grants[0].model, 'extra-model')
+    assert.equal(grants[0].role, 'kflow')
+    assert.equal(grants[0].sessionId, 'sess-self')
+    assert.equal(grants[0].taskId, 'run-leader-1')
+    assert.equal(grants[0].approvedBy, 'kflow')
+    assert.equal(grants[0].confirmations, 3)
+    assert.ok(Date.parse(grants[0].expiresAt) > Date.parse(grants[0].issuedAt))
+    const auditPath = path.join(auditRoot, 'model-approval-audit.jsonl')
+    const records = (await fs.readFile(auditPath, 'utf8')).trim().split('\n').map((line) => JSON.parse(line))
+    assert.deepEqual(records.map((record) => record.type), [
+      'approval-requested', 'approval-confirmed', 'approval-confirmed', 'approval-confirmed', 'grant-issued', 'grant-activated',
+    ])
+    assert.equal(records[0].confirmationsRequired, 3)
+    assert.equal(records[0].ttlMinutes, 30)
+    assert.equal(records[3].step, 3)
+  })
+
+  it('aborts exception approval on No, custom text, timeout/no answer, UI error or unavailable UI with no model change or grant', async () => {
+    const baseArgs = {
+      provider: 'opencode-go',
+      model: 'extra-model',
+      rationale: 'one named exception',
+      benchmarkEvidence: [EVIDENCE],
+      taskId: 'run-abort-1',
+    }
+    const scenarios = [
+      {
+        name: 'No at second confirmation',
+        makeQuestions: () => {
+          let call = 0
+          return mockUserQuestions((request) => {
+            call += 1
+            return { answers: [{ id: request.questions[0].id, selected: [call === 1 ? 'Approve' : 'No'] }] }
+          })
+        },
+        pattern: /not approved at confirmation 2\/3.*human selected "No"/,
+        cards: 2,
+        auditOutcome: 'selected-No',
+      },
+      {
+        name: 'custom text',
+        makeQuestions: () => mockUserQuestions((request) => ({
+          answers: [{ id: request.questions[0].id, selected: [], custom: 'Approve conditionally with a note' }],
+        })),
+        pattern: /no exact "Approve" selection/,
+        cards: 1,
+        auditOutcome: 'no-exact-answer-custom-text-or-timeout',
+      },
+      {
+        name: 'no answer or timeout',
+        makeQuestions: () => mockUserQuestions(() => ({ answers: [] })),
+        pattern: /no exact "Approve" selection/,
+        cards: 1,
+        auditOutcome: 'no-exact-answer-custom-text-or-timeout',
+      },
+      {
+        name: 'UI error',
+        makeQuestions: () => mockUserQuestions(() => { throw new Error('ASK_TIMED_OUT: timed out') }),
+        pattern: /could not be answered.*ASK_TIMED_OUT/,
+        cards: 1,
+        auditOutcome: 'ui-error-cancel-or-timeout',
+      },
+    ]
+    for (const scenario of scenarios) {
+      await fs.rm(path.join(auditRoot, 'model-approval-audit.jsonl'), { force: true })
+      await fs.rm(path.join(auditRoot, 'model-approval-ledger.json'), { force: true })
+      const questions = scenario.makeQuestions()
+      const { tools, calls } = makeTools({ userQuestions: questions })
+      await assert.rejects(
+        tools.session_bridge_select_model.execute(baseArgs, execFor('sess-self', 'kflow')),
+        (error) => error instanceof ToolInputError && scenario.pattern.test(error.message),
+        scenario.name,
+      )
+      assert.equal(questions.calls.length, scenario.cards, `${scenario.name}: prompt card count`)
+      assert.equal(calls.modelSelect.length, 0, `${scenario.name}: no model change`)
+      assert.equal(listModelApprovalGrants({ env: process.env }).length, 0, `${scenario.name}: no grant issued`)
+      const records = (await fs.readFile(path.join(auditRoot, 'model-approval-audit.jsonl'), 'utf8')).trim().split('\n').map((line) => JSON.parse(line))
+      const aborted = records.find((record) => record.type === 'approval-aborted')
+      assert.ok(aborted, `${scenario.name}: aborted audit record`)
+      assert.equal(aborted.outcome, scenario.auditOutcome, `${scenario.name}: audit outcome`)
+      assert.equal(records.some((record) => record.type === 'grant-issued'), false, `${scenario.name}: no grant audit`)
+    }
+
+    await fs.rm(path.join(auditRoot, 'model-approval-audit.jsonl'), { force: true })
+    const noUi = makeTools()
+    await assert.rejects(
+      noUi.tools.session_bridge_select_model.execute(baseArgs, execFor('sess-self', 'kflow')),
+      (error) => error instanceof ToolInputError && /userQuestions UI service, which is unavailable/.test(error.message),
+    )
+    assert.equal(noUi.calls.modelSelect.length, 0)
+    assert.equal(listModelApprovalGrants({ env: process.env }).length, 0)
+    const noUiAudit = (await fs.readFile(path.join(auditRoot, 'model-approval-audit.jsonl'), 'utf8')).trim().split('\n').map((line) => JSON.parse(line))
+    assert.equal(noUiAudit.at(-1).type, 'approval-aborted')
+    assert.equal(noUiAudit.at(-1).outcome, 'ui-error-cancel-or-timeout')
+  })
+
+  it('refuses banned, excluded, missing-task and Coordinator exception attempts before any approval prompt or model change', async () => {
+    const questions = mockUserQuestions()
+    const { tools, calls } = makeTools({ userQuestions: questions })
+    const leader = execFor('sess-self', 'kflow')
+    await assert.rejects(
+      tools.session_bridge_select_model.execute({
+        provider: 'opencode-go', model: 'gemini-4-argon', rationale: 'banned attempt', benchmarkEvidence: [EVIDENCE], taskId: 'run-banned',
+      }, leader),
+      (error) => error instanceof ToolInputError && /unconditionally banned/.test(error.message),
+    )
+    await assert.rejects(
+      tools.session_bridge_select_model.execute({
+        provider: 'opencode-zen-free', model: 'router-free', rationale: 'excluded attempt', benchmarkEvidence: [EVIDENCE], taskId: 'run-excluded',
+      }, leader),
+      (error) => error instanceof ToolInputError && /excluded from KFlow routing/.test(error.message),
+    )
+    await assert.rejects(
+      tools.session_bridge_select_model.execute({
+        provider: 'opencode-go', model: 'extra-model', rationale: 'missing task binding', benchmarkEvidence: [EVIDENCE],
+      }, leader),
+      (error) => error instanceof ToolInputError && /taskId is required/.test(error.message),
+    )
+    await assert.rejects(
+      tools.session_bridge_select_model.execute({
+        provider: 'opencode-go', model: 'extra-model', rationale: 'Coordinator exception attempt', benchmarkEvidence: [EVIDENCE], taskId: 'run-coord',
+      }, execFor('sess-coordinator', 'orchestrator')),
+      (error) => error instanceof ToolInputError && /only Leader \(kflow\) may request/.test(error.message),
+    )
+    assert.equal(questions.calls.length, 0)
+    assert.equal(calls.modelSelect.length, 0)
+    assert.equal(listModelApprovalGrants({ env: process.env }).length, 0)
+    await assert.rejects(fs.readFile(path.join(auditRoot, 'model-approval-audit.jsonl'), 'utf8'), { code: 'ENOENT' })
+  })
+
+  it('revokes an issued exception grant and fails closed when applying the approved selection fails', async () => {
+    const fake = fakeExternalAdapter()
+    fake.adapter.applyModelSelection = async () => { throw new Error('host apply rejected: route disabled') }
+    const questions = choose('Approve')
+    const { tools, calls } = makeTools({ harnesses: { opencode: fake.adapter }, userQuestions: questions })
+    await assert.rejects(
+      tools.session_bridge_select_model.execute({
+        harness: 'opencode',
+        sessionId: 'opd-target',
+        provider: 'vendor-a',
+        model: 'model-x',
+        rationale: 'approved exception then host rejects',
+        benchmarkEvidence: [EVIDENCE],
+        taskId: 'task-fail-1',
+      }, execFor('sess-self', 'kflow')),
+      (error) => error instanceof ToolInputError && /host apply rejected/.test(error.message),
+    )
+    assert.equal(questions.calls.length, 3)
+    const grants = listModelApprovalGrants({ env: process.env })
+    assert.equal(grants.length, 1)
+    assert.equal(grants[0].status, 'revoked')
+    assert.match(grants[0].revokedReason, /model selection application failed/)
+    assert.equal(calls.applyModelSelection, undefined)
+    assert.equal(fake.calls.applyModelSelection.length, 0)
   })
 })
 
@@ -1143,7 +1359,7 @@ describe('session_bridge_send expected guards', () => {
         /prompt delivery to session sess-target failed: HTTP 403 region blocked/.test(error.message) &&
         /No accepted delivery can be assumed/.test(error.message) &&
         /blocked route\/region error/.test(error.message) &&
-        /Leader\/Coordinator switch to the next eligible policy model/.test(error.message),
+        /Leader\/Coordinator may switch to the next eligible owner-approved allowlisted model/.test(error.message),
     )
     assert.equal(calls.prompt.length, 1)
   })
@@ -1391,15 +1607,14 @@ describe('cross-harness bridge, naming and model governance', () => {
     assert.equal(fake.calls.create.length, 0)
   })
 
-  it('validates external model catalog efforts and applies Leader/Coordinator model changes without approval', async () => {
+  it('hides non-allowlisted external models and requires Leader-only triple approval for an exception', async () => {
     const fake = fakeExternalAdapter()
-    const questions = mockUserQuestions()
+    const questions = choose('Approve')
     const { tools } = makeTools({ harnesses: { opencode: fake.adapter }, userQuestions: questions })
     const models = await tools.session_bridge_models.execute({ harness: 'opencode' }, SELF_EXEC)
-    assert.equal(models.defaultProvider, 'vendor-a')
-    assert.equal(models.defaultModel, 'model-x')
-    assert.deepEqual(models.groups[0].models[0].reasoningEfforts, ['high', 'max'])
-    assert.equal(models.routingPolicy.costCapUsdPerMillionInputOrOutput, 1)
+    assert.equal(models.defaultProvider, null)
+    assert.equal(models.defaultModel, null)
+    assert.deepEqual(models.groups, [])
 
     const coordinator = execFor('sess-self', 'orchestrator')
     const evidence = [{
@@ -1421,56 +1636,75 @@ describe('cross-harness bridge, naming and model governance', () => {
       }, coordinator),
       (error) => error instanceof ToolInputError && /benchmarkEvidence/.test(error.message),
     )
-
-    const selected = await tools.session_bridge_select_model.execute({
-      harness: 'opencode', sessionId: 'opd-target', provider: 'vendor-a', model: 'model-y',
-      rationale: 'Coordinator applies policy route for deep editor work',
-      benchmarkEvidence: evidence,
-      inputPricePerMillion: 0.5, outputPricePerMillion: 0.5,
-    }, coordinator)
-    assert.equal(selected.harness, 'opencode')
-    assert.equal(selected.harnessCode, 'OPD')
-    assert.equal(selected.actor, 'orchestrator')
-    assert.equal(selected.tier, 'paid')
-    assert.equal(selected.taskProfile, 'deep-code')
-    assert.equal(selected.audit.recorded, true)
-    assert.deepEqual(fake.calls.applyModelSelection.at(-1), {
-      sessionId: 'opd-target', selection: { provider: 'vendor-a', model: 'model-y' },
-    })
+    await assert.rejects(
+      tools.session_bridge_select_model.execute({
+        harness: 'opencode', sessionId: 'opd-target', provider: 'vendor-a', model: 'model-y',
+        rationale: 'Coordinator attempts a non-allowlisted route',
+        benchmarkEvidence: evidence,
+        inputPricePerMillion: 0.5, outputPricePerMillion: 0.5,
+        taskId: 'task-ext-1',
+      }, coordinator),
+      (error) => error instanceof ToolInputError && /only Leader \(kflow\) may request/.test(error.message),
+    )
+    assert.deepEqual(fake.calls.applyModelSelection, [])
+    assert.equal(questions.calls.length, 0, 'Coordinator is refused before any approval prompt')
 
     const leaderSelected = await tools.session_bridge_select_model.execute({
       harness: 'opencode', sessionId: 'opd-target', provider: 'vendor-a', model: 'model-x', reasoningEffort: 'high',
-      rationale: 'Leader switches directly with cited evidence; no approvalRef required',
+      rationale: 'Leader requests a named exception for deep editor work',
       benchmarkEvidence: [{
         sourceUrl: 'https://opencode.ai/docs/',
         summary: 'Provider docs confirm model and effort support',
       }],
-      subscriptionCovered: true, subscriptionPlan: 'owner-confirmed paid subscription',
+      inputPricePerMillion: 0.5, outputPricePerMillion: 0.5,
+      taskId: 'task-ext-1',
     }, execFor('sess-self', 'kflow'))
     assert.equal(leaderSelected.actor, 'kflow')
     assert.equal(leaderSelected.model, 'model-x')
     assert.equal(leaderSelected.reasoningEffort, 'high')
-    assert.equal(leaderSelected.tier, 'subscription')
+    assert.equal(leaderSelected.tier, 'exception')
+    assert.equal(leaderSelected.policyStatus, 'approval-required')
+    assert.equal(leaderSelected.modelApproval.required, true)
+    assert.equal(leaderSelected.modelApproval.status, 'approved')
+    assert.equal(leaderSelected.modelApproval.confirmations, 3)
+    assert.equal(leaderSelected.modelApproval.role, 'deep-scan-editor')
+    assert.equal(leaderSelected.modelApproval.taskId, 'task-ext-1')
+    assert.match(leaderSelected.modelApproval.costImpact, /input \$0\.5 \/ 1M tokens, output \$0\.5 \/ 1M tokens/)
+    assert.match(leaderSelected.modelApproval.grantId, /^mg-/)
+    assert.equal(leaderSelected.taskProfile, 'deep-code')
+    assert.equal(leaderSelected.audit.recorded, true)
     assert.deepEqual(fake.calls.applyModelSelection.at(-1), {
       sessionId: 'opd-target', selection: { provider: 'vendor-a', model: 'model-x', reasoningEffort: 'high' },
     })
+    assert.equal(questions.calls.length, 3, 'all three fresh Leader UI confirmations were required')
+    for (const [index, request] of questions.calls.entries()) {
+      assert.equal(request.questions.length, 1)
+      const question = request.questions[0]
+      assert.equal(question.header, `Approve model exception ${index + 1}/3`)
+      assert.match(question.question, /vendor-a\/model-x/)
+      assert.match(question.question, /Role: deep-scan-editor/)
+      assert.match(question.question, /Target session: opd-target/)
+      assert.match(question.question, /Task\/run: task-ext-1/)
+      assert.match(question.question, /Reason: Leader requests a named exception/)
+      assert.match(question.question, /Cost\/usage impact: input \$0\.5/)
+      assert.deepEqual(question.options.map((option) => option.label), ['Approve', 'No'])
+    }
 
     await assert.rejects(
       tools.session_bridge_select_model.execute({
         harness: 'opencode', sessionId: 'opd-target', provider: 'vendor-a', model: 'model-x', reasoningEffort: 'turbo',
-        rationale: 'effort validation', benchmarkEvidence: evidence,
-        subscriptionCovered: true, subscriptionPlan: 'owner-confirmed paid subscription',
-      }, coordinator),
+        rationale: 'effort validation', benchmarkEvidence: evidence, taskId: 'task-ext-2',
+      }, execFor('sess-self', 'kflow')),
       (error) => error instanceof ToolInputError && /not supported/.test(error.message),
     )
     await assert.rejects(
       tools.session_bridge_select_model.execute({
         harness: 'opencode', sessionId: 'opd-target', provider: 'vendor-a', model: 'model-x',
-        rationale: 'role guard', benchmarkEvidence: evidence,
+        rationale: 'role guard', benchmarkEvidence: evidence, taskId: 'task-ext-3',
       }, execFor('sess-self', 'designer')),
-      (error) => error instanceof ToolInputError && /Leader \(kflow\) or Coordinator \(orchestrator\)/.test(error.message),
+      (error) => error instanceof ToolInputError && /require Leader \(kflow\) or Coordinator \(orchestrator\)/.test(error.message),
     )
-    assert.equal(questions.calls.length, 0, 'no human prompt for any model change')
+    assert.equal(questions.calls.length, 3, 'invalid effort and non-manager roles fail before prompting')
   })
 
   it('requires explicit sessionId for external rename/self model and sends with external permission guard', async () => {

@@ -1,3 +1,108 @@
+/** Require three consecutive fresh Leader UI confirmations for one named model exception. */
+async function requestTripleModelApproval(context, exec, {
+  provider,
+  model,
+  role,
+  sessionId,
+  taskId,
+  reason,
+  costImpact,
+  policy,
+  env,
+}) {
+  const approval = context.approvalPolicyFor(policy)
+  const audiences = [
+    `Model: ${provider}/${model}`,
+    `Role: ${role}`,
+    `Target session: ${sessionId}`,
+    `Task/run: ${taskId}`,
+    `Reason: ${reason}`,
+    `Cost/usage impact: ${costImpact}`,
+    `Scope: single-use exception bound to this named model, role, session and task/run for ${approval.ttlMinutes} minutes; no global default, allowlist or policy change.`,
+    `Approval authority: Leader (${approval.approverPreset}) only; any No, cancel, timeout, custom text, skipped card or non-exact answer aborts with no model change.`,
+  ]
+  context.appendModelApprovalAudit({
+    type: 'approval-requested',
+    provider,
+    model,
+    role,
+    sessionId,
+    taskId,
+    reason,
+    costImpact,
+    confirmationsRequired: approval.confirmations,
+    ttlMinutes: approval.ttlMinutes,
+  }, { env })
+  for (let step = 1; step <= approval.confirmations; step += 1) {
+    const question = [
+      `Approve non-allowlisted model exception — confirmation ${step} of ${approval.confirmations}?`,
+      '',
+      ...audiences,
+      '',
+      `This is fresh confirmation ${step} of ${approval.confirmations}; all ${approval.confirmations} must be approved independently and consecutively.`,
+    ].join('\n')
+    let selected
+    try {
+      selected = await context.askHumanQuestion(exec, {
+        id: `model-exception-approval-${step}`,
+        header: `Approve model exception ${step}/${approval.confirmations}`,
+        question,
+        options: [
+          { label: 'Approve', description: `Confirm this non-allowlisted model exception (${step} of ${approval.confirmations}).` },
+          { label: 'No', description: 'Abort; no model change and no approval grant.' },
+        ],
+      })
+    } catch (error) {
+      try {
+        context.appendModelApprovalAudit({
+          type: 'approval-aborted',
+          provider,
+          model,
+          role,
+          sessionId,
+          taskId,
+          step,
+          confirmationsRequired: approval.confirmations,
+          outcome: 'ui-error-cancel-or-timeout',
+          error: error instanceof Error ? error.message : String(error),
+        }, { env })
+      } catch {}
+      throw error
+    }
+    if (selected !== 'Approve') {
+      try {
+        context.appendModelApprovalAudit({
+          type: 'approval-aborted',
+          provider,
+          model,
+          role,
+          sessionId,
+          taskId,
+          step,
+          confirmationsRequired: approval.confirmations,
+          outcome: selected === null ? 'no-exact-answer-custom-text-or-timeout' : `selected-${selected}`,
+        }, { env })
+      } catch {}
+      throw context.pauseError(
+        `non-allowlisted model exception ${provider}/${model} was not approved at confirmation ${step}/${approval.confirmations}: ` +
+          `${selected === null ? 'no exact "Approve" selection (No/cancel/timeout/custom text/skip)' : `human selected ${JSON.stringify(selected)}`}; ` +
+          'no model was changed and no exception grant was issued',
+      )
+    }
+    context.appendModelApprovalAudit({
+      type: 'approval-confirmed',
+      provider,
+      model,
+      role,
+      sessionId,
+      taskId,
+      step,
+      confirmations: approval.confirmations,
+    }, { env })
+  }
+  return { confirmations: approval.confirmations, ttlMinutes: approval.ttlMinutes }
+}
+
 /** Tool definitions for session-bridge discovery. */
 export function createDiscoveryTools(context) {
   const {
@@ -18,6 +123,9 @@ export function createDiscoveryTools(context) {
     adapterById,
     adapters,
     applyModelSelection,
+    activateModelApprovalGrantSync,
+    appendModelApprovalAudit,
+    approvalPolicyFor,
     askHumanQuestion,
     askHumanYesNo,
     authorizeSessionMutation,
@@ -29,6 +137,7 @@ export function createDiscoveryTools(context) {
     buildRoleSessionTitle,
     callerAgent,
     callerPreset,
+    classifyModelRoute,
     containsSecretShape,
     createExternalAdapters,
     deps,
@@ -42,11 +151,13 @@ export function createDiscoveryTools(context) {
     getService,
     harnessCodeFor,
     isAbsolute,
+    issueModelApprovalGrantSync,
     llm,
     loadCapabilityRegistry,
     loadModelRoutingPolicy,
     log,
     modelFreeHint,
+    modelUsageCostImpact,
     normalizeBenchmarkEvidence,
     normalizeCwd,
     normalizeHarnessId,
@@ -72,6 +183,7 @@ export function createDiscoveryTools(context) {
     resolveAncestorForQuestion,
     resolveProjectCode,
     resolveSelectableAgent,
+    revokeModelApprovalGrantSync,
     roleTitleForPreset,
     rootAncestorForQuestion,
     routingPolicySummary,
@@ -296,9 +408,10 @@ export function createDiscoveryTools(context) {
       name: 'session_bridge_create',
       description:
         'Coordinator (orchestrator) only: independently create a new role session in DSH or a supported external harness ' +
-        '(opencode/opd, openhands/ohd, openharness/ohr, goose/goo, hermesagent/hma, openclaw/clw, cline/cln) without asking permission, and name it under the required convention ' +
+        '(opencode/opd, openhands/ohd, openharness/ohr, goose/goo, hermesagent/hma, openclaw/clw, cline/cln), and name it under the required convention ' +
         '(Harness Code) - (Project Code): (Role) (for example DSH - KT: QA). cwd must be absolute. projectCode comes from explicit ' +
-        'input or workspace .kentaur-flow.json projectCode; if absent Coordinator asks Leader/human at G0. Optional model route is ' +
+        'input or workspace .kentaur-flow.json projectCode; if absent Coordinator asks Leader/human at G0. Optional model route must be ' +
+        'on the owner-approved allowlist (banned vendors/excluded providers/non-allowlisted routes are refused; Coordinator cannot approve exceptions), ' +
         'validated against that harness model catalog and read back. Tester is a QA-only subagent and cannot be created as a root session.',
       parameters: {
         type: 'object',
@@ -394,7 +507,20 @@ export function createDiscoveryTools(context) {
         if (reasoningEffort !== null && (provider === null || model === null)) {
           throw new ToolInputError('provider and model must be provided together when reasoningEffort is set')
         }
-        if (provider !== null && model !== null) await validateModelSelection(provider, model, reasoningEffort, adapter, exec.signal)
+        if (provider !== null && model !== null) {
+          const routePolicy = loadModelRoutingPolicy()
+          const classification = classifyModelRoute({ provider, model }, { policy: routePolicy })
+          if (!classification.ok) {
+            if (classification.status === 'approval-required') {
+              throw new ToolInputError(
+                `model route ${provider}/${model} is not on the owner-approved allowlist; Coordinator cannot create or approve non-allowlisted model exceptions. ` +
+                  'Create the session with an allowlisted model and have Leader use session_bridge_select_model with triple human approval if an exception is truly required; no session was created.',
+              )
+            }
+            throw new ToolInputError(`model policy refused ${provider}/${model}: ${classification.policyReason}; no session was created`)
+          }
+          await validateModelSelection(provider, model, reasoningEffort, adapter, exec.signal)
+        }
         let created
         try {
           created = await adapter.create({ cwd, agentPreset, title }, exec.signal)
@@ -602,10 +728,10 @@ export function createDiscoveryTools(context) {
     {
       name: 'session_bridge_models',
       description:
-        'List currently routable AI models grouped by provider with reasoning effort ids for a harness, plus the KFlow routing policy ' +
-        '(provider exclusions, owner-paid plan providers, priority tiers, task profiles, cost cap and benchmark sources) and cached cited evidence. ' +
-        'Optional harness defaults to dsh. Leader uses this catalog plus live benchmark research to choose the best eligible model per task/session. ' +
-        'Providers marked excluded (for example opencode-zen-free free router) must never be selected.',
+        'List selectable owner-approved allowlisted AI models grouped by provider with reasoning effort ids for a harness, plus the default-deny KFlow routing policy ' +
+        '(hard banned vendors, excluded providers, explicit allowlist with pricing, Leader-only triple-approval exception rules, task profiles and benchmark sources) and cached cited evidence. ' +
+        'Banned, excluded and non-allowlisted models are omitted from the selectable catalog. Optional harness defaults to dsh. ' +
+        'Leader uses this catalog plus live benchmark research to choose the best allowlisted model per task/session; any non-allowlisted exception requires session_bridge_select_model with three fresh human confirmations.',
       parameters: {
         type: 'object',
         properties: {
@@ -643,8 +769,10 @@ export function createDiscoveryTools(context) {
                         reasoningEfforts: { type: 'array', items: { type: 'string' } },
                         defaultReasoningEffort: { oneOf: [{ type: 'string' }, { type: 'null' }] },
                         freeHint: { type: 'boolean' },
+                        tier: { type: 'string' },
+                        ownerApproved: { type: 'boolean' },
                       },
-                      required: ['id', 'name', 'reasoningEfforts', 'defaultReasoningEffort', 'freeHint'],
+                      required: ['id', 'name', 'reasoningEfforts', 'defaultReasoningEffort', 'freeHint', 'tier', 'ownerApproved'],
                       additionalProperties: false,
                     },
                   },
@@ -689,14 +817,14 @@ export function createDiscoveryTools(context) {
         },
         render(_args, value) {
           const lines = [
-            `Default: ${value.defaultProvider ?? '?'}/${value.defaultModel ?? '?'}${value.defaultReasoningEffort ? `:${value.defaultReasoningEffort}` : ''}`,
-            `Policy: cost cap $${value.routingPolicy?.costCapUsdPerMillionInputOrOutput ?? 1}/1M; priority subscription-free > free > subscription > paid; excluded providers: ${Object.keys(value.routingPolicy?.excludedProviders ?? {}).join(', ') || 'none'}`,
+            `Default: ${value.defaultProvider === null ? '(not allowlisted — blocked until an allowlisted model is selected)' : `${value.defaultProvider}/${value.defaultModel}${value.defaultReasoningEffort ? `:${value.defaultReasoningEffort}` : ''}`}`,
+            `Policy: default-deny allowlist only; banned vendors: ${(value.routingPolicy?.bannedVendors ?? []).map((vendor) => vendor.label).join(', ') || 'configured'}; excluded providers: ${Object.keys(value.routingPolicy?.excludedProviders ?? {}).join(', ') || 'none'}; non-allowlisted routes require Leader-only triple human approval (${value.routingPolicy?.approval?.confirmations ?? 3} confirmations, TTL ${value.routingPolicy?.approval?.ttlMinutes ?? 30}m, single-use).`,
           ]
           for (const group of value.groups) {
-            lines.push(`${group.name} (${group.id})${group.excluded ? ` [EXCLUDED: ${group.excludedReason ?? 'policy'}]` : group.paidPlanProvider ? ` [paid-plan provider: ${group.plan ?? 'owner-confirmed'}]` : ''}:`)
+            lines.push(`${group.name} (${group.id}) [owner-approved allowlist]:`)
             for (const model of group.models) {
               const efforts = model.reasoningEfforts.length > 0 ? ` [efforts: ${model.reasoningEfforts.join(', ')}${model.defaultReasoningEffort ? `; default ${model.defaultReasoningEffort}` : ''}]` : ''
-              lines.push(`- ${group.id}/${model.id} — ${model.name}${model.freeHint ? ' [free endpoint hint]' : ''}${efforts}`)
+              lines.push(`- ${group.id}/${model.id} — ${model.name} [${model.tier}${model.freeHint ? ', zero-cost' : ''}]${efforts}`)
             }
           }
           for (const failure of value.failures) lines.push(`! ${failure.id}: ${failure.message}`)
@@ -735,30 +863,51 @@ export function createDiscoveryTools(context) {
           cachedEvidence = []
         }
         const def = catalog?.default && typeof catalog.default === 'object' ? catalog.default : {}
+        const rawDefaultProvider = typeof def.provider === 'string' ? def.provider : (typeof catalog?.defaultProvider === 'string' ? catalog.defaultProvider : null)
+        const rawDefaultModel = typeof def.model === 'string' ? def.model : (typeof catalog?.defaultModel === 'string' ? catalog.defaultModel : null)
+        const defaultClassification = rawDefaultProvider !== null && rawDefaultModel !== null
+          ? classifyModelRoute({ provider: rawDefaultProvider, model: rawDefaultModel }, { policy })
+          : null
+        const defaultAllowed = defaultClassification?.ok === true
+        const groups = []
+        for (const group of catalog?.groups ?? []) {
+          const providerId = String(group.id)
+          const providerInfo = providerPolicyFor(providerId, policy)
+          const models = []
+          for (const model of group.models ?? []) {
+            const modelId = String(model.id)
+            const classification = classifyModelRoute({ provider: providerId, model: modelId }, { policy })
+            if (!classification.ok) continue
+            models.push({
+              id: modelId,
+              name: String(model.name ?? modelId),
+              reasoningEfforts: (model.reasoning?.efforts ?? model.reasoningEfforts ?? []).map(effort => typeof effort === 'string' ? effort : String(effort.id)).filter(Boolean),
+              defaultReasoningEffort: typeof model.reasoning?.defaultEffort === 'string'
+                ? model.reasoning.defaultEffort
+                : typeof model.defaultReasoningEffort === 'string' ? model.defaultReasoningEffort : null,
+              freeHint: modelFreeHint(providerId, modelId, policy),
+              tier: classification.tier,
+              ownerApproved: true,
+            })
+          }
+          if (models.length === 0) continue
+          groups.push({
+            id: providerId,
+            name: String(group.name ?? providerId),
+            excluded: providerInfo.excluded === true,
+            excludedReason: providerInfo.excluded ? providerInfo.exclusionReason : null,
+            paidPlanProvider: false,
+            plan: null,
+            models,
+          })
+        }
         return {
-          defaultProvider: typeof def.provider === 'string' ? def.provider : (typeof catalog?.defaultProvider === 'string' ? catalog.defaultProvider : null),
-          defaultModel: typeof def.model === 'string' ? def.model : (typeof catalog?.defaultModel === 'string' ? catalog.defaultModel : null),
-          defaultReasoningEffort: typeof def.reasoningEffort === 'string' ? def.reasoningEffort : (typeof catalog?.defaultReasoningEffort === 'string' ? catalog.defaultReasoningEffort : null),
-          groups: (catalog?.groups ?? []).map(group => {
-            const providerInfo = providerPolicyFor(String(group.id), policy)
-            return {
-              id: String(group.id),
-              name: String(group.name ?? group.id),
-              excluded: providerInfo.excluded === true,
-              excludedReason: providerInfo.excluded ? providerInfo.exclusionReason : null,
-              paidPlanProvider: providerInfo.paidPlan !== null,
-              plan: providerInfo.paidPlan?.plan ?? null,
-              models: (group.models ?? []).map(model => ({
-                id: String(model.id),
-                name: String(model.name ?? model.id),
-                reasoningEfforts: (model.reasoning?.efforts ?? model.reasoningEfforts ?? []).map(effort => typeof effort === 'string' ? effort : String(effort.id)).filter(Boolean),
-                defaultReasoningEffort: typeof model.reasoning?.defaultEffort === 'string'
-                  ? model.reasoning.defaultEffort
-                  : typeof model.defaultReasoningEffort === 'string' ? model.defaultReasoningEffort : null,
-                freeHint: modelFreeHint(String(group.id), String(model.id), policy),
-              })),
-            }
-          }),
+          defaultProvider: defaultAllowed ? rawDefaultProvider : null,
+          defaultModel: defaultAllowed ? rawDefaultModel : null,
+          defaultReasoningEffort: defaultAllowed && typeof def.reasoningEffort === 'string'
+            ? def.reasoningEffort
+            : defaultAllowed && typeof catalog?.defaultReasoningEffort === 'string' ? catalog.defaultReasoningEffort : null,
+          groups,
           failures: (catalog?.failures ?? []).map(failure => ({
             id: String(failure.id ?? ''),
             name: String(failure.name ?? failure.id ?? ''),
@@ -774,40 +923,39 @@ export function createDiscoveryTools(context) {
     {
       name: 'session_bridge_select_model',
       description:
-        'Autonomously change an AI model and optional reasoning effort for any root role session (or self) on a harness. ' +
-        'Allowed only for Leader (kflow) and Coordinator (orchestrator): no human approval, approvalRef, error prompt or GUI step is required. ' +
-        'Changes are session-local (never update the global default), validated against the live catalog and KFlow routing policy ' +
-        '(excluded free-router providers refused; paid-plan provider free endpoints first, then other free, subscription-covered paid, ' +
-        'then cheapest paid within the $1/1M input OR output cap), verified by model-selection read-back, and recorded in ' +
-        'the model-routing audit ledger with rationale and cited benchmark evidence. Use session_bridge_models first for valid ids and policy.',
+        'Change an AI model and optional reasoning effort for any root role session (or self) on a harness. ' +
+        'Leader (kflow) and Coordinator (orchestrator) may apply owner-approved allowlisted models directly with no human prompt. ' +
+        'Anthropic/Claude, Google/Gemini and OpenAI/ChatGPT/GPT vendors are unconditionally banned; excluded providers are refused; ' +
+        'every non-allowlisted route is default-denied and requires Leader-only three consecutive fresh UI confirmations for one named model + target role + task/run, ' +
+        'followed by a single-use expiring approval grant stored in the shared ledger and enforced by the Host llm/stream guard. ' +
+        'Coordinator cannot approve or create exceptions. All changes are session-local (never global default), validated against the live catalog and allowlist, ' +
+        'verified by model-selection read-back, and recorded in the model-routing audit ledger with rationale and cited benchmark evidence. ' +
+        'Use session_bridge_models first for valid allowlisted ids.',
       parameters: {
         type: 'object',
         properties: {
           harness: { type: 'string', description: 'Optional target harness id/code (defaults to dsh).' },
           sessionId: { type: 'string', description: 'Optional target root session id; omit for the calling DSH session.' },
-          provider: { type: 'string', minLength: 1, description: 'Provider id from session_bridge_models.' },
+          provider: { type: 'string', minLength: 1, description: 'Provider id from session_bridge_models or the named model for an exception.' },
           model: { type: 'string', minLength: 1, description: 'Model id under the provider.' },
           reasoningEffort: { type: 'string', description: 'Optional supported reasoning effort id for that model.' },
           taskProfile: { type: 'string', description: 'Optional task profile id from session_bridge_models.routingPolicy.taskProfiles (defaults from target role).' },
-          rationale: { type: 'string', minLength: 1, description: 'Required Leader/Coordinator rationale for this model assignment (task fit, evidence, reason).' },
+          taskId: { type: 'string', description: 'Task/run identifier; required for a non-allowlisted exception and bound single-use into the approval grant.' },
+          rationale: { type: 'string', minLength: 1, description: 'Required Leader rationale for this model assignment (task fit, reason, and why any exception is needed).' },
           benchmarkEvidence: {
             type: 'array',
             maxItems: 8,
-            description: 'Cited benchmark/pricing evidence entries {sourceUrl, checkedAt?, summary, scores?}; trusted benchmark hosts only.',
+            description: 'Cited benchmark/pricing evidence entries {sourceUrl, checkedAt?, summary, scores?}; trusted benchmark/provider-doc hosts only.',
             items: { type: 'object', additionalProperties: true },
           },
-          isFree: { type: 'boolean', description: 'Optional free-endpoint evidence flag (auto-inferred for configured free endpoint hints when omitted).' },
-          subscriptionCovered: { type: 'boolean', description: 'Optional owner-confirmed plan coverage flag for non-free models.' },
-          subscriptionPlan: { type: 'string', description: 'Required with subscriptionCovered (owner-confirmed plan name).' },
-          inputPricePerMillion: { type: 'number', description: 'Optional paid input price per 1M tokens.' },
-          outputPricePerMillion: { type: 'number', description: 'Optional paid output price per 1M tokens.' },
+          inputPricePerMillion: { type: 'number', description: 'Optional known input price per 1M tokens (shown in exception cost impact/audit; does not alter allowlist policy).' },
+          outputPricePerMillion: { type: 'number', description: 'Optional known output price per 1M tokens (shown in exception cost impact/audit; does not alter allowlist policy).' },
           sourceUrl: { type: 'string', description: 'Optional pricing/benchmark source URL.' },
           qualityScore: { type: 'number', description: 'Optional task-fit quality score from cited benchmark evidence.' },
         },
         required: ['provider', 'model', 'rationale'],
         additionalProperties: false,
       },
-      timeoutMs: 30000,
       output: {
         schema: {
           type: 'object',
@@ -823,8 +971,25 @@ export function createDiscoveryTools(context) {
             previousModel: { oneOf: [{ type: 'string' }, { type: 'null' }] },
             previousReasoningEffort: { oneOf: [{ type: 'string' }, { type: 'null' }] },
             tier: { type: 'string' },
+            policyStatus: { type: 'string' },
             policyReason: { type: 'string' },
             taskProfile: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+            modelApproval: {
+              type: 'object',
+              properties: {
+                required: { type: 'boolean' },
+                status: { type: 'string' },
+                grantId: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                confirmations: { type: 'integer' },
+                role: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                taskId: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                reason: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                expiresAt: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                costImpact: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+              },
+              required: ['required', 'status', 'grantId', 'confirmations', 'role', 'taskId', 'reason', 'expiresAt', 'costImpact'],
+              additionalProperties: false,
+            },
             rationale: { type: 'string' },
             localOnly: { type: 'boolean' },
             audit: {
@@ -841,20 +1006,24 @@ export function createDiscoveryTools(context) {
           },
           required: [
             'harness', 'harnessCode', 'sessionId', 'actor', 'provider', 'model', 'reasoningEffort',
-            'previousProvider', 'previousModel', 'previousReasoningEffort', 'tier', 'policyReason',
-            'taskProfile', 'rationale', 'localOnly', 'audit',
+            'previousProvider', 'previousModel', 'previousReasoningEffort', 'tier', 'policyStatus', 'policyReason',
+            'taskProfile', 'modelApproval', 'rationale', 'localOnly', 'audit',
           ],
           additionalProperties: false,
         },
         render(_args, value) {
           const auditText = value.audit.recorded ? `audit=${value.audit.path}` : `audit=NOT-RECORDED${value.audit.error ? ` (${value.audit.error})` : ''}`
+          const approvalText = value.modelApproval.required
+            ? `exception grant=${value.modelApproval.grantId} issued by Leader after ${value.modelApproval.confirmations} fresh confirmations bound to role=${value.modelApproval.role} task=${value.modelApproval.taskId} expires=${value.modelApproval.expiresAt}; cost=${value.modelApproval.costImpact}`
+            : 'allowlisted route; no model approval required'
           return [{
             type: 'text',
             text:
               `${value.harnessCode} session ${value.sessionId} model set by ${value.actor} to ${value.provider}/${value.model}` +
               `${value.reasoningEffort === null ? ' (default effort)' : `:${value.reasoningEffort}`} ` +
               `(previous ${value.previousProvider ?? '?'}/${value.previousModel ?? '?'}${value.previousReasoningEffort ? `:${value.previousReasoningEffort}` : ''}); ` +
-              `tier=${value.tier} (${value.policyReason}); taskProfile=${value.taskProfile ?? 'unspecified'}; localOnly=${value.localOnly}; verified by read-back; ${auditText}.`,
+              `tier=${value.tier} status=${value.policyStatus} (${value.policyReason}); taskProfile=${value.taskProfile ?? 'unspecified'}; localOnly=${value.localOnly}; ` +
+              `${approvalText}; verified by read-back; ${auditText}.`,
           }]
         },
       },
@@ -920,24 +1089,33 @@ export function createDiscoveryTools(context) {
               `(allowed hosts: ${(policy.benchmarkSources ?? []).concat(policy.providerDocSources ?? []).join(', ')}); no model was changed`,
           )
         }
-        const candidateInput = {
+        const classification = classifyModelRoute({
           provider,
           model,
           reasoningEffort,
-          isFree: args?.isFree,
-          subscriptionCovered: args?.subscriptionCovered,
-          subscriptionPlan: args?.subscriptionPlan,
           inputPricePerMillion: args?.inputPricePerMillion,
           outputPricePerMillion: args?.outputPricePerMillion,
           sourceUrl: args?.sourceUrl ?? effectiveEvidence[0]?.sourceUrl ?? cached?.sources?.[0]?.sourceUrl,
           qualityScore: args?.qualityScore,
+        }, { policy })
+        if (classification.status === 'banned' || classification.status === 'excluded' || classification.status === 'invalid') {
+          throw new ToolInputError(`model policy refused ${provider}/${model}: ${classification.policyReason}`)
         }
-        if (candidateInput.isFree === undefined && modelFreeHint(provider, model, policy) && !providerPolicyFor(provider, policy).excluded) {
-          candidateInput.isFree = true
-        }
-        const policyResult = evaluateModelCandidate(candidateInput, { policy })
-        if (!policyResult.ok) {
-          throw new ToolInputError(`model policy refused ${provider}/${model}: ${policyResult.reason}`)
+        const requiresApproval = classification.status === 'approval-required'
+        let taskId = null
+        if (requiresApproval) {
+          if (actorPreset !== LEADER_PRESET) {
+            throw new ToolInputError(
+              `model route ${provider}/${model} is not on the owner-approved allowlist; only Leader (${LEADER_PRESET}) may request the triple human approval exception. ` +
+                'Coordinator cannot approve or create model exceptions; no model was changed.',
+            )
+          }
+          if (args?.taskId === undefined || args.taskId === null || String(args.taskId).trim() === '') {
+            throw new ToolInputError(
+              'taskId is required for a non-allowlisted model exception so the single-use approval binds the named model to one role/session/task; no model was changed',
+            )
+          }
+          taskId = requireNonEmptyString(args.taskId, 'taskId', 200)
         }
         const rawTaskProfile = args?.taskProfile === undefined || args?.taskProfile === null || String(args.taskProfile).trim() === ''
           ? null
@@ -957,11 +1135,97 @@ export function createDiscoveryTools(context) {
           throw error instanceof ToolInputError ? error : new ToolInputError(renderHarnessError(error, adapter.label))
         }
         let applied
-        try {
-          applied = await adapter.applyModelSelection(targetId, prepared.selection, exec.signal)
-        } catch (error) {
-          throw new ToolInputError(renderHarnessError(error, adapter.label))
+        let modelApproval = {
+          required: false,
+          status: 'not-required',
+          grantId: null,
+          confirmations: 0,
+          role: targetPreset,
+          taskId: null,
+          reason: null,
+          expiresAt: null,
+          costImpact: null,
         }
+        if (requiresApproval) {
+          if (typeof targetPreset !== 'string' || targetPreset === '') {
+            throw new ToolInputError('target role could not be resolved from the live session; refusing a non-allowlisted model exception. No model was changed.')
+          }
+          const costImpact = modelUsageCostImpact({
+            provider,
+            model,
+            inputPricePerMillion: args?.inputPricePerMillion,
+            outputPricePerMillion: args?.outputPricePerMillion,
+          }, { policy })
+          await requestTripleModelApproval(context, exec, {
+            provider,
+            model,
+            role: targetPreset,
+            sessionId: targetId,
+            taskId,
+            reason: rationale,
+            costImpact,
+            policy,
+            env,
+          })
+          let grant
+          try {
+            grant = issueModelApprovalGrantSync({
+              provider,
+              model,
+              role: targetPreset,
+              sessionId: targetId,
+              taskId,
+            }, {
+              reason: rationale,
+              approvedBy: actorPreset,
+              confirmations: approvalPolicyFor(policy).confirmations,
+              env,
+              policy,
+            })
+          } catch (error) {
+            throw new ToolInputError(`could not issue model exception approval grant: ${error instanceof Error ? error.message : String(error)}; no model was changed`)
+          }
+          try {
+            applied = await adapter.applyModelSelection(targetId, prepared.selection, exec.signal)
+          } catch (error) {
+            try { revokeModelApprovalGrantSync(grant.id, 'model selection application failed after approval', { env }) } catch {}
+            throw new ToolInputError(renderHarnessError(error, adapter.label))
+          }
+          const activation = activateModelApprovalGrantSync(grant.id, {
+            provider,
+            model,
+            role: targetPreset,
+            sessionId: targetId,
+            taskId,
+          }, { env })
+          if (!activation.ok) {
+            try { revokeModelApprovalGrantSync(grant.id, `activation failed: ${activation.reason}`, { env }) } catch {}
+            try {
+              if (applied?.previous) await adapter.applyModelSelection(targetId, applied.previous, exec.signal)
+            } catch {}
+            throw new ToolInputError(`model exception grant could not be activated (${activation.reason}); selection was reverted where possible and the Host guard fails closed. No exception is active.`)
+          }
+          modelApproval = {
+            required: true,
+            status: 'approved',
+            grantId: grant.id,
+            confirmations: activation.grant.confirmations,
+            role: targetPreset,
+            taskId,
+            reason: rationale,
+            expiresAt: activation.grant.expiresAt,
+            costImpact,
+          }
+        } else {
+          try {
+            applied = await adapter.applyModelSelection(targetId, prepared.selection, exec.signal)
+          } catch (error) {
+            throw new ToolInputError(renderHarnessError(error, adapter.label))
+          }
+        }
+        const policyReason = classification.ok
+          ? classification.policyReason
+          : `Leader triple-approved single-use exception; ${classification.policyReason}`
         const auditRecord = {
           at: new Date().toISOString(),
           type: 'model-selection',
@@ -979,9 +1243,12 @@ export function createDiscoveryTools(context) {
             model: applied.selected.model,
             reasoningEffort: applied.selected.reasoningEffort ?? null,
           },
-          tier: policyResult.tier,
-          policyReason: policyResult.reason,
+          tier: classification.tier,
+          policyStatus: classification.policyStatus,
+          policyReason,
           taskProfile,
+          taskId: taskId ?? null,
+          modelApproval,
           rationale,
           benchmarkEvidence: effectiveEvidence,
           localOnly: true,
@@ -1004,15 +1271,18 @@ export function createDiscoveryTools(context) {
           previousProvider: applied.previous?.provider ?? null,
           previousModel: applied.previous?.model ?? null,
           previousReasoningEffort: applied.previous?.reasoningEffort ?? null,
-          tier: policyResult.tier,
-          policyReason: policyResult.reason,
+          tier: classification.tier,
+          policyStatus: classification.policyStatus,
+          policyReason,
           taskProfile,
+          modelApproval,
           rationale,
           localOnly: true,
           audit,
         }
       },
     },
+
 
   ]
 }

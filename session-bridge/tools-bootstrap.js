@@ -20,7 +20,7 @@ function normalizeRoleCandidate(role, index) {
     : (role.candidate && typeof role.candidate === 'object' ? [role.candidate] : [])
   if (candidates.length === 0) {
     throw new ToolInputError(
-      `roles[${index}] (${agentPreset}) requires modelCandidates with provider/model and pricing/free/subscription evidence ` +
+      `roles[${index}] (${agentPreset}) requires modelCandidates with provider/model from the owner-approved allowlist ` +
       '(from the configured harness model list plus cited benchmark/pricing research)',
     )
   }
@@ -54,9 +54,10 @@ export function createBootstrapTools(context) {
       name: 'session_bridge_bootstrap_roles',
       description:
         'Leader (kflow) only: canonicalize the Leader title, ask whether to create role sessions automatically under the Leader workspace/project or use manual session IDs, ' +
-        'and when automatic roles are supplied evaluate Leader-chosen model candidates against the routing policy (subscription-provider free endpoints first, then other free, ' +
-        'subscription-covered paid, then cheapest paid within the $1/1M input OR output cap; excluded free-router providers refused). Models are chosen and applied automatically by Leader ' +
-        'without a separate model approval; one batch human approval card approves creating/renaming the role sessions only. Never spawns subagents or creates Tester root sessions.',
+        'and when automatic roles are supplied evaluate Leader-chosen model candidates against the default-deny owner-approved allowlist policy ' +
+        '(banned vendors, excluded providers and all non-allowlisted routes are refused for automatic selection). Allowlisted models are chosen and applied automatically by Leader ' +
+        'without a separate model approval; one batch human approval card approves creating/renaming the role sessions only. Non-allowlisted exceptions are never auto-selected here: ' +
+        'Leader must use session_bridge_select_model with three fresh human confirmations per named model/role/task. Never spawns subagents or creates Tester root sessions.',
       parameters: {
         type: 'object',
         properties: {
@@ -203,7 +204,7 @@ export function createBootstrapTools(context) {
             header: 'Provision role sessions?',
             question: 'How should Kentaur Flow create the needed role chat sessions for this workspace/project? Automatic creation uses this workspace folder and Leader selects compliant models automatically; manual lets you provide existing chat session IDs.',
             options: [
-              { label: AUTO_LABEL, description: 'Leader selects policy-compliant task-fit models automatically and creates role sessions after one human approval for session creation.' },
+              { label: AUTO_LABEL, description: 'Leader selects owner-approved allowlisted task-fit models automatically and creates role sessions after one human approval for session creation.' },
               { label: MANUAL_LABEL, description: 'Do not create sessions; the human will provide existing chat session IDs for inspection.' },
             ],
           })
@@ -225,7 +226,7 @@ export function createBootstrapTools(context) {
             workspaceTitle: null,
             workspaceCreated: false,
             sessions: [],
-            instructions: `Leader session title set to ${JSON.stringify(leaderTitle)}. Ask the human for existing root chat session IDs per role (never for model choices); Leader selects and applies the best policy-compliant model per role automatically using session_bridge_models + cited benchmark evidence, then verifies with session_bridge_verify_roles (preset, cwd, permission, model, title, workspace grouping) before G0. No sessions were created.`,
+            instructions: `Leader session title set to ${JSON.stringify(leaderTitle)}. Ask the human for existing root chat session IDs per role (never for model choices); Leader selects and applies the best owner-approved allowlisted model per role automatically using session_bridge_models + cited benchmark evidence, then verifies with session_bridge_verify_roles (preset, cwd, permission, model, title, workspace grouping) before G0. Non-allowlisted routes are blocked by default and require Leader-only triple human approval via session_bridge_select_model. No sessions were created.`,
           }
         }
         if (!Array.isArray(args?.roles) || args.roles.length === 0) {
@@ -243,7 +244,7 @@ export function createBootstrapTools(context) {
             workspaceTitle: null,
             workspaceCreated: false,
             sessions: [],
-            instructions: `Leader session title set to ${JSON.stringify(leaderTitle)}. Automatic provisioning selected. Do not ask the human model questions. Call session_bridge_models, research current benchmark/pricing evidence from trusted sources, select the best compliant model per role automatically (subscription-provider free endpoints first, then other free, subscription-covered paid, then cheapest paid within the $1/1M input OR output cap; never excluded free-router providers), then call session_bridge_bootstrap_roles again with mode "automatic" and roles [{ agentPreset, modelCandidates: [...] }]. Every selected candidate must include cited benchmarkEvidence (trusted benchmark and provider-doc sources) or a trusted sourceUrl plus rationale. The single approval card approves creating role sessions only; models are applied automatically and audited. No sessions were created.`,
+            instructions: `Leader session title set to ${JSON.stringify(leaderTitle)}. Automatic provisioning selected. Do not ask the human model questions for allowlisted models. Call session_bridge_models, research current benchmark/pricing evidence from trusted sources, select the best owner-approved allowlisted model per role automatically (banned vendors, excluded providers and all non-allowlisted routes are refused), then call session_bridge_bootstrap_roles again with mode "automatic" and roles [{ agentPreset, modelCandidates: [...] }]. Every selected candidate must include cited benchmarkEvidence (trusted benchmark and provider-doc sources) or a trusted sourceUrl plus rationale. The single approval card approves creating role sessions only; allowlisted models are applied automatically and audited. Non-allowlisted exceptions are never auto-selected here and require session_bridge_select_model with Leader-only triple human approval. No sessions were created.`,
           }
         }
         const normalizedRoles = args.roles.map(normalizeRoleCandidate)
@@ -302,7 +303,7 @@ export function createBootstrapTools(context) {
         const promptLines = [
           'Approve creating these role sessions under the Leader workspace?',
           '',
-          'Model assignments below are Leader-selected automatically and are informational; no separate model approval is required.',
+          'Model assignments below are owner-approved allowlisted models selected automatically and are informational; no separate model approval is required for allowlisted routes. Non-allowlisted models are never auto-selected and require Leader-only triple human approval via session_bridge_select_model.',
           '',
           `Harness: ${adapter.label} (${adapter.code})`,
           `Workspace: ${cwd}`,
@@ -312,7 +313,7 @@ export function createBootstrapTools(context) {
           '',
           ...selections.map((item) => `- ${item.agentPreset} → ${item.title}: ${item.selected.provider}/${item.selected.model}${item.selected.reasoningEffort ? `:${item.selected.reasoningEffort}` : ''} [${item.tier}] — ${item.policyReason}${item.selected.sourceUrl ? ` (${item.selected.sourceUrl})` : ''}`),
           '',
-          'Routing policy: subscription-provider free endpoints first, then other free models, subscription-covered paid, then cheapest paid at or below $1 per million input OR output tokens; excluded free routers never selected. No global default model changes; selections are session-local; every assignment is audited with its cited evidence.',
+          'Routing policy: default-deny owner-approved allowlist only; banned vendors (Anthropic/Claude, Google/Gemini, OpenAI/ChatGPT/GPT), excluded providers and non-allowlisted routes are refused. Only free and low-cost allowlisted models are auto-selected; exceptions require Leader-only triple human approval via session_bridge_select_model. No global default model changes; selections are session-local; every assignment is audited with its cited evidence.',
         ]
         const approval = await askHumanQuestion(exec, {
           id: 'bootstrap-roster-approval',
@@ -434,7 +435,7 @@ export function createBootstrapTools(context) {
           ...workspace,
           sessions,
           modelAudit,
-          instructions: `Leader session title is ${JSON.stringify(leaderTitle)} and all created role sessions are attached to workspace ${workspace.workspaceId ?? cwd}. Leader selected and applied the initial models automatically under the routing policy and cited evidence; no human model approval was required. Model-routing audit recorded=${modelAudit.recorded}${modelAudit.path ? ` path=${modelAudit.path}` : ''}${modelAudit.evidencePath ? ` evidence=${modelAudit.evidencePath}` : ''}${modelAudit.errors.length ? ` errors=${modelAudit.errors.join('; ')}` : ''}. Immediately call session_bridge_verify_roles with this cwd, projectCode and the roster (sessionId, agentPreset, provider, model, reasoningEffort, expectedPermission). It verifies preset, cwd, permission, model, title and workspace grouping and quarantines current-roster mismatches (rename to "." plus archive where supported). Ask the human for replacements for quarantined/missing role sessions only, record the roster/models/pricing evidence and model-routing audit path in the Leader ledger, and re-evaluate models per task with session_bridge_select_model as needed. For read-only roles, have each session call kflow_preflight. Models remain session-local and never change global defaults.`,
+          instructions: `Leader session title is ${JSON.stringify(leaderTitle)} and all created role sessions are attached to workspace ${workspace.workspaceId ?? cwd}. Leader selected and applied the initial allowlisted models automatically under the default-deny owner-approved allowlist and cited evidence; no separate human model approval was required for those allowlisted routes, and no non-allowlisted model was auto-selected. Model-routing audit recorded=${modelAudit.recorded}${modelAudit.path ? ` path=${modelAudit.path}` : ''}${modelAudit.evidencePath ? ` evidence=${modelAudit.evidencePath}` : ''}${modelAudit.errors.length ? ` errors=${modelAudit.errors.join('; ')}` : ''}. Immediately call session_bridge_verify_roles with this cwd, projectCode and the roster (sessionId, agentPreset, provider, model, reasoningEffort, expectedPermission). It verifies preset, cwd, permission, model, title and workspace grouping and quarantines current-roster mismatches (rename to "." plus archive where supported). Ask the human for replacements for quarantined/missing role sessions only, record the roster/models/pricing evidence and model-routing audit path in the Leader ledger, and re-evaluate models per task with session_bridge_select_model as needed (non-allowlisted routes require three fresh Leader UI confirmations per named model/role/task and a single-use expiring grant). For read-only roles, have each session call kflow_preflight. Models remain session-local and never change global defaults.`,
         }
       },
     },

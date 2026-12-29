@@ -412,9 +412,10 @@
           sessions under (Harness Code) - (Project Code): (Role); assigns
           Designer (UI only), Deep Scan Editor (Standard Mode) or Wide Scan
           Editor (PTC Mode) by breadth, then QA with scope/files/rules/
-          acceptance checks/report format; applies autonomous model routing
-          directly with cited evidence (no human approval prompt); never asks
-          the human or shows cards; no subagents; never implements target code.
+          acceptance checks/report format; applies allowlisted model routing
+          directly with cited evidence (non-allowlisted exceptions are
+          Leader-only triple UI approval); never asks the human or shows cards;
+          no subagents; never implements target code.
         order: 2.75
         plugins:
           - id: persona

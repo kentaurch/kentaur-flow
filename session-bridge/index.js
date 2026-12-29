@@ -35,6 +35,7 @@
  */
 
 import { createToolDefinitions } from './tools.js'
+import { createModelStreamGuard } from './model-stream-guard.js'
 
 /** Loader entry id and package name. */
 export const name = 'dsh-session-bridge'
@@ -71,7 +72,16 @@ export function apply(ctx, _config) {
     ctx.effect(() => ctx.tools.register(definition), `${name}: tool ${definition.name}`)
   }
 
+  const guard = createModelStreamGuard({
+    getService: typeof ctx.get === 'function' ? (serviceName) => ctx.get(serviceName) : undefined,
+    env: process.env,
+    log,
+  })
+  if (typeof ctx.on === 'function') {
+    ctx.on('llm/stream', (options, next) => guard(options, next), { global: true, prepend: true })
+  }
+
   log(
-    `registered ${definitions.length} tools (${definitions.map((definition) => definition.name).join(', ')})`,
+    `registered ${definitions.length} tools (${definitions.map((definition) => definition.name).join(', ')}) and default-deny llm/stream model guard`,
   )
 }

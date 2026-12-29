@@ -1,29 +1,90 @@
 {
-  "version": 1,
+  "version": 2,
   "updatedAt": "2026-12-29",
-  "costCapUsdPerMillionInputOrOutput": 1,
-  "excludedProviders": {
-    "opencode-zen-free": "Free-router provider (dsh-opencode-free) is excluded from KFlow routing; use paid-plan provider free endpoints or other approved providers instead."
-  },
-  "paidSubscriptionProviders": {
-    "opencode-go": {
-      "label": "OpenCode Go",
-      "plan": "owner-confirmed paid subscription",
-      "freeEndpoints": [
-        "beam-contributor",
-        "iceman-contributor-free"
+  "hardRule": "Default deny: only explicitly owner-approved models in the allowlist may run automatically. Anthropic/Claude, Google/Gemini, and OpenAI/ChatGPT/GPT models are unconditionally banned. Any other non-allowlisted route requires Leader-only, host-enforced, per-model/role/task triple human approval and a single-use expiring grant.",
+  "bannedVendors": [
+    {
+      "id": "anthropic",
+      "label": "Anthropic / Claude",
+      "patterns": [
+        "anthropic",
+        "claude"
       ]
     },
-    "commandcode": {
-      "label": "Command Code",
-      "plan": "owner-confirmed paid subscription",
-      "freeEndpoints": []
+    {
+      "id": "google",
+      "label": "Google / Gemini",
+      "patterns": [
+        "google",
+        "gemini",
+        "gemma"
+      ]
     },
-    "qwen-token-plan": {
-      "label": "Qwen Token Plan",
-      "plan": "owner-confirmed paid token plan",
-      "freeEndpoints": []
+    {
+      "id": "openai",
+      "label": "OpenAI / ChatGPT / GPT",
+      "patterns": [
+        "openai",
+        "chatgpt",
+        "gpt"
+      ]
     }
+  ],
+  "excludedProviders": {
+    "opencode-zen-free": "Free-router provider (dsh-opencode-free) is excluded from KFlow routing; use an owner-approved allowlisted route instead."
+  },
+  "allowlist": [
+    {
+      "provider": "opencode-go",
+      "model": "beam-contributor",
+      "name": "Beam Contributor",
+      "tier": "free",
+      "inputPricePerMillion": 0,
+      "outputPricePerMillion": 0,
+      "ownerApproved": true,
+      "sourceUrl": "https://opencode.ai/inference/go/v1/models",
+      "notes": "Verified zero-cost OpenCode Go contributor free endpoint."
+    },
+    {
+      "provider": "opencode-go",
+      "model": "iceman-contributor-free",
+      "name": "Iceman Contributor Free",
+      "tier": "free",
+      "inputPricePerMillion": 0,
+      "outputPricePerMillion": 0,
+      "ownerApproved": true,
+      "sourceUrl": "https://opencode.ai/inference/go/v1/models",
+      "notes": "Verified zero-cost OpenCode Go contributor free endpoint."
+    },
+    {
+      "provider": "opencode-go",
+      "model": "deepseek-v4.1-flash",
+      "name": "DeepSeek V4.1 Flash",
+      "tier": "low-cost",
+      "inputPricePerMillion": 0.15,
+      "outputPricePerMillion": 0.6,
+      "ownerApproved": true,
+      "sourceUrl": "https://opencode.ai/inference/go/v1/models",
+      "notes": "Owner-approved low-cost model ($0.15 input / $0.60 output per 1M tokens)."
+    },
+    {
+      "provider": "opencode-go",
+      "model": "hy4-flash",
+      "name": "Hy4 flash",
+      "tier": "low-cost",
+      "inputPricePerMillion": 0.07,
+      "outputPricePerMillion": 0.281,
+      "ownerApproved": true,
+      "sourceUrl": "https://opencode.ai/inference/go/v1/models",
+      "notes": "Owner-approved low-cost model ($0.07 input / $0.281 output per 1M tokens)."
+    }
+  ],
+  "approval": {
+    "approverPreset": "kflow",
+    "confirmations": 3,
+    "ttlMinutes": 30,
+    "singleUseActivation": true,
+    "audit": true
   },
   "benchmarkSources": [
     "artificialanalysis.ai",
