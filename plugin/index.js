@@ -14,6 +14,7 @@
  *   rulebook_add/update      Custodian Mode-only edits to the rulebook store.
  *   qa_evidence_write        QA/EGM + Tester report writes under one QA evidence folder.
  *   playwright_target_approve Leader-only direct Playwright target approval for QA/Tester (in-memory allowlist).
+ *   kflow_public_api_lookup mandatory read-only lookup of the pinned public-apis catalog for external/network API calls and failure fallbacks.
  *
  * The ledger is append-oriented JSON under `<DSH_HOME>/kflow-runs/<run-id>/`
  * (mode 0700/0600). The rulebook is `<DSH_HOME>/rulebook/{taste,agent-rules}.md`
@@ -163,6 +164,7 @@ import { createRunTools } from './tools-run.js'
 import { createRulebookTools } from './tools-rulebook.js'
 import { createPlaywrightTools } from './tools-playwright.js'
 import { buildHostTrainingPrompt, createTrainingTools } from './tools-training.js'
+import { createPublicApiTools, publicApiPromptSection } from './tools-public-apis.js'
 
 export const name = 'dsh-kflow-ops'
 export const inject = ['tools', 'systemPrompt']
@@ -227,6 +229,7 @@ export function createToolDefinitions(ctx) {
     ...createRulebookTools(context),
     ...createPlaywrightTools(context),
     ...createTrainingTools(ctx),
+    ...createPublicApiTools(),
   ]
 }
 
@@ -256,6 +259,12 @@ export function apply(ctx, config) {
       interpolate: false,
       text: () => buildHostTrainingPrompt(),
     }), `${name}: trainer approved lessons prompt`)
+    ctx.effect(() => ctx.systemPrompt.section({
+      name: 'public-apis:mandatory-network-catalog-check',
+      order: 920,
+      interpolate: false,
+      text: () => publicApiPromptSection(),
+    }), `${name}: mandatory public-apis catalog check prompt`)
   }
   if (ctx.tools && typeof ctx.tools.guard === 'function') {
     ctx.effect(

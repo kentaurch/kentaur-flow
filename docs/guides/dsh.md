@@ -90,8 +90,9 @@ Leader session; Playwright target approval is Leader-only direct approval with n
   Editor `deep-scan-editor`, Wide Scan Editor `wide-scan-editor`, Researcher `research`, Pentester
   `cybersecurity`, QA/EGM `egm`, Tester `tester` subagent, Keeper Agent `custodian`, Trainer
   `teaching`.
-- **Host tools:** 18 KFlow operations tools (including `kflow_workspace_context` for automatic
-  workspace detection/review), 11 native Flow Graph/Keeper tools and 13 bounded session-bridge tools
+- **Host tools:** 19 KFlow operations tools (including `kflow_workspace_context` for automatic
+  workspace detection/review and `kflow_public_api_lookup` for the pinned `public-apis` catalog),
+  11 native Flow Graph/Keeper tools and 13 bounded session-bridge tools
   (`session_bridge_harnesses`, `session_bridge_list`, `session_bridge_inspect`,
   `session_bridge_create`, `session_bridge_rename`, `session_bridge_models`,
   `session_bridge_select_model`, `session_bridge_send`, `session_bridge_wait`,
@@ -101,10 +102,25 @@ Leader session; Playwright target approval is Leader-only direct approval with n
   and Researcher only, `ask_user_question` allowed/hidden state only for Leader, Playwright
   local-target guard for QA/Tester with Leader-only direct target approval (`playwright_target_approve`)
   and fail-closed validation in `plugin/guards.js`/`plugin/tools-playwright.js`.
+- **Public APIs catalog check:** `capabilities/public-apis-catalog.json` is a pinned MIT snapshot
+  of `public-apis/public-apis` with recorded commit/date/README SHA-256 provenance; refresh it with
+  `node scripts/sync-public-apis.mjs`. Before external network/API data calls and on
+  `web_search`/`web_fetch`/API failure or quota errors, Leader and Researcher call
+  `kflow_public_api_lookup` and prefer keyless HTTPS APIs (`auth: "No"`). Key/OAuth APIs require
+  owner-supplied credentials stored outside the repo; agents never sign up, invent endpoints/keys
+  or paste secrets. If the catalog is unavailable or has no match, record the exact error and
+  report the external data need `BLOCKED`. Local file/edit/local-shell/todo/image/Playwright tools
+  do not require this check.
 - **Autonomous model routing:** `capabilities/model-routing.json`, `session_bridge_models`,
   `session_bridge_select_model` (Leader/Coordinator direct, cited evidence required, read-back and
   audit) plus `model-routing-audit.jsonl`/`model-routing-evidence.json`.
 - **Validation:** `npm test`, `npm run verify`, `npm run check`.
+
+If DSH `web_search` returns provider quota/credit errors, check the profile `web.searchProvider`
+setting and switch to an available provider such as `deepseek-official` (using the existing
+DeepSeek account) while keeping `web.fetchProvider: http` unless a different fetch provider is
+needed; verify with a live `web_search`/`web_fetch` session after restarting only when no sessions
+are running. Recheck the catalog lookup path whenever search/fetch fails.
 
 Live authenticated DSH session runs are environment-specific and must be verified on your own
 host after installation.

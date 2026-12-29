@@ -91,5 +91,6 @@ export const TOOL_NAMES = Object.freeze([
   'trainer_lesson_add',
   'trainer_proposal_create',
   'trainer_proposal_approve',
+  'kflow_public_api_lookup',
 ])
 

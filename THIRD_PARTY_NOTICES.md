@@ -19,6 +19,14 @@ their own:
   untouched if present, and the optional `bin/graphify-code-only` compatibility
   wrapper still expects a separately installed `graphify` executable if used.
 
+- **public-apis/public-apis catalog snapshot** (MIT,
+  https://github.com/public-apis/public-apis) — `capabilities/public-apis-catalog.json` is a
+  derived, pinned snapshot of the upstream README API table used by `kflow_public_api_lookup`.
+  Snapshot provenance: commit `549fabe7ae8938968e2fe3786e621fd1a1ce77ff` (2026-12-27), README
+  SHA-256 `39286a167b1c3ae2963631a9acdb191dc2c251fb37482c2015d37959782738ef`, generated
+  2026-12-29 from the upstream MIT-licensed repository. Upstream license and attribution terms
+  remain in effect; the snapshot is refreshed only through the reviewed sync script.
+
 Refer to each component's own license for redistribution and modification
 terms.
 

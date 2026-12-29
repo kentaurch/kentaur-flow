@@ -386,8 +386,8 @@ function aiStudioTools(targetsResult) {
 }
 
 describe('tool surface and apply()', () => {
-  it('registers all eighteen ops tools and the universal rulebook prompt section', () => {
-    assert.equal(TOOL_NAMES.length, 18)
+  it('registers all nineteen ops tools and mandatory prompt sections', () => {
+    assert.equal(TOOL_NAMES.length, 19)
     assert.ok(TOOL_NAMES.includes('designer_preflight'))
     assert.ok(TOOL_NAMES.includes('kflow_workspace_context'))
     assert.ok(!TOOL_NAMES.some((name) => /reviewer/i.test(name)))
@@ -396,6 +396,7 @@ describe('tool surface and apply()', () => {
     assert.ok(TOOL_NAMES.includes('playwright_target_approve'))
     assert.ok(TOOL_NAMES.includes('trainer_lesson_add'))
     assert.ok(TOOL_NAMES.includes('trainer_proposal_approve'))
+    assert.ok(TOOL_NAMES.includes('kflow_public_api_lookup'))
 
     const registered = []
     const sections = []
@@ -407,7 +408,7 @@ describe('tool surface and apply()', () => {
     }
     apply(ctx, {})
     assert.deepEqual(registered.sort(), [...TOOL_NAMES].sort())
-    assert.equal(sections.length, 2)
+    assert.equal(sections.length, 3)
     const rulebookSection = sections.find((section) => section.name === 'rulebook:universal-taste-agent')
     const trainingSection = sections.find((section) => section.name === 'training:approved-lessons')
     assert.ok(rulebookSection)
@@ -417,6 +418,12 @@ describe('tool surface and apply()', () => {
     assert.ok(trainingSection)
     assert.equal(trainingSection.order, 910)
     assert.equal(trainingSection.interpolate, false)
+    const publicApisSection = sections.find((section) => section.name === 'public-apis:mandatory-network-catalog-check')
+    assert.ok(publicApisSection)
+    assert.equal(publicApisSection.order, 920)
+    assert.equal(publicApisSection.interpolate, false)
+    assert.match(publicApisSection.text(), /kflow_public_api_lookup/)
+    assert.match(publicApisSection.text(), /Local tools/)
   })
 })
 
