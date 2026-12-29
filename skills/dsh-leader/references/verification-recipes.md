@@ -76,9 +76,14 @@ $ grep -rnE 'premium|paid|\$[0-9]|add-?on' <scoped config> | head -20
 $ <agent/CLI config show> | sed -n '1,60p'
 ```
 
-Confirm the approved route per role, the caps, and the absence of unintended paid
-paths. A blocked route is `BLOCKED`: report the exact refusal (for example a
-regional `HTTP 403`), name what cannot be verified, and ask for a decision.
+Confirm the routed model per role is in the Leader model policy (paid-plan provider
+free endpoints > other free > subscription-covered paid > cheapest paid within
+$1/1M input OR output; `opencode-zen-free`/free routers excluded), citations are
+present, and `model-routing-audit.jsonl` + `model-routing-evidence.json` record the
+decision. Also verify caps and absence of unintended paid paths. A blocked route
+is re-evaluated and switched automatically to the next eligible policy model by
+Leader/Coordinator; if none remains, report the exact refusal (for example a
+regional `HTTP 403`), name what cannot be verified, and mark `BLOCKED`.
 
 ## G5 — health, tests, safety invariants, UI AI Studio & rulebook
 

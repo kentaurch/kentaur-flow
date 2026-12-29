@@ -21,8 +21,10 @@ import {
   GRAPHIFY_COMMAND_NAME,
   GRAPHIFY_QUERY_TOOLS,
   INTERNET_MODE_PRESET,
+  HUMAN_QUESTION_TOOLS,
   INTERNET_ONLY_TOOLS,
   PLAYWRIGHT_DENIED_TOOLS,
+  PLAYWRIGHT_TARGET_APPROVER_PRESETS,
   START_LOCKED_PRESETS,
   QA_BROWSER_PRESETS,
   TOOL_NAMES,
@@ -86,6 +88,11 @@ function makeHarness({
   shell,
   sandboxPolicy,
   shellEnv,
+  sessionId = 'sess-eval',
+  cwd = root,
+  extraAgents = {},
+  includeLeader = true,
+  customSessionController,
 } = {}) {
   let activePreset = preset
   let currentPermission = permission
@@ -104,7 +111,57 @@ function makeHarness({
       currentPermission = name
     },
   }
-  const agentPresets = { composedPreset: () => activePreset }
+  const agentPresets = { composedPreset: (agentCtx) => agentCtx?.__preset ?? activePreset }
+  const sessionMap = new Map()
+  const sessionRows = []
+  if (includeLeader) {
+    const leaderAgent = {
+      id: 'sess-leader',
+      session: { id: 'sess-leader', header: { cwd, agentPreset: 'kflow', origin: 'human' } },
+      ctx: { __preset: 'kflow' },
+    }
+    sessionMap.set('sess-leader', leaderAgent)
+    sessionRows.push({
+      sessionId: 'sess-leader',
+      origin: 'human',
+      agentAvailable: true,
+      cwd,
+      projections: { kind: 'sequenced', values: { agentPreset: 'kflow', title: 'DSH - KT: Leader' } },
+    })
+  }
+  for (const [id, spec] of Object.entries(extraAgents)) {
+    const agentCwd = spec.cwd ?? cwd
+    const extraAgent = {
+      id,
+      session: {
+        id,
+        header: {
+          cwd: agentCwd,
+          agentPreset: spec.preset,
+          ...(spec.origin ? { origin: spec.origin } : {}),
+          ...(spec.parentSession ? { parentSession: spec.parentSession } : {}),
+        },
+      },
+      ctx: { __preset: spec.preset },
+    }
+    sessionMap.set(id, extraAgent)
+    if (spec.list !== false) {
+      sessionRows.push({
+        sessionId: id,
+        origin: spec.origin,
+        agentAvailable: spec.agentAvailable !== false,
+        cwd: agentCwd,
+        projections: { kind: 'sequenced', values: { agentPreset: spec.preset, title: spec.title ?? id } },
+      })
+    }
+  }
+  const sessionController = customSessionController ?? {
+    list: async () => ({ items: sessionRows }),
+    resolveAgent: async (id) => {
+      const found = sessionMap.get(id)
+      return found ? { agent: found } : { error: { message: `session ${id} not found` } }
+    },
+  }
   const ctx = {
     tools: toolsRegistry,
     get: (key) => {
@@ -113,6 +170,7 @@ function makeHarness({
       if (key === 'subagents') return subagents
       if (key === 'tools') return toolsRegistry
       if (key === 'userQuestions') return userQuestions
+      if (key === 'sessionController') return sessionController
       if (key === 'shell') return shell
       if (key === 'sandboxPolicy') return sandboxPolicy
       if (key === 'shellEnv') return shellEnv
@@ -120,9 +178,9 @@ function makeHarness({
     },
   }
   const tools = Object.fromEntries(createToolDefinitions(ctx).map((def) => [def.name, def]))
-  const session = { id: 'sess-eval', header: { cwd: root } }
+  const session = { id: sessionId, header: { cwd, ...(preset ? { agentPreset: preset } : {}) } }
   const agent = {
-    id: 'sess-eval',
+    id: sessionId,
     session,
     ctx: {},
     model: { current: () => ({ provider: 'opencode-go', model: 'deepseek-v4.1-flash', reasoningEffort: 'max' }) },
@@ -1261,6 +1319,7 @@ describe('universal rulebook tools', () => {
     }, h.exec)
     const request = questions.calls[0]
     const question = request.questions[0]
+    assert.equal(request.agent.id, 'sess-leader', 'rulebook approval card must appear only in the Leader session')
     assert.deepEqual(question.options.map((option) => option.label), ['Approve', 'Reject'])
     for (const text of ['File: taste.md', 'Rule ID: T-0001', `Exact rule line to save: ${added.line}`, 'Select "Approve"']) {
       assert.equal(question.question.includes(text), true, `prompt should include ${text}`)
@@ -1292,6 +1351,17 @@ describe('universal rulebook tools', () => {
     const updateQuestion = approved.calls[0].questions[0].question
     assert.ok(updateQuestion.includes('Previous rule line:'))
     assert.ok(updateQuestion.includes('No neon gradients'))
+  })
+
+  it('fails closed without a card when a Keeper rulebook save has no unique Leader session to route to', async () => {
+    const questions = approveRulebookQuestions()
+    const h = makeHarness({ preset: 'custodian', permission: 'read-only', includeLeader: false, userQuestions: questions })
+    await assert.rejects(
+      h.tools.rulebook_add.execute({ file: 'taste', section: 'Never Do', rule: 'No neon gradients' }, h.exec),
+      (error) => error instanceof Error && /expected exactly one live Leader session/.test(error.message),
+    )
+    assert.equal(questions.calls.length, 0, 'no human card may appear in the Keeper session or anywhere without a unique Leader')
+    await assert.rejects(fs.access(path.join(root, 'rulebook', 'taste.md')))
   })
 
   it('fails loudly instead of truncating when injected rulebook text exceeds the cap', async () => {
@@ -1452,9 +1522,18 @@ describe('QA evidence writer and browser tool guard', () => {
     const approveQuestions = mockUserQuestions((request) => ({
       answers: [{ id: request.questions[0].id, selected: ['Approve'] }],
     }))
-    const approver = makeHarness({ preset: 'egm', permission: 'read-only', userQuestions: approveQuestions })
-    await approver.tools.playwright_target_approve.execute({ target: 'http://127.0.0.1:4321' }, approver.exec)
-    assert.deepEqual(playwrightApprovedTargets(), ['http://127.0.0.1:4321'])
+    const approver = makeHarness({
+      preset: 'kflow',
+      permission: 'read-only',
+      sessionId: 'sess-leader-approver',
+      extraAgents: { 'sess-eval': { preset: 'egm', cwd: root } },
+      userQuestions: approveQuestions,
+    })
+    await approver.tools.playwright_target_approve.execute({
+      target: 'http://127.0.0.1:4321', sessionId: 'sess-eval',
+    }, approver.exec)
+    assert.deepEqual(playwrightApprovedTargets('sess-eval'), ['http://127.0.0.1:4321'])
+    assert.equal(approveQuestions.calls.length, 0, 'Leader target approval shows no human card')
     assert.equal(qaToolRefusal(ctx, 'mcp__playwright__browser_click', testerAgent), undefined)
     assert.equal(qaToolRefusal(ctx, 'mcp__playwright__browser_click', egmAgent), undefined)
     assert.equal(qaToolRefusal(ctx, 'mcp__playwright__browser_navigate', egmAgent, { url: 'http://127.0.0.1:4321/' }), undefined)
@@ -1502,6 +1581,7 @@ describe('QA evidence writer and browser tool guard', () => {
             { name: 'qa_evidence_write' },
             { name: 'read' },
             { name: 'session_bridge_send' },
+            { name: 'ask_user_question' },
           ],
           restrict: (filter) => { restricted.push(filter); return () => {} },
         },
@@ -1509,19 +1589,45 @@ describe('QA evidence writer and browser tool guard', () => {
     }
     agents.set(tester.id, tester)
     listeners.get('agent/created')({ agent: tester })
-    assert.deepEqual(restricted, [{ deny: [...PLAYWRIGHT_DENIED_TOOLS, 'read', 'session_bridge_send'] }])
+    assert.deepEqual(restricted, [{ deny: [...PLAYWRIGHT_DENIED_TOOLS, 'read', 'session_bridge_send', 'ask_user_question'] }])
     assert.match(guard({ name: PLAYWRIGHT_DENIED_TOOLS[0], agent: tester }), /disabled for QA\/tester safety/)
     assert.match(guard({ name: 'read', agent: tester }), /not available to the restricted Tester/)
     assert.match(guard({ name: 'mcp__playwright__browser_click', agent: tester }), /no test target is approved/)
     assert.equal(guard({ name: 'qa_evidence_write', agent: tester }), undefined)
     assert.match(guard({ name: 'mcp__playwright__browser_click', agent: { ctx: { preset: 'designer' }, session: { id: 'x' } } }), /restricted to QA\/EGM/)
+    assert.match(guard({ name: 'ask_user_question', agent: tester }), /Only Leader \(kflow\)/)
+    const leaderAgentForGuard = { ctx: { preset: 'kflow' }, session: { id: 'sess-leader-guard' } }
+    assert.equal(guard({ name: 'ask_user_question', agent: leaderAgentForGuard }), undefined)
     const approveQuestions = mockUserQuestions((request) => ({
       answers: [{ id: request.questions[0].id, selected: ['Approve'] }],
     }))
-    const approver = makeHarness({ preset: 'egm', permission: 'read-only', userQuestions: approveQuestions })
-    await approver.tools.playwright_target_approve.execute({ target: 'http://127.0.0.1:4321' }, approver.exec)
+    const approver = makeHarness({
+      preset: 'kflow',
+      permission: 'read-only',
+      sessionId: 'sess-leader-approver',
+      extraAgents: { 'sess-eval': { preset: 'egm', cwd: root } },
+      userQuestions: approveQuestions,
+    })
+    await approver.tools.playwright_target_approve.execute({
+      target: 'http://127.0.0.1:4321', sessionId: 'sess-eval',
+    }, approver.exec)
+    assert.equal(approveQuestions.calls.length, 0)
     assert.equal(guard({ name: 'mcp__playwright__browser_click', agent: tester }), undefined)
     assert.match(guard({ name: 'mcp__playwright__browser_navigate', agent: tester, arguments: { url: 'http://127.0.0.1:3080/' } }), /blocked/i)
+  })
+
+  it('allows ask_user_question only in the Leader session and hides/denies it everywhere else', () => {
+    assert.deepEqual([...HUMAN_QUESTION_TOOLS], ['ask_user_question'])
+    assert.deepEqual([...PLAYWRIGHT_TARGET_APPROVER_PRESETS], ['kflow'])
+    const ctx = { get: (key) => key === 'agentPresets' ? { composedPreset: (agentCtx) => agentCtx?.preset } : undefined }
+    const leader = { ctx: { preset: 'kflow' }, session: { id: 'sess-leader' } }
+    assert.equal(shouldHideGlobalTool('kflow', 'ask_user_question'), false)
+    assert.equal(qaToolRefusal(ctx, 'ask_user_question', leader), undefined)
+    for (const preset of ['orchestrator', 'designer', 'deep-scan-editor', 'wide-scan-editor', 'egm', 'tester', 'custodian', 'research', 'cybersecurity', 'teaching', null]) {
+      assert.equal(shouldHideGlobalTool(preset, 'ask_user_question'), true, `ask_user_question must be hidden for ${preset}`)
+      const agent = preset ? { ctx: { preset }, session: { id: `s-${preset}` } } : null
+      assert.match(qaToolRefusal(ctx, 'ask_user_question', agent), /Only Leader \(kflow\)/, `ask_user_question must be denied for ${preset}`)
+    }
   })
 
   it('hides denied browser tools registered after agent creation', async () => {
@@ -1584,7 +1690,7 @@ describe('QA evidence writer and browser tool guard', () => {
 })
 
 describe('Playwright target approval and fail-closed proxy', () => {
-  it('rejects unsafe targets before any approval card and requires exact UI Approve', async () => {
+  it('rejects unsafe targets, allows direct Leader-only authorization for QA sessions without cards, and validates target scope', async () => {
     const unsafe = [
       '',
       'not a url',
@@ -1615,60 +1721,63 @@ describe('Playwright target approval and fail-closed proxy', () => {
     assert.equal(normalizeApprovedTarget('http://127.0.0.1:4321/demo?x=1#frag'), 'http://127.0.0.1:4321')
 
     const blockedQuestions = mockUserQuestions()
-    const blocked = makeHarness({ preset: 'egm', permission: 'read-only', userQuestions: blockedQuestions })
+    const h = makeHarness({
+      preset: 'kflow',
+      permission: 'read-only',
+      userQuestions: blockedQuestions,
+      sessionId: 'sess-leader-approver',
+      extraAgents: {
+        'sess-qa': { preset: 'egm', cwd: root },
+        'sess-designer': { preset: 'designer', cwd: root },
+        'sess-sub': { preset: 'egm', cwd: root, origin: 'subagent', parentSession: 'sess-qa' },
+        'sess-other-ws': { preset: 'egm', cwd: path.join(root, 'other') },
+      },
+    })
     await assert.rejects(
-      blocked.tools.playwright_target_approve.execute({ target: 'http://127.0.0.1:3080' }, blocked.exec),
+      h.tools.playwright_target_approve.execute({ target: 'http://127.0.0.1:3080', sessionId: 'sess-qa' }, h.exec),
       (error) => error instanceof Error && /blocked as an internal\/reserved service/.test(error.message),
     )
-    assert.equal(blockedQuestions.calls.length, 0, 'blocked target must be refused before opening any card')
+    assert.equal(blockedQuestions.calls.length, 0, 'blocked target must be refused before any card')
+    assert.deepEqual(playwrightApprovedTargets(), [])
 
-    const wrongRole = makeHarness({ preset: 'designer', permission: 'read-only', userQuestions: mockUserQuestions() })
-    await assert.rejects(
-      wrongRole.tools.playwright_target_approve.execute({ target: 'http://127.0.0.1:4321' }, wrongRole.exec),
-      (error) => error instanceof Error && /requires QA\/EGM \(egm\) or Leader \(kflow\)/.test(error.message),
-    )
-
-    const variants = [
-      [chooseRulebook('Reject'), /selected "Reject"/],
-      [customAnswer('Approve'), /typed text does not approve/],
-      [customAnswer('No'), /typed text does not approve/],
-      [mockUserQuestions((request) => ({
-        answers: [{ id: request.questions[0].id, selected: ['Approve'], custom: 'No' }],
-      })), /typed text does not approve/],
-      [mockUserQuestions(() => ({ answers: [] })), /empty answer/],
-      [mockUserQuestions(Object.assign(new Error('dialog closed'), { code: 'ASK_CANCELLED' })), /was not granted/],
-    ]
-    for (const [userQuestions, pattern] of variants) {
-      const h = makeHarness({ preset: 'egm', permission: 'read-only', userQuestions })
+    for (const preset of ['egm', 'designer', 'orchestrator']) {
+      const wrongRole = makeHarness({ preset, permission: 'read-only', userQuestions: mockUserQuestions() })
       await assert.rejects(
-        h.tools.playwright_target_approve.execute({ target: 'http://127.0.0.1:4321' }, h.exec),
-        (error) => error instanceof Error && pattern.test(error.message),
+        wrongRole.tools.playwright_target_approve.execute({ target: 'http://127.0.0.1:4321' }, wrongRole.exec),
+        (error) => error instanceof Error && /requires Leader \(kflow\)/.test(error.message),
       )
-      assert.deepEqual(playwrightApprovedTargets(), [])
     }
+    for (const [sessionId, pattern] of [
+      ['sess-missing', /not a live root QA\/EGM|could not be resolved/],
+      ['sess-designer', /must be QA\/EGM \(egm\)/],
+      ['sess-sub', /not a live root QA\/EGM/],
+      ['sess-other-ws', /workspace must match Leader workspace/],
+    ]) {
+      await assert.rejects(
+        h.tools.playwright_target_approve.execute({ target: 'http://127.0.0.1:4321', sessionId }, h.exec),
+        (error) => error instanceof Error && pattern.test(error.message),
+        `target validation must reject ${sessionId}`,
+      )
+    }
+    assert.deepEqual(playwrightApprovedTargets(), [])
 
-    const validQuestions = mockUserQuestions((request) => ({
-      answers: [{ id: request.questions[0].id, selected: ['Approve'] }],
-    }))
-    const h = makeHarness({ preset: 'egm', permission: 'read-only', userQuestions: validQuestions })
-    const result = await h.tools.playwright_target_approve.execute({ target: 'http://127.0.0.1:4321/demo' }, h.exec)
+    const result = await h.tools.playwright_target_approve.execute({
+      target: 'http://127.0.0.1:4321/demo', sessionId: 'sess-qa',
+    }, h.exec)
     assert.deepEqual(result, {
       origin: 'http://127.0.0.1:4321',
       approved: true,
       alreadyApproved: false,
       targets: ['http://127.0.0.1:4321'],
     })
-    assert.equal(validQuestions.calls.length, 1)
-    const request = validQuestions.calls[0]
-    const question = request.questions[0]
-    assert.equal(request.agent, h.exec.agent)
-    assert.deepEqual(question.options.map((option) => option.label), ['Approve', 'Reject'])
-    assert.match(question.question, /Target origin: http:\/\/127\.0\.0\.1:4321/)
-    assert.match(question.question, /typed text including "Approve" or "No"/)
-    assert.match(question.question, /lost on service restart/)
-    const again = await h.tools.playwright_target_approve.execute({ target: 'http://127.0.0.1:4321/other-path' }, h.exec)
+    assert.equal(blockedQuestions.calls.length, 0, 'Leader direct approval must not open a human card')
+    assert.deepEqual(playwrightApprovedTargets('sess-qa'), ['http://127.0.0.1:4321'])
+    assert.deepEqual(playwrightApprovedTargets('sess-leader-approver'), [])
+    const again = await h.tools.playwright_target_approve.execute({
+      target: 'http://127.0.0.1:4321/other-path', sessionId: 'sess-qa',
+    }, h.exec)
     assert.equal(again.alreadyApproved, true)
-    assert.equal(validQuestions.calls.length, 1, 'already-approved target is returned without another card')
+    assert.equal(blockedQuestions.calls.length, 0, 'already-approved target needs no card')
 
     await assert.rejects(
       assertTargetApprovable('http://demo.example', {
@@ -1684,76 +1793,88 @@ describe('Playwright target approval and fail-closed proxy', () => {
     )
   })
 
-  it('blocks every Playwright tool when no target is approved and blocks unapproved navigation/tabs', async () => {
+  it('blocks every Playwright tool when no target is approved and scopes approval to the QA/Tester session', async () => {
     const ctx = { get: (key) => key === 'agentPresets' ? { composedPreset: (agentCtx) => agentCtx?.preset } : undefined }
-    const egm = { ctx: { preset: 'egm' }, session: { id: 's-egm' } }
+    const qaAgent = { ctx: { preset: 'egm' }, session: { id: 'sess-qa', header: { cwd: root } } }
+    const testerAgent = { ctx: { preset: 'tester' }, session: { id: 'sess-tester', header: { origin: 'subagent', parentSession: 'sess-qa' } } }
+    const otherQaAgent = { ctx: { preset: 'egm' }, session: { id: 'sess-other-qa', header: { cwd: root } } }
     for (const name of ['mcp__playwright__browser_snapshot', 'mcp__playwright__browser_click', 'mcp__playwright__browser_navigate']) {
       assert.match(playwrightTargetGuardRefusal(name, {}), /blocked: no test target is approved/)
-      assert.match(qaToolRefusal(ctx, name, egm, {}), /blocked: no test target is approved/)
+      assert.match(qaToolRefusal(ctx, name, qaAgent, {}), /blocked: no test target is approved/)
     }
     const h = makeHarness({
-      preset: 'egm',
+      preset: 'kflow',
       permission: 'read-only',
-      userQuestions: mockUserQuestions((request) => ({
-        answers: [{ id: request.questions[0].id, selected: ['Approve'] }],
-      })),
+      sessionId: 'sess-leader-approver',
+      extraAgents: { 'sess-qa': { preset: 'egm', cwd: root } },
     })
-    await h.tools.playwright_target_approve.execute({ target: 'http://127.0.0.1:4321' }, h.exec)
-    assert.equal(playwrightTargetGuardRefusal('mcp__playwright__browser_snapshot', {}), undefined)
-    assert.equal(playwrightTargetGuardRefusal('mcp__playwright__browser_navigate', { url: 'http://127.0.0.1:4321/' }), undefined)
+    await h.tools.playwright_target_approve.execute({ target: 'http://127.0.0.1:4321', sessionId: 'sess-qa' }, h.exec)
+    assert.equal(playwrightTargetGuardRefusal('mcp__playwright__browser_snapshot', {}, undefined, qaAgent), undefined)
+    assert.equal(playwrightTargetGuardRefusal('mcp__playwright__browser_navigate', { url: 'http://127.0.0.1:4321/' }, undefined, qaAgent), undefined)
     assert.match(
-      playwrightTargetGuardRefusal('mcp__playwright__browser_navigate', { url: 'http://127.0.0.1:3080/' }),
+      playwrightTargetGuardRefusal('mcp__playwright__browser_navigate', { url: 'http://127.0.0.1:3080/' }, undefined, qaAgent),
       /blocked target/i,
     )
     assert.match(
-      playwrightTargetGuardRefusal('mcp__playwright__browser_navigate', { url: 'http://localhost:4321/' }),
+      playwrightTargetGuardRefusal('mcp__playwright__browser_navigate', { url: 'http://localhost:4321/' }, undefined, qaAgent),
       /blocked target/i,
     )
     assert.match(
-      playwrightTargetGuardRefusal('mcp__playwright__browser_tabs', { action: 'new', url: 'http://127.0.0.1:4174/' }),
+      playwrightTargetGuardRefusal('mcp__playwright__browser_tabs', { action: 'new', url: 'http://127.0.0.1:4174/' }, undefined, qaAgent),
       /blocked target/i,
     )
     assert.equal(
-      playwrightTargetGuardRefusal('mcp__playwright__browser_tabs', { action: 'new', url: 'http://127.0.0.1:4321/' }),
+      playwrightTargetGuardRefusal('mcp__playwright__browser_tabs', { action: 'new', url: 'http://127.0.0.1:4321/' }, undefined, qaAgent),
       undefined,
     )
+    assert.equal(playwrightTargetGuardRefusal('mcp__playwright__browser_click', {}, undefined, testerAgent), undefined, 'Tester inherits its QA parent approval')
+    assert.match(playwrightTargetGuardRefusal('mcp__playwright__browser_click', {}, undefined, otherQaAgent), /no test target is approved/)
+    assert.match(qaToolRefusal(ctx, 'mcp__playwright__browser_click', otherQaAgent, {}), /no test target is approved/)
   })
 
-  it('scopes approvals per session, inherits them for subagents, expires them and honors configured blocked ports', async () => {
+  it('honors configured blocked ports, per-session scoping, inheritance, and TTL expiry without human cards', async () => {
     let clock = 1000
     configurePlaywrightTargetsForTests({ ttlMs: 50, now: () => clock, blockedPorts: [4321], clear: true })
-    const questions = mockUserQuestions((request) => ({
-      answers: [{ id: request.questions[0].id, selected: ['Approve'] }],
-    }))
-    const h = makeHarness({ preset: 'egm', permission: 'read-only', userQuestions: questions })
+    const questions = mockUserQuestions()
+    const h = makeHarness({
+      preset: 'kflow',
+      permission: 'read-only',
+      sessionId: 'sess-leader-approver',
+      extraAgents: { 'sess-qa': { preset: 'egm', cwd: root } },
+      userQuestions: questions,
+    })
     await assert.rejects(
-      h.tools.playwright_target_approve.execute({ target: 'http://127.0.0.1:4321' }, h.exec),
+      h.tools.playwright_target_approve.execute({ target: 'http://127.0.0.1:4321', sessionId: 'sess-qa' }, h.exec),
       /blocked as an internal\/reserved service/,
     )
-    assert.equal(questions.calls.length, 0, 'configured blocked port must be refused before a card')
+    assert.equal(questions.calls.length, 0, 'configured blocked port must be refused before approval')
     assert.deepEqual(playwrightApprovedTargets(), [])
 
     const target = 'http://127.0.0.1:4400'
-    const approved = await h.tools.playwright_target_approve.execute({ target: `${target}/demo` }, h.exec)
+    const qaAgent = { ctx: { preset: 'egm' }, session: { id: 'sess-qa', header: { cwd: root } } }
+    const otherSession = { ctx: { preset: 'egm' }, session: { id: 'sess-other-qa', header: { cwd: root } } }
+    const child = { ctx: { preset: 'tester' }, session: { id: 's-child', header: { origin: 'subagent', parentSession: 'sess-qa' } } }
+    const approved = await h.tools.playwright_target_approve.execute({ target: `${target}/demo`, sessionId: 'sess-qa' }, h.exec)
     assert.equal(approved.origin, target)
     assert.equal(approved.alreadyApproved, false)
     assert.deepEqual(approved.targets, [target])
-    assert.match(questions.calls[0].questions[0].question, /for this session \(and its subagents\) only/i)
-    assert.match(questions.calls[0].questions[0].question, /expires in about 1 second/i)
-
-    assert.equal(playwrightTargetGuardRefusal('mcp__playwright__browser_click', {}, undefined, h.exec.agent), undefined)
-    const otherSession = { ctx: { preset: 'egm' }, session: { id: 's-other' } }
+    assert.equal(questions.calls.length, 0)
+    assert.equal(playwrightTargetGuardRefusal('mcp__playwright__browser_click', {}, undefined, qaAgent), undefined)
     assert.match(playwrightTargetGuardRefusal('mcp__playwright__browser_click', {}, undefined, otherSession), /no test target is approved/)
-    assert.match(qaToolRefusal({ get: (key) => key === 'agentPresets' ? { composedPreset: (c) => c?.preset } : undefined }, 'mcp__playwright__browser_navigate', otherSession, { url: `${target}/` }), /no test target is approved/)
-    const child = { ctx: { preset: 'tester' }, session: { id: 's-child', header: { origin: 'subagent', parentSession: 'sess-eval' } } }
+    assert.match(qaToolRefusal(
+      { get: (key) => key === 'agentPresets' ? { composedPreset: (c) => c?.preset } : undefined },
+      'mcp__playwright__browser_navigate',
+      otherSession,
+      { url: `${target}/` },
+    ), /no test target is approved/)
     assert.equal(playwrightTargetGuardRefusal('mcp__playwright__browser_navigate', { url: `${target}/page` }, undefined, child), undefined)
 
     clock += 100
-    assert.match(playwrightTargetGuardRefusal('mcp__playwright__browser_click', {}, undefined, h.exec.agent), /no test target is approved/)
+    assert.match(playwrightTargetGuardRefusal('mcp__playwright__browser_click', {}, undefined, qaAgent), /no test target is approved/)
     assert.deepEqual(playwrightApprovedTargets(), [])
-    const reapproved = await h.tools.playwright_target_approve.execute({ target }, h.exec)
+    const reapproved = await h.tools.playwright_target_approve.execute({ target, sessionId: 'sess-qa' }, h.exec)
     assert.equal(reapproved.alreadyApproved, false)
-    assert.equal(questions.calls.length, 2)
+    assert.equal(questions.calls.length, 0)
 
     const state = createPlaywrightGuardState({ ttlMs: 100, now: () => clock })
     state.approve(target, 'session-a')

@@ -65,13 +65,24 @@ defaults to `custodian`), `KENTAUR_FLOW_WORKSPACE` (workspace override).
 - Session startup order: Leader auto-detects and reviews the active workspace (never asks for a
   directory when the workspace is known), asks one confirmation, canonicalizes its own title to
   `(Harness Code) - (Project Code): Leader` where rename tools exist, asks auto vs manual
-  role-session provisioning, recommends free-first models within the $1/1M input-or-output cap with
-  cited evidence and requires human approval before creating sessions, requires each role session
-  to be created/attached inside the resolved workspace (auto-created if missing, never Ungrouped),
-  verifies preset/cwd/permission/model/title and workspace membership, then asks the goal and
-  approved scan-informed brainstorm before G0/dispatch. This MCP bridge has no live session
-  create/rename/workspace-grouping/archive/quarantine API or role-verification audit ledger: report
-  that limitation honestly and never use an unverified or ungrouped session.
+  role-session provisioning, then selects policy-compliant task-fit models automatically with cited
+  benchmark/provider-doc evidence (paid-plan provider free endpoints > other free > subscription
+  covered paid > cheapest paid within $1/1M input OR output; `opencode-zen-free`/free routers
+  excluded; missing pricing refused; no human model-choice question). One batch approval card
+  approves creating role sessions only; models are automatic/audited where Host tooling exists.
+  Each role session must be created/attached inside the resolved workspace (auto-created if
+  missing, never Ungrouped), then verified for preset/cwd/permission/model/title/workspace
+  membership before Leader asks the goal and approves a scan-informed brainstorm before
+  G0/dispatch. This MCP bridge has no live session create/rename/workspace-grouping/archive/
+  quarantine/model-selection API or role-verification/model-routing audit ledger: report those
+  limitations honestly and never use an unverified or ungrouped session.
+- Only Leader (`kflow`) is the human interface: only Leader may call `ask_user_question` or display
+  any human question/approval card. Non-Leader roles return structured `DECISION REQUEST`s
+  (context, exact question, options with `[RECOMMENDED]`, recommendation/why, evidence/rule IDs,
+  impact) through Coordinator to Leader; Leader decides from scope/rulebook/policy/evidence and
+  escalates only genuinely human-only decisions in the Leader session. Playwright target approval
+  is Leader-only direct approval via DSH `playwright_target_approve` when available (no human card);
+  otherwise QA records UI/smoke checks `BLOCKED`.
 - Internet access: only Leader (`kflow`) and Researcher (`research`). An MCP bridge cannot grant
   internet tools; configure your harness accordingly.
 - Only `deep-scan-editor`/`wide-scan-editor` may edit project code. `kentaur_flow_graph_index` in

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-28T21:13:27.256Z",
+  "generatedAt": "2026-12-28T23:57:04.489Z",
   "command": "node scripts/verify-harness-matrix.mjs",
   "node": "v24.22.3",
   "environment": {
@@ -19,8 +19,8 @@
     "harnesses": 8,
     "verified": 8,
     "failed": 0,
-    "totalChecksPassed": 550,
-    "totalChecksRun": 550,
+    "totalChecksPassed": 576,
+    "totalChecksRun": 576,
     "cliDetected": [
       "DSH"
     ]
@@ -37,13 +37,13 @@
       "logo": "docs/assets/logos/deepseek-harness.svg",
       "guide": "docs/guides/dsh.md",
       "tests": {
-        "passed": 152,
-        "total": 152,
+        "passed": 161,
+        "total": 161,
         "failed": 0
       },
       "packageVerify": {
-        "total": 303,
-        "passed": 303,
+        "total": 317,
+        "passed": 317,
         "failed": 0,
         "exitCode": 0
       },
@@ -56,8 +56,8 @@
       },
       "skillsShipped": 15,
       "checks": {
-        "passed": 457,
-        "total": 457,
+        "passed": 480,
+        "total": 480,
         "failed": 0
       },
       "status": "VERIFIED",
@@ -93,8 +93,8 @@
         "failed": 0
       },
       "packageVerify": {
-        "total": 49,
-        "passed": 49,
+        "total": 52,
+        "passed": 52,
         "failed": 0,
         "exitCode": 0
       },
@@ -107,8 +107,8 @@
       },
       "skillsShipped": 15,
       "checks": {
-        "passed": 63,
-        "total": 63,
+        "passed": 66,
+        "total": 66,
         "failed": 0
       },
       "status": "VERIFIED",
@@ -559,16 +559,16 @@
     "flowGraph": {
       "benchmark": "kentaur-flow-native-flow-graph",
       "kind": "local micro-benchmark (not cross-host/model)",
-      "recordedAt": "2026-12-28T21:14:01.223Z",
+      "recordedAt": "2026-12-28T23:57:41.310Z",
       "node": "v24.22.3",
       "platform": "linux-x64",
       "workspace": "deterministic-temp-fixture (120 js files)",
       "sourceFiles": 120,
       "sourceBytes": 72200,
-      "indexMs": 1084.19,
-      "statusMs": 187.58,
-      "queryMs": 5.08,
-      "memoryBriefMs": 320.6,
+      "indexMs": 976.76,
+      "statusMs": 136.19,
+      "queryMs": 2.34,
+      "memoryBriefMs": 430.87,
       "memoryBriefChars": 2334,
       "briefToSourceRatio": 0.0323,
       "graphStats": {

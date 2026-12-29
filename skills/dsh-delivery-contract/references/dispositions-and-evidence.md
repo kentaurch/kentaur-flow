@@ -81,7 +81,8 @@ Redact at the source and prefer probes that never read the value:
 - Never run `env`, `set`, `cat .env`, `docker inspect` without redaction, a
   `printenv` on a secret, or `git log -p` over a file that once held a secret.
 - If a secret reaches the transcript, say so plainly in the report, name the
-  variable (not the value), and ask the human to rotate it.
+  variable (not the value), and return a structured `DECISION REQUEST` through
+  Coordinator to Leader, who escalates rotation in the Leader session.
 
 ## Report skeleton (both Coordinator and Leader)
 

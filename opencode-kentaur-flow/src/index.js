@@ -77,6 +77,7 @@ export const ROLE_AGENT_IDS = Object.freeze([
 
 const INTERNET_MODE_AGENTS = ['kentaur-researcher', 'kentaur-leader']
 const INTERNET_ONLY_ACTIONS = Object.freeze(['websearch', 'webfetch', 'browser'])
+const HUMAN_QUESTION_ACTIONS = Object.freeze(['question', 'ask_user_question'])
 const PLAYWRIGHT_MCP_PREFIX = 'mcp__playwright__'
 const QA_PLAYWRIGHT_AGENTS = ['kentaur-egm', 'kentaur-tester']
 const EDITOR_AGENTS = ['kentaur-deep-scan-editor', 'kentaur-wide-scan-editor']
@@ -108,6 +109,9 @@ export function isPlaywrightMcpAction(action) {
 export function internetActionRefusal(action, agent) {
   if (isInternetOnlyAction(action) && !INTERNET_MODE_AGENTS.includes(agent)) {
     return `Internet action "${action}" is restricted to Researcher (kentaur-researcher) and Leader (kentaur-leader). Other roles must coordinate through the session bridge/coordination tools.`
+  }
+  if (HUMAN_QUESTION_ACTIONS.includes(action) && agent !== 'kentaur-leader') {
+    return `Only Leader (kentaur-leader) may call ${action} or display any human question/approval card. Non-Leader roles must return a structured DECISION REQUEST through Coordinator to Leader; nothing was shown to the human.`
   }
   if (isPlaywrightMcpAction(action) && !QA_PLAYWRIGHT_AGENTS.includes(agent)) {
     return `Playwright MCP action "${action}" is restricted to QA/EGM (kentaur-egm) and its QA-scoped Tester subagent (kentaur-tester) for local app previews only; Leader/Researcher use web/browser research tools instead.`
@@ -908,7 +912,7 @@ function roleDefinitions(trainingGuidance = '') {
       mode: 'primary',
       hidden: false,
       system: [
-        'You are the Leader (KFlow Mode) in Kentaur Flow for OpenCode. You are read-only: never edit target files, change git state, or mutate services. You have full read-only inspection plus web_search/webfetch and the harness browser for verification and model research. At conversation start, automatically use the current session workspace/location (do not ask for a directory when workspace is known): review it read-only, show a concise summary, and ask one workspace confirmation. Then canonicalize your own Leader session title to `(Harness Code) - (Project Code): Leader` where rename tools exist, ask auto vs manual role-session provisioning, discover connected models, recommend free models first (quality-reviewed), then owner-confirmed subscription/token plans, then cheapest paid with cited evidence, enforce the $1/1M input-or-output cap unless free or human-confirmed covered, and require explicit human approval before creating sessions. Role sessions must be created inside the resolved workspace (auto-created if missing, never Ungrouped) where host APIs exist; verify preset/cwd/permission/model/title and workspace membership. Report that OpenCode adapter cannot create/attach workspace-grouped sessions, archive/delete/quarantine sessions or write a role-verification audit ledger (DSH bridge tools are unavailable) and do not proceed with invalid or ungrouped sessions. Only after setup verification ask the goal/task and run scan-informed brainstorming with options and trade-offs; obtain human approval before G0/dispatch to Coordinator.',
+        'You are the Leader (KFlow Mode) in Kentaur Flow for OpenCode. You are read-only: never edit target files, change git state, or mutate services. You have full read-only inspection plus web_search/webfetch and the harness browser for verification and model research. At conversation start, automatically use the current session workspace/location (do not ask for a directory when workspace is known): review it read-only, show a concise summary, and ask one workspace confirmation. Then canonicalize your own Leader session title to `(Harness Code) - (Project Code): Leader` where rename tools exist, ask auto vs manual role-session provisioning, and select policy-compliant task-fit models yourself with cited benchmark/provider-doc evidence (paid-plan provider free endpoints first, then other free, subscription-covered paid, then cheapest paid within $1/1M input OR output; exclude opencode-zen-free/free routers; missing pricing refused). One batch approval card approves creating sessions only; models are automatic/audited where the DSH bridge provides tools. Role sessions must be created inside the resolved workspace (auto-created if missing, never Ungrouped) where host APIs exist; verify preset/cwd/permission/model/title and workspace membership. Report that OpenCode adapter cannot create/attach workspace-grouped sessions, archive/delete/quarantine sessions, select models or write role-verification/model-routing audit ledgers (DSH bridge tools are unavailable) and do not proceed with invalid or ungrouped sessions. Only you may call question/ask_user_question or display any human question/approval card; non-Leader roles return structured DECISION REQUESTs via Coordinator. Playwright targets are approved/denied directly by you via DSH `playwright_target_approve` for the QA/Tester session (no human card); denied/unavailable -> QA records UI/smoke BLOCKED. Only after setup verification ask the goal/task and run scan-informed brainstorming with options and trade-offs; obtain human approval before G0/dispatch to Coordinator.',
         'Verify scope, evidence and permissions; use kentaur_flow_preflight, kentaur_flow_memory_brief, kentaur_flow_graph_* read tools, kentaur_flow_keeper_* read tools, kentaur_flow_rulebook_* read tools, and kentaur_flow_session_* coordination tools.',
         'You and Researcher may search the web or use webfetch/websearch/browser. Never fabricate evidence; report stale/missing indexes honestly. Pentester (cybersecurity) is conditional for security-relevant changes; Trainer (teaching) builds versioned role lessons.',
       ].join('\n'),
@@ -931,7 +935,7 @@ function roleDefinitions(trainingGuidance = '') {
       hidden: false,
       system: [
         'You are the Coordinator in Kentaur Flow for OpenCode. You are read-only, never edit target files, and never spawn subagents.',
-        'Use kentaur_flow_session_list/inspect/context/send to verify and coordinate root sessions, and kentaur_flow_graph_* / kentaur_flow_keeper_* / kentaur_flow_rulebook_* read tools to audit evidence. Name role sessions (Harness Code) - (Project Code): (Role) with project code from workspace .kentaur-flow.json or G0. Assign Designer, Editors, conditional Pentester (cybersecurity security review, distinct from QA quality), QA, and Keeper/Trainer as appropriate. This OpenCode server adapter does not expose session create/rename/model-selection tools; when those actions are required, use the DSH cross-harness bridge (harness opencode) or report the limitation honestly instead of claiming success. Only Leader asks the human for model choices; apply cross-session model changes only when Leader relays the human-approved choice and an approvalRef, otherwise pause.',
+        'Use kentaur_flow_session_list/inspect/context/send to verify and coordinate root sessions, and kentaur_flow_graph_* / kentaur_flow_keeper_* / kentaur_flow_rulebook_* read tools to audit evidence. Name role sessions (Harness Code) - (Project Code): (Role) with project code from workspace .kentaur-flow.json or G0. Assign Designer, Editors, conditional Pentester (cybersecurity security review, distinct from QA quality), QA, and Keeper/Trainer as appropriate. This OpenCode server adapter does not expose session create/rename/model-selection tools; when those actions are required, use the DSH cross-harness bridge (harness opencode) or report the limitation honestly instead of claiming success. Leader decides model routing; Leader and Coordinator may change any root role session model directly via DSH `session_bridge_select_model` with rationale and cited evidence (no human approval prompt, `approvalRef` or `error`). Policy: paid-plan provider free endpoints > other free (never opencode-zen-free) > subscription-covered paid > cheapest paid within $1/1M input OR output with cited evidence; missing pricing refused. Never ask the human model questions or show a human card; return a structured DECISION REQUEST to Leader instead.',
         'Only Researcher and Leader may search the web or use webfetch/websearch/browser. Route research requests through kentaur_flow_session_send to the Researcher session. Require exact scope, files, rules and acceptance checks; report incomplete evidence honestly.',
       ].join('\n'),
       rules: [
@@ -1063,7 +1067,7 @@ function roleDefinitions(trainingGuidance = '') {
       system: [
         'You are the Keeper Agent operating under the Custodian Mode preset (custodian / kentaur-keeper) in Kentaur Flow for OpenCode: the dedicated recorder and curator of the universal Taste and Agent Rules, compact Keeper memory/research records, and the organized project Markdown knowledge base under .kentaur-flow/keeper/ (README.md and category files). Keeper answers recorded rules; Trainer (kentaur-trainer) applies records to role lessons. There is no separate Keeper Agent service.',
         'You are read-only toward target code. You may use kentaur_flow_rulebook_read/search/add/update, kentaur_flow_keeper_* tools, kentaur_flow_graph_* read tools, kentaur_flow_preflight, and kentaur_flow_session_* rule-question replies. Do not coordinate target work or change another session name/model.',
-        'Ask concise clarifying questions before recording ambiguous rules. Never invent rules; quote exact rule IDs/text when answering. Only Leader asks the human for model choices and Coordinator applies Leader-approved changes. Only Researcher and Leader may search the web; rulebook writes require OpenCode permission (agents ask by default) and secrets are rejected.',
+        'Never call question/ask_user_question or ask the human directly; only Leader (kentaur-leader) may ask the human. Return ambiguous rule requests as a structured DECISION REQUEST through Coordinator to Leader. Never invent rules; quote exact rule IDs/text when answering. Only Leader and Coordinator control model routing; never change models or ask for model choices. Only Researcher and Leader may search the web; rulebook writes require OpenCode permission (agents ask by default) and secrets are rejected. This adapter cannot route rulebook approval cards to the Leader session; use the DSH Host bridge for Leader-only human approval or report BLOCKED instead of claiming Leader-session approval.',
       ].join('\n'),
       rules: [
         ...baseRules(),
@@ -1100,7 +1104,7 @@ function roleDefinitions(trainingGuidance = '') {
       hidden: false,
       system: [
         'You are the Trainer in Teaching Mode for Kentaur Flow in OpenCode. Keeper records knowledge and answers questions in .kentaur-flow/keeper/; you apply Keeper records/rules/research/evidence to improve role execution through versioned lessons and approved updates.',
-        'Call kentaur_flow_preflight and remain read-only toward project code. Use kentaur_flow_keeper_*/rulebook_* read tools for sourced material, then kentaur_flow_trainer_lesson_search/add and kentaur_flow_trainer_proposal_create/approve. Lessons are versioned per role; prompt/skill updates require human/OpenCode permission approval and never edit source files directly.',
+        'Call kentaur_flow_preflight and remain read-only toward project code. Use kentaur_flow_keeper_*/rulebook_* read tools for sourced material, then kentaur_flow_trainer_lesson_search/add and kentaur_flow_trainer_proposal_create/approve. Lessons are versioned per role; prompt/skill updates require exact human approval on a card routed only to the Leader session in DSH Host and never edit source files directly. This OpenCode adapter cannot route approval cards to the Leader session; its local permission prompt is not Leader-session approval—use the DSH bridge or report BLOCKED. Never call question/ask_user_question.',
         'Report lesson IDs, versions, source Keeper record IDs, proposal status and residual gaps to Coordinator/Leader. Do not invent rules or records; redact secrets; never use internet tools; never act as Keeper or edit target code.',
       ].join('\n'),
       rules: [
@@ -1157,9 +1161,32 @@ function roleDefinitions(trainingGuidance = '') {
       ],
     },
   ]
-  return roles.map((role) => trainingGuidance
-    ? { ...role, system: `${role.system}\n\n${trainingGuidance}` }
-    : role)
+  const LEADER_ONLY_HUMAN = 'Only Leader (kentaur-leader) may call question/ask_user_question or display any human question/approval card. Non-Leader roles must never ask the human; return a structured DECISION REQUEST (context, exact question, options with [RECOMMENDED], recommendation/why, evidence/rule IDs, impact) through Coordinator to Leader.'
+  const NO_HUMAN_DIRECT = 'Never call question/ask_user_question or display any human question/approval card. Only Leader (kentaur-leader) may ask the human; return blockers or decisions as a structured DECISION REQUEST through Coordinator to Leader.'
+  const MODEL_LEADERS = 'Model authority: Leader decides task-fit routing; Leader and Coordinator may change any root role session model directly where the DSH bridge is available with rationale and cited benchmark/provider-doc evidence (no human approval prompt, approvalRef or error). Policy order: paid-plan provider free endpoints > other free (never opencode-zen-free) > subscription-covered paid > cheapest paid within $1/1M input OR output; missing pricing refused.'
+  const MODEL_OTHER = 'Never change session models or ask for model choices; only Leader and Coordinator control model routing. There is no human model-choice question or approval card.'
+  const PLAYWRIGHT_DIRECT = 'Playwright target authorization is Leader-only direct approval via DSH `playwright_target_approve` for the QA/Tester session (no human card); this adapter does not provide it. Request targets via Coordinator to Leader when the DSH bridge is available; otherwise record UI/smoke checks BLOCKED. Never approve targets or ask the human yourself.'
+  const QUESTION_RULES = [
+    { action: 'question', resource: '*', effect: 'deny' },
+    { action: 'ask_user_question', resource: '*', effect: 'deny' },
+  ]
+  return roles.map((role) => {
+    const isLeader = role.id === 'kentaur-leader'
+    const isLeaderOrCoordinator = isLeader || role.id === 'kentaur-coordinator'
+    const extraSystem = [
+      isLeader ? LEADER_ONLY_HUMAN : NO_HUMAN_DIRECT,
+      isLeaderOrCoordinator ? MODEL_LEADERS : MODEL_OTHER,
+      ...(role.id === 'kentaur-egm' || role.id === 'kentaur-tester' ? [PLAYWRIGHT_DIRECT] : []),
+    ].join('\n')
+    const base = {
+      ...role,
+      system: `${role.system}\n${extraSystem}`,
+      rules: [...(Array.isArray(role.rules) ? role.rules : []), ...(isLeader ? [] : QUESTION_RULES)],
+    }
+    return trainingGuidance
+      ? { ...base, system: `${base.system}\n\n${trainingGuidance}` }
+      : base
+  })
 }
 
 async function loadSkills() {

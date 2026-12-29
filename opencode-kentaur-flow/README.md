@@ -48,8 +48,8 @@ slash commands and optional Playwright MCP for QA.
 
 | Agent | Mode | Boundary |
 |---|---|---|
-| `kentaur-leader` | primary | Read-only final verifier/leader; full read-only project tools + internet (`websearch`, `webfetch`, browser); on startup auto-detects/reviews the active workspace and asks one confirmation, canonicalizes its own Leader title to `(Harness Code) - (Project Code): Leader` where supported, asks auto/manual provisioning and free-first model choices with approval before creation, requires workspace-grouped role sessions and reports missing create/attach/archive/quarantine tooling, then asks the goal and scan-informed brainstorm before dispatch; never edits code; never spawns subagents |
-| `kentaur-coordinator` | primary | Read-only coordination and evidence audit; no writes, no subagents |
+| `kentaur-leader` | primary | Read-only final verifier/leader; full read-only project tools + internet (`websearch`, `webfetch`, browser); sole human interface (only Leader may call `question`/`ask_user_question` or display human cards); on startup auto-detects/reviews the active workspace and asks one confirmation, canonicalizes its own Leader title to `(Harness Code) - (Project Code): Leader` where supported, asks auto/manual provisioning and selects policy-compliant models automatically with cited evidence (one card approves session creation only), requires workspace-grouped role sessions and reports missing create/attach/archive/quarantine/model-select tooling, then asks the goal and scan-informed brainstorm before dispatch; never edits code; never spawns subagents |
+| `kentaur-coordinator` | primary | Read-only coordination and evidence audit; may apply autonomous model routing directly where the DSH bridge is available; never asks the human or shows cards; no writes, no subagents |
 | `kentaur-designer` | primary | Read-only UI/layout specialist; no shell/web/browser; AI Studio screenshot tooling is not ported (configure AI Studio MCP or report `BLOCKED`) |
 | `kentaur-deep-scan-editor` | primary | **Deep Scan Editor — Standard Mode**: focused deep file/module writer; graph indexing + Keeper writes; same-agent subagents only |
 | `kentaur-wide-scan-editor` | primary | **Wide Scan Editor — PTC Mode**: broad repo-wide/multi-file work with documented fallback; graph indexing + Keeper writes; same-agent subagents only |
@@ -57,8 +57,8 @@ slash commands and optional Playwright MCP for QA.
 | `kentaur-egm` | primary | **QA/EGM Elephant**: read-only direct six-lens critique, EGM memory, Playwright local-app tools, final codebase/UI/UX judgment; internet denied; spawns `kentaur-tester` |
 | `kentaur-tester` | subagent | **Tester Goldfish**: fresh context, QA-scoped local Playwright + `kentaur_flow_qa_evidence_write` only; no code/file/shell/EGM memory/project writes/internet |
 | `kentaur-researcher` | all | **Researcher — Research Mode**: dedicated deep research; shares internet access with Leader only; saves sourced Keeper records; same-agent subagents only |
-| `kentaur-keeper` | primary | **Keeper Agent — Custodian Mode**: rulebook writes (OpenCode permission `ask`), Keeper JSON records and project Markdown `.kentaur-flow/keeper/*.md`; no cross-session rename/model rights |
-| `kentaur-trainer` | primary | **Trainer — Teaching Mode**: versioned role lessons/playbooks and prompt/skill proposals applied only via OpenCode permission approval; no source edits; never acts as Keeper |
+| `kentaur-keeper` | primary | **Keeper Agent — Custodian Mode**: rulebook writes (OpenCode permission `ask` in this adapter; DSH Host routes the approval card only to the Leader session), Keeper JSON records and project Markdown `.kentaur-flow/keeper/*.md`; never asks the human directly; no cross-session rename/model rights |
+| `kentaur-trainer` | primary | **Trainer — Teaching Mode**: versioned role lessons/playbooks and prompt/skill proposals (DSH Host routes approval cards only to the Leader session; this adapter cannot route them cross-session); no source edits; never acts as Keeper; never asks the human directly |
 
 Only **Leader** and **Researcher** may use `websearch`, `webfetch` and the OpenCode Desktop
 built-in `browser` Code Mode namespace; all other agents are denied by both role rules and the
@@ -110,14 +110,48 @@ Commands: `/kentaur-flow-status`, `/kentaur-flow-brief`, `/kentaur-flow-index`,
 | `KENTAUR_FLOW_PLAYWRIGHT_MCP_*` | unset | Optional Playwright MCP config |
 
 Not ported in this adapter (report `BLOCKED`/unavailable honestly or coordinate through a DSH
-Coordinator): workspace registry grouping/auto-creation, session create/model-selection UI, session
-archive/quarantine and the role-verification audit ledger, wait/raw evidence tools, DSH ledger
-(`kflow_run_*`), `designer_preflight`, native Kentaur AI Studio tools, `playwright_target_approve`
-and the DSH session bridge bootstrap. OpenCode agent rules enforce read-only/role boundaries at the
-permission layer; verify each session's actual agent/permissions/model/title with
-`kentaur_flow_session_inspect`, report that workspace grouping and archive/quarantine are
-unavailable, and never use an invalid or ungrouped session. Only after role setup is verified should
-Leader ask for the goal and propose scan-informed brainstorm options before G0/dispatch.
+Coordinator): workspace registry grouping/auto-creation, session create/rename, autonomous
+model-selection/read-back and the model-routing audit ledger, session archive/quarantine and the
+role-verification audit ledger, wait/raw evidence tools, DSH ledger (`kflow_run_*`),
+`designer_preflight`, native Kentaur AI Studio tools, `playwright_target_approve`, cross-session
+Leader-card routing for rulebook/Trainer approvals, and the DSH session bridge bootstrap. OpenCode
+agent rules and the permission hook enforce read-only/role boundaries, internet limits, and
+question-tool restrictions at the permission layer; verify each session's actual
+agent/permissions/model/title with `kentaur_flow_session_inspect`, report that workspace grouping,
+model changes and archive/quarantine are unavailable, and never use an invalid or ungrouped
+session. Only after role setup is verified should Leader ask for the goal and propose scan-informed
+brainstorm options before G0/dispatch.
+
+## Model routing and sole-Leader human interface
+
+- **Leader is the sole human interface:** only `kentaur-leader` may call `question` or
+  `ask_user_question` or display any human question/approval card. Every other OpenCode agent
+  gets deny rules for `question`/`ask_user_question`, and the permission hook refuses those
+  actions outside `kentaur-leader`; non-Leader roles must return a structured `DECISION REQUEST`
+  (context, exact question, options with `[RECOMMENDED]`, recommendation/why, evidence/rule IDs,
+  impact) through Coordinator to Leader. Never tell another role to ask the human.
+- **Autonomous model authority:** Leader decides task-fit model routing; Leader and Coordinator
+  may change any root role session model directly via the DSH bridge
+  `session_bridge_select_model` with `rationale` and cited benchmark/provider-doc
+  `benchmarkEvidence` — no human approval prompt, `approvalRef`, `error` or GUI step. Policy order:
+  paid-plan provider free endpoints (`opencode-go`, `commandcode`, any `qwen-token-plan` free
+  endpoint) > other genuine free models > subscription-covered paid > cheapest paid within
+  **$1 per 1M input OR output tokens**; `opencode-zen-free`/free routers are excluded; missing
+  pricing or plan evidence is refused. Changes are session-local, read-back verified, audited to
+  `<DSH_HOME>/kflow-runs/model-routing-audit.jsonl` + `model-routing-evidence.json`, and
+  re-evaluated before tasks, on task changes, on failures/quota/403/context, and periodically.
+  This OpenCode server adapter does not expose model selection; use the DSH cross-harness bridge
+  when connected or report the limit honestly. One batch approval card in DSH bootstrap approves
+  session creation only; models are informational/automatic.
+- **Playwright targets:** Leader-only direct approval in DSH via
+  `playwright_target_approve({ target, sessionId: <QA root session id> })` with no human card;
+  approval is inherited by Tester and expires per TTL. This adapter does not provide that tool or
+  a target approval service; request authorization through a DSH Leader/Coordinator when
+  available, otherwise record live UI/smoke checks `BLOCKED` and continue other checks.
+- **Approval-card limitation:** OpenCode's host permission `ask` prompt for Keeper rulebook writes
+  and Trainer proposals is local to the requesting session and cannot be routed to another
+  session by this plugin. Use the DSH native Host bridge for Leader-session-only approval cards;
+  never claim a local OpenCode permission prompt is Leader-session approval.
 
 ## Test and verify
 

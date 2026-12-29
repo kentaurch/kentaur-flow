@@ -38,25 +38,55 @@ kentaur_flow_session_context({ sessionId, maxMessages? })
 * No wait/cursor tool exists. After send, re-read with `kentaur_flow_session_context` or
   `kentaur_flow_session_inspect` bounded and report when completion is not observable.
 
-## Role-session naming and model governance
+## Role-session naming, model governance and human interface
 
 * Coordinator names role sessions `(Harness Code) - (Project Code): (Role)` (e.g. `OPD - KT: QA`)
   where the host supports it; project code comes from G0 or workspace `.kentaur-flow.json`. This
-  adapter cannot create/rename sessions or select models; report that limitation and relay approved
-  choices to a DSH Coordinator/bridge when available.
-* **Startup order (shared contract):** auto-detect/review the session workspace (never ask for directory when cwd is valid), confirm it, canonicalize the Leader session title to `(Harness Code) - (Project Code): Leader` where rename tools exist, ask auto vs manual role-session provisioning, approve models (free first/subscribed/paid cap) before creating sessions, create role sessions inside the resolved workspace (auto-created if missing, never Ungrouped) where supported, verify role sessions against expected preset/cwd/permission/model/title/workspace membership and quarantine current-roster mismatches (rename `.` + archive where supported; this adapter exposes session rename/inspect only and cannot archive or attach workspaces), then ask goal and approve scan-informed brainstorming before G0/Coordination. Report unavailable DSH-only workspace-context/create/attach/quarantine tools honestly.
-* Only **Leader** (`kentaur-leader`, KFlow Mode) asks the human which model each chat session
-  should use. Policy: free models first (quality-reviewed), then owner-confirmed subscription/token
-  plans, then cheapest paid with cited evidence (artificialanalysis.ai / arena.ai / openrouter.ai /
-  benchlm.ai when available); refuse any model above **$1 per 1M input OR output tokens** unless
-  free or covered by a confirmed plan. Never ask model questions from Coordinator, Keeper Agent or
-  other roles; never claim a model change occurred without read-back.
+  adapter cannot create/rename sessions, attach workspaces, archive/quarantine, or select models;
+  report those limits honestly and use a DSH Coordinator/bridge when available.
+* **Startup order (shared contract):** auto-detect/review the session workspace (never ask for a
+  directory when cwd is valid), confirm it, canonicalize the Leader session title to
+  `(Harness Code) - (Project Code): Leader` where rename tools exist, ask auto vs manual
+  role-session provisioning, select policy-compliant task-fit models automatically with cited
+  benchmark/provider-doc evidence (no human model-choice question/card; one batch approval card
+  approves creating sessions only), create role sessions inside the resolved workspace
+  (auto-created if missing, never Ungrouped) where supported, verify role sessions against expected
+  preset/cwd/permission/model/title/workspace membership and quarantine current-roster mismatches
+  (rename `.` + archive where supported; this adapter cannot attach workspaces or archive), then
+  ask the goal and obtain scan-informed brainstorm approval before G0/Coordination. Report
+  unavailable DSH-only workspace-context/create/attach/quarantine/model-routing/audit tools
+  honestly.
+* **Only Leader (`kentaur-leader`, KFlow Mode) may ask the human or display any human
+  question/approval card.** All non-Leader agents deny `question` and `ask_user_question` and must
+  return a structured `DECISION REQUEST` (context, exact question, options with `[RECOMMENDED]`,
+  recommendation/why, evidence/rule IDs, impact) through Coordinator to Leader. Never claim a
+  local OpenCode permission prompt is Leader-session approval; cross-session Leader-card routing
+  for Keeper rulebook saves/Trainer proposals is a DSH Host feature not available here — use a DSH
+  bridge or report `BLOCKED`.
+* **Autonomous model routing:** Leader decides task-fit routing; Leader and Coordinator may change
+  any root role session model directly through the DSH bridge `session_bridge_select_model` with
+  `rationale` and cited `benchmarkEvidence` — no human approval prompt, `approvalRef`, `error` or
+  GUI step. Policy order: paid-plan provider free endpoints (`opencode-go`, `commandcode`, any
+  `qwen-token-plan` free endpoint) > other genuine free models > subscription-covered paid >
+  cheapest paid within **$1 per 1M input OR output tokens** with cited evidence; excluded free
+  routers (`opencode-zen-free`/`dsh-opencode-free`) are always refused; missing pricing/plan
+  evidence refused. Re-evaluate before tasks/phases, task changes, failures/quota/403/context and
+  periodically; session-local, read-back verified, audited in
+  `<DSH_HOME>/kflow-runs/model-routing-audit.jsonl` + `model-routing-evidence.json`. This OpenCode
+  adapter exposes no model-selection tool; report the limit honestly and use the DSH bridge when
+  connected.
+* **Playwright targets:** Leader-only direct approval in DSH via
+  `playwright_target_approve({ target, sessionId: <QA root session id> })` (no human card; inherited
+  by Tester, TTL-expiring, blocked ports/hosts enforced). This adapter does not provide that tool
+  or a QA target approval card; QA requests via Coordinator to Leader when DSH bridge is available,
+  otherwise records live UI/smoke checks `BLOCKED` and continues.
 
 ## Boundaries for other roles
 
 * **Leader (`kentaur-leader`, KFlow Mode):** read-only; full read-only inspection plus
-  `websearch`/`webfetch`/Desktop built-in `browser`; never spawns subagents. Asks auto vs manual
-  session provisioning and owns model policy/approval.
+  `websearch`/`webfetch`/Desktop built-in `browser`; never spawns subagents. Sole human interface;
+  asks auto vs manual session provisioning, selects policy-compliant models automatically with
+  cited evidence (no human model-choice card), and directs decision escalation.
 * **Designer (`kentaur-designer`, Designer Mode):** read-only visual/UI planning; no shell, web,
   browser, or target edits. This adapter does not port DSH `designer_preflight` or AI Studio
   screenshot tools; configure AI Studio MCP/UI or report `BLOCKED` honestly.
@@ -65,17 +95,20 @@ kentaur_flow_session_context({ sessionId, maxMessages? })
   non-destructive local checks only; may spawn/terminate own `kentaur-pentester` subagents; no
   public internet, code edits, or destructive tests. Findings separate from QA quality.
 * **QA/EGM (`kentaur-egm`, Elephant):** EGM memory, direct six-lens critique, final codebase/UI/UX
-  judgment; optional Playwright (`mcp__playwright__*`) local-app targets only; spawns fresh-context
+  judgment; optional Playwright (`mcp__playwright__*`) local-app targets only (Leader-authorized via
+  Coordinator; never a human card); spawns fresh-context
   **Tester** (`kentaur-tester`, Goldfish; Playwright + `kentaur_flow_qa_evidence_write` only, no
   code/file/shell/memory/project writes/internet). No public web tools.
 * **Researcher (`kentaur-researcher`, Research Mode) and Leader** are the only roles allowed
   `websearch`, `webfetch` and Desktop built-in `browser`. Researcher may spawn same-agent
   `kentaur-researcher` subagents and saves sourced findings via `kentaur_flow_keeper_add`
   `kind: "research"`.
-* **Keeper Agent (`kentaur-keeper`, Custodian Mode):** rulebook writes (`ask`) and Keeper records;
-  in Custodian Mode mirrors records into project `.kentaur-flow/keeper/*.md`; no cross-session
-  rename/model rights.
+* **Keeper Agent (`kentaur-keeper`, Custodian Mode):** rulebook writes (`ask` local host
+  permission limitation; DSH routes Leader-session approval) and Keeper records; in Custodian Mode
+  mirrors records into project `.kentaur-flow/keeper/*.md`; never asks the human directly; no
+  cross-session rename/model rights.
 * **Trainer (`kentaur-trainer`, Teaching Mode):** consumes Keeper records/rules/research/evidence;
   versioned lessons via `kentaur_flow_trainer_lesson_add`/`search`; prompt/skill proposals via
-  `kentaur_flow_trainer_proposal_create` + human/OpenCode permission approval
-  (`kentaur_flow_trainer_proposal_approve`); never edits source code or acts as Keeper.
+  `kentaur_flow_trainer_proposal_create` + approval routed only to Leader in DSH Host (local
+  OpenCode permission prompt is not Leader approval; use DSH bridge or report `BLOCKED`); never
+  asks the human directly, edits source code, or acts as Keeper.

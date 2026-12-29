@@ -22,7 +22,7 @@ this checkout: Flow/OpenCode tests, package verification, each portable package'
 dry-run and shared MCP server handshake, read-only host CLI detection and the Flow Graph
 micro-benchmark. It never installs external harnesses and never uses the network.
 
-Latest local run recorded `2026-12-28T21:13:27.256Z`: 8 of 8 harnesses **`VERIFIED`**, 550 of 550 local
+Latest local run recorded `2026-12-28T23:57:04.489Z`: 8 of 8 harnesses **`VERIFIED`**, 576 of 576 local
 checks passed. Per-harness metrics are in
 [`docs/data/harness-comparison.json`](data/harness-comparison.json); the README table and chart reflect
 those real measurements.
@@ -51,9 +51,9 @@ node scripts/benchmark-flow-graph.mjs --workspace /absolute/path/to/repo
 ```
 
 Default fixture: deterministic temporary workspace with 120 JavaScript files, 10 exported functions
-each (1,200 symbols). Latest local run (`2026-12-28T21:14:01.223Z`, Node `v24.22.3`, `linux-x64`):
-index `1084.19 ms`, freshness `187.58 ms`, symbol query `5.08 ms`,
-memory brief `320.6 ms` (`2334` chars,
+each (1,200 symbols). Latest local run (`2026-12-28T23:57:41.310Z`, Node `v24.22.3`, `linux-x64`):
+index `976.76 ms`, freshness `136.19 ms`, symbol query `2.34 ms`,
+memory brief `430.87 ms` (`2334` chars,
 `3.23%` of `72200` source bytes). Full fields are
 in `benchmarks.flowGraph` inside [`docs/data/harness-comparison.json`](data/harness-comparison.json).
 
@@ -62,10 +62,14 @@ token/cost savings and comparisons against other harnesses remain `NOT VERIFIED`
 
 ## Model pricing and quality evidence policy
 
-No model scores or prices are bundled. Leader (`kflow`) must use live harness model lists plus cited
-evidence from artificialanalysis.ai, arena.ai, openrouter.ai or benchlm.ai when available:
-free models first (quality-reviewed), then subscribed models explicitly covered by the owner's plan,
-then cheapest paid; refuse any model above **$1 per 1M input OR output tokens** unless currently free
-or covered by a confirmed owner subscription/token plan. Missing pricing evidence is refused for
-paid selection. Model benchmark/pricing claims in this repository are `NOT VERIFIED` unless
-rechecked live by the Leader at decision time.
+No model scores or prices are bundled. Leader (`kflow`) decides autonomous task-fit routing using
+live harness model lists plus cited evidence from artificialanalysis.ai, arena.ai, openrouter.ai,
+benchlm.ai and provider documentation. Policy order: free endpoints from configured owner-paid-plan
+providers (`opencode-go`, `commandcode`, any `qwen-token-plan` free endpoint) > other genuine free
+models > paid models explicitly covered by an owner-confirmed plan > cheapest paid within
+**$1 per 1M input OR output tokens** with cited pricing. Excluded free routers
+(`opencode-zen-free`/`dsh-opencode-free`) are never selected; missing pricing or plan evidence is
+refused. Leader and Coordinator apply session-local changes with `session_bridge_select_model`
+(required rationale/evidence, read-back, audit to `kflow-runs/model-routing-audit.jsonl` +
+`model-routing-evidence.json`); no human model approval card exists. Model benchmark/pricing claims
+in this repository are `NOT VERIFIED` unless rechecked live by the Leader at decision time.

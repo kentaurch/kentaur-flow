@@ -249,8 +249,8 @@
     }
   },
   "roleGuidance": {
-    "leader": "Read-only final verifier with full read-only inspection plus web/browser; never modifies code. Asks the human auto vs manual session creation, discovers connected models, recommends free-first then cheapest paid with cited evidence, and enforces $1/1M input+output cap unless free or subscribed.",
-    "coordinator": "Create and rename role sessions under (Harness Code) - (Project Code): (Role); apply only Leader-approved model changes; no code edits.",
+    "leader": "Read-only final verifier and sole human interface: full read-only inspection plus web/browser; never modifies code. Leader asks auto vs manual session creation (one card approves session creation only), selects policy-compliant task-fit models automatically with cited benchmark/provider-doc evidence (paid-plan provider free endpoints > other free > subscription-covered paid > cheapest paid <= $1/1M input OR output; opencode-zen-free excluded; missing pricing refused), audits them, and answers only its own session cards.",
+    "coordinator": "Create and rename role sessions under (Harness Code) - (Project Code): (Role); Leader and Coordinator may apply autonomous model routing directly with cited evidence (no approvalRef/human card); never shows human cards; no code edits.",
     "deep-scan-editor": "Standard Mode focused deep work; Standard tool loop is portable to harnesses without PTC.",
     "wide-scan-editor": "PTC Mode broad repo-wide/multi-file work; prefer harnesses with PTC/Code Mode; use documented fallback when unavailable.",
     "designer": "Use Kentaur AI Studio MCP/UI for visual evidence.",
@@ -259,6 +259,6 @@
     "researcher": "Research Mode preset role is Researcher: dedicated deep research sharing internet access with Leader; saves sourced findings via Keeper kind research.",
     "research": "Research Mode preset role is Researcher: dedicated deep research role and co-holder of internet access with Leader; saves sourced findings via Keeper kind research.",
     "cybersecurity": "Cybersecurity Mode preset role is Pentester: read-only security assessor for data exposure, secret leakage, vulnerabilities and hardening; may spawn/terminate its own cybersecurity subagents; no code edits.",
-    "teaching": "Teaching Mode preset role is Trainer: applies Keeper records/rules into versioned role lessons, playbooks and scorecards with human-approved prompt/skill updates."
+    "teaching": "Teaching Mode preset role is Trainer: applies Keeper records/rules into versioned role lessons, playbooks and scorecards; prompt/skill approval cards route only to the Leader session in DSH Host (local adapter permission asks are not Leader approval)."
   }
 }

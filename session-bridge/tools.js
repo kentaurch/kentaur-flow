@@ -20,6 +20,8 @@ import * as shared from './tool-shared.js'
 import * as naming from './naming.js'
 import * as harnesses from './harnesses.js'
 import * as secrets from '../opencode-kentaur-flow/src/secret-patterns.js'
+import * as modelPolicy from './model-policy.js'
+import * as routingAudit from './model-routing-audit.js'
 import { createBridgeContext } from './bridge-context.js'
 import { createDiscoveryTools } from './tools-discovery.js'
 import { createMessagingTools } from './tools-messaging.js'
@@ -59,6 +61,8 @@ export function createToolDefinitions(deps) {
     ...naming,
     ...harnesses,
     ...secrets,
+    ...modelPolicy,
+    ...routingAudit,
     randomUUID,
     isAbsolute,
     deps,

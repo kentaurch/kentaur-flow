@@ -305,6 +305,31 @@ describe('session_bridge_verify_roles', () => {
     assert.match(result.audit.error, /Role audit ledger adapter error/)
   })
 
+  it('refuses excluded provider expectations and flags an excluded provider session as a policy mismatch', async () => {
+    const h = await makeHarness({ rows: [] })
+    h.state.push(rowFor({
+      sessionId: 'sess-coord', title: 'DSH - KT: Coordinator', preset: 'orchestrator', permission: 'read-only',
+      cwd: h.cwd, provider: 'opencode-zen-free', model: 'router-free',
+    }))
+    await assert.rejects(
+      h.tools.session_bridge_verify_roles.execute({
+        cwd: h.cwd,
+        projectCode: 'KT',
+        quarantineMismatches: false,
+        roles: [{ agentPreset: 'orchestrator', sessionId: 'sess-coord', provider: 'opencode-zen-free', model: 'router-free' }],
+      }, h.leaderExec),
+      /excluded from KFlow routing/,
+    )
+    const checked = await h.tools.session_bridge_verify_roles.execute({
+      cwd: h.cwd,
+      projectCode: 'KT',
+      quarantineMismatches: false,
+      roles: [{ agentPreset: 'orchestrator', sessionId: 'sess-coord' }],
+    }, h.leaderExec)
+    assert.equal(checked.allVerified, false)
+    assert.ok(checked.results[0].mismatches.some((item) => /provider policy violation: opencode-zen-free is excluded/.test(item)))
+  })
+
   it('falls back to rename-to-dot and reports archive limitation on adapters without archiveSession', async () => {
     const h = await makeHarness({ rows: [] })
     const openhandsRows = [rowFor({ sessionId: 'ohd-bad', title: 'OHD - KT: Designer', preset: 'egm', permission: 'read-only', cwd: h.cwd, provider: 'p', model: 'm' })]

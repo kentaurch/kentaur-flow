@@ -11,15 +11,19 @@ import path from 'node:path'
 
 export const ROLE_AUDIT_FILENAME = 'role-verification-audit.jsonl'
 
-/** Resolve the audit ledger path from the same environment roots as KFlow ledgers. */
-export function resolveRoleAuditPath(env = process.env) {
+/** Resolve the shared KFlow audit/ledger root from environment overrides. */
+export function resolveKflowRunsRoot(env = process.env) {
   const home = env?.DSH_HOME && String(env.DSH_HOME).trim() !== ''
     ? path.resolve(String(env.DSH_HOME))
     : path.join(os.homedir(), '.dsh')
-  const runsRoot = env?.DSH_KFLOW_RUNS_DIR && String(env.DSH_KFLOW_RUNS_DIR).trim() !== ''
+  return env?.DSH_KFLOW_RUNS_DIR && String(env.DSH_KFLOW_RUNS_DIR).trim() !== ''
     ? path.resolve(String(env.DSH_KFLOW_RUNS_DIR))
     : path.join(home, 'kflow-runs')
-  return path.join(runsRoot, ROLE_AUDIT_FILENAME)
+}
+
+/** Resolve the audit ledger path from the same environment roots as KFlow ledgers. */
+export function resolveRoleAuditPath(env = process.env) {
+  return path.join(resolveKflowRunsRoot(env), ROLE_AUDIT_FILENAME)
 }
 
 /** Append one JSONL audit record with owner-only permissions; returns the ledger path. */

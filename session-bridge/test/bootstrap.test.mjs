@@ -70,6 +70,9 @@ function makeBootstrapHarness({ answer, leaderCwd, preset = 'kflow' } = {}) {
       { id: 'free', name: 'Free Provider', models: [{ id: 'free-model', name: 'Free Model' }] },
       { id: 'paid', name: 'Paid Provider', models: [{ id: 'sub-model', name: 'Sub Model' }] },
       { id: 'expensive', name: 'Expensive Provider', models: [{ id: 'expensive-model', name: 'Expensive' }] },
+      { id: 'opencode-go', name: 'OpenCode Go', models: [{ id: 'beam-free', name: 'Beam Free' }] },
+      { id: 'other', name: 'Other Provider', models: [{ id: 'other-free', name: 'Other Free' }] },
+      { id: 'opencode-zen-free', name: 'OpenCode Zen Free', models: [{ id: 'router-free', name: 'Router Free' }] },
     ],
   }
   const sessionController = {
@@ -112,9 +115,11 @@ function makeBootstrapHarness({ answer, leaderCwd, preset = 'kflow' } = {}) {
     ctx: { __preset: presetName },
     model: { current: () => ({ provider: 'free', model: 'free-model' }) },
   })
+  const auditRoot = path.join(leaderCwd, '.kflow-runs-test')
   const deps = {
     sessionController,
     agentPresets: { composedPreset: (ctx) => ctx?.__preset },
+    env: { ...process.env, DSH_KFLOW_RUNS_DIR: auditRoot },
     getService: (name) => {
       if (name === 'userQuestions') return userQuestions
       if (name === 'workspaceRegistry') return workspaceRegistry
@@ -129,7 +134,7 @@ function makeBootstrapHarness({ answer, leaderCwd, preset = 'kflow' } = {}) {
       const agent = sessionId === 'sess-leader' ? makeAgent(callerPreset) : agents.get(sessionId)
       return { signal: new AbortController().signal, agent }
     },
-    created, createdCwds, renamed, selectedModels, userQuestions, defaults,
+    created, createdCwds, renamed, selectedModels, userQuestions, defaults, auditRoot,
     workspacesByPath, workspacesById, workspaceCalls,
   }
 }
@@ -164,7 +169,7 @@ describe('session_bridge_bootstrap_roles', () => {
     })
     const result = await h.create({
       mode: 'ask',
-      roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'free', model: 'free-model', isFree: true }] }],
+      roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'free', model: 'free-model', isFree: true, sourceUrl: 'https://artificialanalysis.ai/' }] }],
     }, h.execFor())
     assert.equal(result.mode, 'manual')
     assert.equal(result.approved, false)
@@ -204,7 +209,7 @@ describe('session_bridge_bootstrap_roles', () => {
         },
         {
           agentPreset: 'cybersecurity',
-          modelCandidates: [{ provider: 'paid', model: 'sub-model', subscriptionCovered: true, subscriptionPlan: 'Team plan' }],
+          modelCandidates: [{ provider: 'paid', model: 'sub-model', subscriptionCovered: true, subscriptionPlan: 'Team plan', sourceUrl: 'https://openrouter.ai/models/sub-model' }],
         },
       ],
     }, h.execFor())
@@ -232,10 +237,23 @@ describe('session_bridge_bootstrap_roles', () => {
       { sessionId: 'sess-2', title: 'DSH - KT: Pentester' },
     ])
     assert.equal(h.selectedModels.length, 2)
+    assert.equal(result.modelAudit.recorded, true)
+    assert.match(result.modelAudit.path, /model-routing-audit\.jsonl$/)
+    assert.match(result.modelAudit.evidencePath, /model-routing-evidence\.json$/)
+    const auditLines = (await fs.readFile(result.modelAudit.path, 'utf8')).trim().split('\n').map((line) => JSON.parse(line))
+    assert.equal(auditLines.length, 2)
+    assert.equal(auditLines[0].actor, 'kflow')
+    assert.equal(auditLines[0].source, 'bootstrap')
+    assert.equal(auditLines[0].targetRole, 'orchestrator')
+    assert.equal(auditLines[0].tier, 'free')
+    assert.equal(auditLines[0].benchmarkEvidence.length, 1)
+    assert.match(auditLines[0].benchmarkEvidence[0].sourceUrl, /artificialanalysis\.ai|openrouter\.ai/)
+    const evidenceCache = JSON.parse(await fs.readFile(result.modelAudit.evidencePath, 'utf8'))
+    assert.equal(Object.keys(evidenceCache.models).length, 2)
     assert.equal(h.userQuestions.calls.length, 2, 'one mode card + one batch roster approval card')
     assert.match(h.userQuestions.calls[1].questions[0].question, /DSH - KT: Coordinator/)
     assert.match(h.userQuestions.calls[1].questions[0].question, /Leader session title: DSH - KT: Leader/)
-    assert.match(h.userQuestions.calls[1].questions[0].question, /\$1 per million input AND output/)
+    assert.match(h.userQuestions.calls[1].questions[0].question, /\$1 per million input OR output/)
   })
 
   it('infers a project code from the workspace name and shows it in the batch approval card', async () => {
@@ -246,7 +264,7 @@ describe('session_bridge_bootstrap_roles', () => {
     const h = makeBootstrapHarness({ leaderCwd: cwd })
     const result = await h.create({
       mode: 'automatic',
-      roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'free', model: 'free-model', isFree: true }] }],
+      roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'free', model: 'free-model', isFree: true, sourceUrl: 'https://artificialanalysis.ai/' }] }],
     }, h.execFor())
     assert.equal(result.projectCode, 'KE01')
     assert.equal(result.projectCodeSource, 'inferred')
@@ -271,7 +289,7 @@ describe('session_bridge_bootstrap_roles', () => {
     assert.deepEqual(h.renamed, [{ sessionId: 'sess-leader', title: 'DSH - KT: Leader' }])
     assert.match(result.instructions, /Leader session title set to "DSH - KT: Leader"/)
     assert.match(result.instructions, /Automatic provisioning selected/)
-    assert.match(result.instructions, /free models first/)
+    assert.match(result.instructions, /free endpoints first/)
     assert.equal(h.userQuestions.calls.length, 1)
     assert.equal(h.created.length, 0)
   })
@@ -283,7 +301,7 @@ describe('session_bridge_bootstrap_roles', () => {
     const h = makeBootstrapHarness({ leaderCwd: cwd })
     await assert.rejects(
       h.create({ mode: 'automatic', roles: [{ agentPreset: 'egm', modelCandidates: [{ provider: 'expensive', model: 'expensive-model', inputPricePerMillion: 2, outputPricePerMillion: 2 }] }] }, h.execFor()),
-      /exceeds the \$1\/1M input\+output cap/,
+      /exceeds the \$1\/1M input OR output cap/,
     )
     await assert.rejects(
       h.create({ mode: 'automatic', roles: [{ agentPreset: 'egm', modelCandidates: [{ provider: 'paid', model: 'sub-model' }] }] }, h.execFor()),
@@ -302,10 +320,63 @@ describe('session_bridge_bootstrap_roles', () => {
       },
     })
     await assert.rejects(
-      rejecting.create({ mode: 'automatic', roles: [{ agentPreset: 'egm', modelCandidates: [{ provider: 'free', model: 'free-model', isFree: true }] }] }, rejecting.execFor()),
+      rejecting.create({ mode: 'automatic', roles: [{ agentPreset: 'egm', modelCandidates: [{ provider: 'free', model: 'free-model', isFree: true, sourceUrl: 'https://artificialanalysis.ai/' }] }] }, rejecting.execFor()),
       /did not select exact "Approve"/,
     )
     assert.equal(rejecting.created.length, 0)
     assert.deepEqual(rejecting.renamed, [{ sessionId: 'sess-leader', title: 'DSH - KT: Leader' }])
+  })
+
+  it('prefers paid-plan free endpoints, refuses excluded free routers and requires cited evidence', async () => {
+    const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'kflow-bootstrap-'))
+    tempDirs.push(cwd)
+    await fs.writeFile(path.join(cwd, '.kentaur-flow.json'), JSON.stringify({ projectCode: 'KT' }))
+    const h = makeBootstrapHarness({ leaderCwd: cwd })
+    const result = await h.create({
+      mode: 'automatic',
+      roles: [{
+        agentPreset: 'orchestrator',
+        modelCandidates: [
+          { provider: 'opencode-zen-free', model: 'router-free', isFree: true, sourceUrl: 'https://opencode.ai/docs/' },
+          { provider: 'other', model: 'other-free', isFree: true, sourceUrl: 'https://artificialanalysis.ai/' },
+          { provider: 'opencode-go', model: 'beam-free', isFree: true, sourceUrl: 'https://opencode.ai/docs/models/' },
+        ],
+      }],
+    }, h.execFor())
+    assert.equal(result.sessions[0].provider, 'opencode-go')
+    assert.equal(result.sessions[0].model, 'beam-free')
+    assert.equal(result.sessions[0].tier, 'subscription-free')
+    assert.match(result.sessions[0].policyReason, /free endpoint from owner-paid plan provider opencode-go/)
+    assert.equal(h.selectedModels[0].selection.provider, 'opencode-go')
+
+    const missingEvidence = makeBootstrapHarness({ leaderCwd: cwd })
+    await assert.rejects(
+      missingEvidence.create({
+        mode: 'automatic',
+        roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-go', model: 'beam-free', isFree: true }] }],
+      }, missingEvidence.execFor()),
+      /requires cited benchmarkEvidence or a trusted sourceUrl/,
+    )
+    assert.equal(missingEvidence.created.length, 0)
+
+    const untrustedEvidence = makeBootstrapHarness({ leaderCwd: cwd })
+    await assert.rejects(
+      untrustedEvidence.create({
+        mode: 'automatic',
+        roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-go', model: 'beam-free', isFree: true, sourceUrl: 'https://untrusted.example/model' }] }],
+      }, untrustedEvidence.execFor()),
+      /not a trusted benchmark source/,
+    )
+    assert.equal(untrustedEvidence.created.length, 0)
+
+    const excludedOnly = makeBootstrapHarness({ leaderCwd: cwd })
+    await assert.rejects(
+      excludedOnly.create({
+        mode: 'automatic',
+        roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-zen-free', model: 'router-free', isFree: true, sourceUrl: 'https://opencode.ai/docs/' }] }],
+      }, excludedOnly.execFor()),
+      /excluded from KFlow routing/,
+    )
+    assert.equal(excludedOnly.created.length, 0)
   })
 })

@@ -64,13 +64,25 @@ DSH_HOME="$HOME/.dsh" node ./kentaur-flow/bin/uninstall.mjs --profile web
 
 New KFlow conversations call `kflow_preflight` and `kflow_workspace_context` automatically, review
 and confirm the detected workspace, canonicalize the Leader session title to
-`(Harness Code) - (Project Code): Leader` (for example `DSH - KE01: Leader`), provision role sessions
-with human approval, and verify/quarantine current-roster mismatches. DSH role sessions are created
-via `workspaceId` inside the resolved workspace (auto-created when missing), and verification repairs
-valid ungrouped current-roster sessions by attaching them to the matching workspace; nothing falls
-back to Ungrouped. Each verification writes a durable audit record under
-`kflow-runs/role-verification-audit.jsonl`, then KFlow asks the goal and runs the approved
-scan-informed brainstorm before G0 and Coordinator dispatch.
+`(Harness Code) - (Project Code): Leader` (for example `DSH - KE01: Leader`), and choose automatic
+role-session provisioning or manual session IDs. One batch approval card in automatic mode approves
+**creating role sessions only**; Leader selects policy-compliant task-fit models automatically with
+cited benchmark/provider-doc evidence (paid-plan provider free endpoints first, then other free,
+subscription-covered paid, then cheapest paid within $1/1M input OR output; `opencode-zen-free`/free
+routers excluded; missing pricing refused) and applies/audits them without human model questions.
+DSH role sessions are created via `workspaceId` inside the resolved workspace (auto-created when
+missing), and verification repairs valid ungrouped current-roster sessions by attaching them to the
+matching workspace; nothing falls back to Ungrouped. Each verification writes a durable audit record
+under `kflow-runs/role-verification-audit.jsonl`; model decisions are audited under
+`kflow-runs/model-routing-audit.jsonl` + `model-routing-evidence.json`. Then KFlow asks the goal and
+runs the approved scan-informed brainstorm before G0 and Coordinator dispatch.
+
+Only Leader (`kflow`) is the human interface: only Leader may call `ask_user_question` or display
+human question/approval cards (non-Leader presets deny/hide the tool). Other roles return structured
+`DECISION REQUEST` messages through Coordinator; Leader decides from scope/rulebook/policy/evidence
+and escalates only genuinely human-only decisions in the Leader session. Keeper rulebook saves,
+Trainer proposals, waivers, rename prompts and bridge guard cards route only to the unique live
+Leader session; Playwright target approval is Leader-only direct approval with no human card.
 
 ## DSH-specific capabilities
 
@@ -86,8 +98,12 @@ scan-informed brainstorm before G0 and Coordinator dispatch.
   `session_bridge_read_tail`, `session_bridge_read_evidence`, `session_bridge_bootstrap_roles`,
   `session_bridge_verify_roles`).
 - **Role boundary enforcement:** read-only lock at session start, internet allowlist for Leader
-  and Researcher only, Playwright local-target guard for QA/Tester and fail-closed validation in
-  `plugin/guards.js`.
+  and Researcher only, `ask_user_question` allowed/hidden state only for Leader, Playwright
+  local-target guard for QA/Tester with Leader-only direct target approval (`playwright_target_approve`)
+  and fail-closed validation in `plugin/guards.js`/`plugin/tools-playwright.js`.
+- **Autonomous model routing:** `capabilities/model-routing.json`, `session_bridge_models`,
+  `session_bridge_select_model` (Leader/Coordinator direct, cited evidence required, read-back and
+  audit) plus `model-routing-audit.jsonl`/`model-routing-evidence.json`.
 - **Validation:** `npm test`, `npm run verify`, `npm run check`.
 
 Live authenticated DSH session runs are environment-specific and must be verified on your own

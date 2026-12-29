@@ -5,7 +5,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { isAbsolute } from 'node:path'
+import { isAbsolute, resolve as resolvePath } from 'node:path'
 
 import {
   HarnessCapabilityError,
@@ -134,7 +134,7 @@ export function createBridgeContext(deps) {
       if (!root) {
         throw pauseError(
           'human answer is unavailable from a subagent and no live root ancestor session could be resolved; paused with no action. ' +
-            'Include the unresolved question or decision in the child agent result so the parent can ask the human. Nothing was sent or changed.',
+            'Include the unresolved question or decision in the child agent result so the parent can return a structured DECISION REQUEST through Coordinator to Leader. Nothing was sent or changed.',
         )
       }
       base = root
@@ -142,7 +142,13 @@ export function createBridgeContext(deps) {
     }
     if (presetOfAgent(base) === LEADER_PRESET) return { agent: base, routedFrom, routedToLeader: null }
 
-    if (typeof sessionController.list === 'function') {
+    const normalizeWorkspace = (value) => {
+      if (typeof value !== 'string' || value.trim() === '') return null
+      if (!isAbsolute(value.trim())) return null
+      return resolvePath(value.trim())
+    }
+    const workspaceCwd = normalizeWorkspace(base.session.header?.cwd) ?? normalizeWorkspace(caller?.session?.header?.cwd)
+    if (workspaceCwd !== null && typeof sessionController.list === 'function') {
       try {
         const listed = await sessionController.list({}, exec.signal)
         const items = Array.isArray(listed?.items) ? listed.items : []
@@ -151,7 +157,8 @@ export function createBridgeContext(deps) {
           item.sessionId !== base.session.id &&
           item.origin !== 'subagent' &&
           item.agentAvailable === true &&
-          rowMetadata(item).agentPreset === LEADER_PRESET)
+          rowMetadata(item).agentPreset === LEADER_PRESET &&
+          normalizeWorkspace(item.cwd) === workspaceCwd)
         if (leaders.length === 1) {
           const leader = await resolveAncestorForQuestion(leaders[0].sessionId)
           if (leader && leader.session.header?.origin !== 'subagent') {
@@ -162,7 +169,10 @@ export function createBridgeContext(deps) {
         log(`dsh-session-bridge: could not inspect for a Leader question route: ${error instanceof Error ? error.message : String(error)}`)
       }
     }
-    return { agent: base, routedFrom, routedToLeader: null }
+    throw pauseError(
+      `Only Leader (${LEADER_PRESET}) may show a human question or approval card; no unique live Leader session was found for workspace ${workspaceCwd ?? 'unknown'}. ` +
+        'Nothing was shown to the human and nothing was changed; return the open question as a structured DECISION REQUEST through Coordinator to Leader.',
+    )
   }
 
   /**

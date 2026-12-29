@@ -10,18 +10,18 @@ Load `dsh-delivery-contract` first when working in the multi-role pipeline. This
 ## Mandatory procedure
 
 1. **Read the full current rules:** call `rulebook_read({ file: "agent-rules" })` (or `rulebook_search`) before planning, editing code/config, running commands, delegating or reporting work. Check again after a context change or new scope.
-2. **Apply priority:** **hard** recorded rules are prohibitions and remain in force until the human explicitly changes the rulebook; surface any conflict and ask the human. **Always** entries are required and **Never** entries are forbidden; scope-specific entries override global defaults where their scope matches.
+2. **Apply priority:** **hard** recorded rules are prohibitions and remain in force until the human explicitly changes the rulebook; surface any conflict as a structured `DECISION REQUEST` through Coordinator to Leader (only Leader may ask the human in the Leader session). **Always** entries are required and **Never** entries are forbidden; scope-specific entries override global defaults where their scope matches.
 3. **Cite rule IDs:** include relevant rule IDs (for example `[A-0001]`) in plans, reports and Leader gate evidence so compliance is auditable.
 4. **Follow the contract too:** the recorded rules supplement, never override, the shared safety/evidence contract (`dsh-delivery-contract`) or target scope lock. A blocked route/model/tool is reported honestly, never simulated.
-5. **Never silently edit rules:** all agents may read/search, but only the **Keeper Agent** (Custodian Mode preset) may add or update entries through `rulebook_add` / `rulebook_update`, and only after the human selects `Approve` in the tool's UI prompt showing the exact proposed rule. Suggest or hand off changes rather than claiming a rule is recorded.
-6. **Record fresh human preferences:** when the human states a durable rule ("always/never do X"), ask whether it should be recorded; if yes, hand off to the Keeper Agent (Custodian Mode session) with the exact wording and scope.
+5. **Never silently edit rules:** all agents may read/search, but only the **Keeper Agent** (Custodian Mode preset) may add or update entries through `rulebook_add` / `rulebook_update`, and only after the human selects `Approve` on the approval card routed to the **Leader session only** (never a Keeper-session card). Suggest or hand off changes rather than claiming a rule is recorded. Never call `ask_user_question` unless you are Leader.
+6. **Record fresh human preferences:** when the human states a durable rule ("always/never do X"), Leader asks whether it should be recorded; if yes, Leader hands off to the Keeper Agent (Custodian Mode session) with the exact wording and scope. Non-Leader roles report durable-rule requests through Coordinator to Leader.
 
 ## Editor conduct (mandatory for Deep Scan and Wide Scan Editors)
 
 * Load `dsh-deep-scan-editor` (Deep Scan Editor, Standard Mode) or `dsh-wide-scan-editor` (Wide Scan Editor, PTC Mode) before editing; the Coordinator confirms it was loaded before accepting work.
 * One active writer per file scope. Coordinator selects by breadth: Deep Scan for focused/deep work; Wide Scan for broad repo-wide/multi-file work. If both run, Wide Scan first (broad mapping/bulk non-overlapping scope), then Deep Scan (detailed work, owns shared files and default final merge unless Coordinator names another merge owner). A sole assigned editor owns shared files/final merge for its scope.
 * When a task has two or more independent parts, use same-role subagents; no two subagents edit the same file, and a subagent never gets more tools or permissions than its parent.
-* Create a pre-flight backup with a recomputed `sha256sum` before mutating files; preserve safety invariants and existing tests; never push without explicit human approval.
+* Create a pre-flight backup with a recomputed `sha256sum` before mutating files; preserve safety invariants and existing tests; never push without explicit human approval routed through Leader. Never call `ask_user_question` or display any human card; return blockers/decisions as structured `DECISION REQUEST`s through Coordinator to Leader.
 
 ## Native Flow Graph & Keeper Agent memory (token saving)
 
@@ -33,4 +33,4 @@ Load `dsh-delivery-contract` first when working in the multi-role pipeline. This
 
 - File: `<DSH_HOME>/rulebook/agent-rules.md`.
 - Sections: Always Do, Never Do, Codebase Conventions, Verification & Evidence, Reporting & Handoff, Approved Exceptions, Change Log.
-- `rulebook_read` / `rulebook_search` are available to all sessions; writes are restricted to the Keeper Agent (Custodian Mode preset) and require a live human `Approve` selection for the exact rule; injected rule text over the cap fails loudly instead of truncating.
+- `rulebook_read` / `rulebook_search` are available to all sessions; writes are restricted to the Keeper Agent (Custodian Mode preset) and require a live human `Approve` selection on the card routed only to the Leader session for the exact rule; injected rule text over the cap fails loudly instead of truncating.

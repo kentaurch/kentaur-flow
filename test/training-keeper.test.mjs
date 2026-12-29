@@ -162,10 +162,28 @@ describe('Trainer versioned lessons and proposal store', () => {
     const keeper = await addDshKeeperRecord({ kind: 'decision', title: 'Dsh rule', summary: 'Keeper record for trainer', workspace: ws }, { source: 'custodian' })
     const asked = []
     let answerLabel = 'Approve'
+    const leaderAgent = {
+      id: 's-leader',
+      session: { id: 's-leader', header: { cwd: ws, agentPreset: 'kflow', origin: 'human' } },
+      ctx: { __preset: 'kflow' },
+    }
+    const sessionController = {
+      list: async () => ({
+        items: [{
+          sessionId: 's-leader',
+          origin: 'human',
+          agentAvailable: true,
+          cwd: ws,
+          projections: { kind: 'sequenced', values: { agentPreset: 'kflow', title: 'DSH - KT: Leader' } },
+        }],
+      }),
+      resolveAgent: async (sessionId) => sessionId === 's-leader' ? { agent: leaderAgent } : { error: { message: 'missing' } },
+    }
     const ctx = {
       get: (key) => {
         if (key === 'agentPresets') return { composedPreset: (agentCtx) => agentCtx?.__preset }
         if (key === 'permissionPresets') return { current: () => 'read-only', resolve: () => ({ sandbox: 'read-only', approval: 'ask' }) }
+        if (key === 'sessionController') return sessionController
         if (key === 'userQuestions') return {
           ask: async (request) => {
             asked.push(request)
@@ -177,7 +195,14 @@ describe('Trainer versioned lessons and proposal store', () => {
       },
     }
     const tools = Object.fromEntries(createTrainingTools(ctx).map((tool) => [tool.name, tool]))
-    const exec = (preset) => ({ signal: new AbortController().signal, agent: { id: `s-${preset}`, session: { id: `s-${preset}` }, ctx: { __preset: preset } } })
+    const exec = (preset) => ({
+      signal: new AbortController().signal,
+      agent: {
+        id: `s-${preset}`,
+        session: { id: `s-${preset}`, header: { cwd: ws, agentPreset: preset } },
+        ctx: { __preset: preset },
+      },
+    })
     assert.equal((await tools.trainer_lesson_search.execute({}, exec('kflow'))).total, 0)
     await assert.rejects(
       tools.trainer_lesson_add.execute({ role: 'egm', title: 'Nope', lesson: 'not trainer' }, exec('kflow')),
@@ -206,6 +231,8 @@ describe('Trainer versioned lessons and proposal store', () => {
     const approved = await tools.trainer_proposal_approve.execute({ proposalId: proposal2.id }, exec('teaching'))
     assert.equal(approved.status, 'approved')
     assert.equal(asked.length, 2)
+    assert.equal(asked[0].agent.id, 's-leader', 'Trainer approval card must route to the Leader session, not the Trainer session')
+    assert.equal(asked[1].agent.id, 's-leader')
     assert.equal(asked[1].questions[0].options[0].label, 'Approve')
     assert.match(await fs.readFile(path.join(process.env.DSH_FLOW_TRAINER_DIR, 'overrides', 'egm-skill.md'), 'utf8'), /Always show exit codes/)
   })

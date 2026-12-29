@@ -11,8 +11,8 @@
  *   - `session_bridge_create`      — Coordinator-only role-session creation under the naming convention
  *   - `session_bridge_rename`      — rename self, auto-rename Coordinator-created sessions, or human-Yes other renames
  *   - `session_bridge_models`      — list routable models and supported efforts per harness
- *   - `session_bridge_select_model`— self change, or Coordinator applies Leader-approved cross-session change with approvalRef + error + read-back
- *   - `session_bridge_send`        — queue/steer one prompt with mandatory guards; mismatch asks Fix first/Proceed once/Stop
+ *   - `session_bridge_select_model`— Leader/Coordinator direct session-local model change with cited evidence, read-back and audit
+ *   - `session_bridge_send`        — queue/steer one prompt with mandatory guards; mismatch card routes only to Leader session (Fix first/Proceed once/Stop)
  *   - `session_bridge_wait`        — bounded wait with compact assistant summary
  *   - `session_bridge_read_tail`   — bounded tail read with afterSeq filtering
  *   - `session_bridge_read_evidence`— bounded redacted tool call/result evidence

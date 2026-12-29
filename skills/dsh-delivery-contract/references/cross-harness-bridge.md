@@ -39,7 +39,8 @@ uppercase 2-8 character codes. Resolve from explicit input or workspace `.kentau
 Leader bootstrap infers a safe code from the workspace folder name (for example `kentaursoft-01` ->
 `KE01`, `kentaur-flow` -> `KF`) and shows it as `inferred` in the workspace/roster approval card for
 human override. Coordinator may create/rename sessions it created under this convention without
-permission; unrelated existing-session renames need fresh human Yes.
+permission; unrelated existing-session renames need fresh human Yes shown only in the
+unique Leader session (never a non-Leader card).
 
 ## Session start, Leader bootstrap, verification and model governance
 
@@ -54,30 +55,53 @@ permission; unrelated existing-session renames need fresh human Yes.
    then asks whether to create needed role sessions automatically under the Leader's current
    workspace/project or to provide existing chat session IDs manually. Only Leader may call it; it
    never creates Tester root sessions. Calling `mode: "ask"` without roles returns pending
-   automatic-mode instructions after the human chooses automatic so Leader can collect model
-   choices first.
-2. Automatic mode creates sessions after one batch human approval card for the full role roster,
-   sessions, models, tiers and pricing evidence. Project code is resolved from workspace config or
-   inferred from the folder and displayed with its source in the card. In DSH, every role session is
-   created with `workspaceId` inside the resolved workspace record; if no workspace exists for the
+   automatic-mode instructions after automatic is selected so Leader can research and select
+   policy-compliant models itself; perhaps manual mode asks only for existing IDs (never model
+   choices).
+2. Automatic mode creates sessions after one batch approval card whose exact `Approve` approves
+   **creating role sessions only**. Leader-selected models, tiers, rationale and cited
+   benchmark/provider-doc evidence are informational on the card and are applied and audited
+   automatically; no human model-choice card exists. Project code is resolved from workspace config
+   or inferred from the folder and displayed with its source in the card. In DSH, every role session
+   is created with `workspaceId` inside the resolved workspace record; if no workspace exists for the
    exact Leader folder, `workspaceRegistry.create(cwd)` auto-creates it first. The adapter never
    falls back to `cwd`-only creation because DSH would show that session under Ungrouped; creation
    verifies membership and returns `workspaceId`, `workspacePath`, `workspaceTitle`,
    `workspaceCreated`.
-3. **Model selection policy** (Leader only asks the human):
-   - prefer currently free models, after reviewing quality/benchmarks;
-   - otherwise models covered by an explicitly human-confirmed subscription/token plan;
-   - otherwise the cheapest acceptable paid model with cited pricing evidence from
-     artificialanalysis.ai, arena.ai, openrouter.ai or benchlm.ai when available;
+3. **Model selection policy** (Leader decides; never asks the human for model choices):
+   - priority: provided free endpoints from configured owner-paid-plan providers (`opencode-go`
+     `beam-free`/`iceman-contributor-free`/`longcat-2.5-free`, `commandcode`, any free endpoint
+     exposed by `qwen-token-plan`) > other genuine free models > paid models explicitly covered by
+     an owner-confirmed plan (`subscriptionCovered` + plan name) > cheapest paid model within the
+     cap with cited pricing evidence;
+   - **excluded providers/free routers (`opencode-zen-free` via `dsh-opencode-free`) are always
+     refused** even if installed or marked free/subscribed;
    - **cap: any model priced above US$1 per million input OR output tokens is refused** unless it
-     is currently free or the owner confirms a subscription/token plan covering it;
-   - missing pricing evidence is refused for paid selection; never invent prices/scores/models.
-4. Leader relays an approved change (target harness/session, current→proposed model/effort,
-   verbatim error/reason, `approvalRef`) to Coordinator, who calls `session_bridge_select_model`
-   without a second human prompt; the adapter validates against the model catalog and reads the
-   selection back. Changes are session-local and never alter global defaults.
-5. `session_bridge_models({ harness })` lists selectable models/effort values. Reasoning defaults
-   to `"default"` unless a supported level is explicitly selected.
+     is free from an eligible provider or covered by an owner-confirmed plan;
+   - missing pricing/plan evidence is refused; never invent prices/scores/models/free endpoints;
+   - trusted citations: artificialanalysis.ai, arena.ai, openrouter.ai, benchlm.ai and configured
+     provider documentation (`opencode.ai`, `commandcode.ai`, `qwen.ai`, `qwenlm.github.io`,
+     `platform.qwen.com`); valid new evidence updates
+     `<DSH_HOME>/kflow-runs/model-routing-evidence.json`;
+   - policy config: `capabilities/model-routing.json` (tiers, exclusions, paid plan providers,
+     $1 cap, task profiles, trusted sources).
+4. **Leader and Coordinator may change any root role session model directly** via
+   `session_bridge_select_model({ harness?, sessionId?, provider, model, reasoningEffort?,
+   taskProfile?, rationale, benchmarkEvidence?, isFree?, subscriptionCovered?, subscriptionPlan?,
+   inputPricePerMillion?, outputPricePerMillion?, sourceUrl?, qualityScore? })`. No human approval
+   prompt, `approvalRef`, `error`, or DSH GUI step is required. `rationale` and cited
+   `benchmarkEvidence` (or cached evidence for that `provider/model`) are required; `benchmarkEvidence`
+   is validated, cached, and auditable. The adapter validates against the live catalog, applies
+   session-locally, reads back, and writes `<DSH_HOME>/kflow-runs/model-routing-audit.jsonl` +
+   `model-routing-evidence.json` (bootstrap assignments are audited too). Changes never alter global
+   defaults. Other roles are refused and must return a structured `DECISION REQUEST` to Leader.
+5. `session_bridge_models({ harness })` lists selectable models/effort values, provider
+   excluded/paid-plan/freeHint flags, routing policy, task profiles and cached cited evidence.
+   Leader/Coordinator re-evaluate before each task/phase, on task-category changes, on failures
+   (quota/HTTP 403/context/tool), and periodically; select the best task-fit eligible model and
+   switch between turns unless blocked. Reasoning defaults to `"default"` unless a supported level
+   is selected. If a model fails, switch to the next eligible policy model; if none remains, report
+   `BLOCKED` with exact errors.
 6. **Verify and quarantine current roster:** Immediately after automatic bootstrap or manual IDs,
    Leader calls `session_bridge_verify_roles({ cwd, projectCode, roles: [{ agentPreset, sessionId,
    provider, model, reasoningEffort?, expectedPermission }] })`. It checks agent preset, matching
@@ -98,6 +122,18 @@ permission; unrelated existing-session renames need fresh human Yes.
 7. Only after role setup verifies does Leader ask the goal/task and run scan-informed brainstorming
    (options with recommendation, why and trade-offs); human approves the brainstorm plan before G0
    lock and Coordinator dispatch.
+8. **Only Leader may call `ask_user_question` or display any human question/approval card.** Host
+   guards hide/refuse it in non-Leader presets. Non-Leader roles return structured `DECISION REQUEST`
+   messages (context, exact question, options with `[RECOMMENDED]`, recommendation/why,
+   evidence/rule IDs, impact) through Coordinator; Leader decides from locked scope/rulebook/policy/
+   evidence and sends binding decisions back. Keeper rulebook saves, Trainer proposals, WAIVED
+   approvals, cross-session rename prompts and bridge send-guard cards route only to the unique
+   live Leader root in the same workspace; if absent they fail closed with no card/no state change.
+   **Playwright target approval is Leader-only direct approval (no human card):** QA returns a
+   `DECISION REQUEST` through Coordinator to Leader, who validates scope/policy and calls
+   `playwright_target_approve({ target, sessionId: <QA root id> })`; approval is stored for the QA
+   session (inherited by Tester), expires per TTL, and enforces blocked-port/host/non-public safety
+   checks. Denied/invalid/unavailable target -> QA records UI/smoke checks `BLOCKED` and continues.
 
 ## Keeper project Markdown knowledge base
 

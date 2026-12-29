@@ -5,8 +5,10 @@
  */
 
 import assert from 'node:assert/strict'
+import { promises as fs } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
-import { describe, it } from 'node:test'
+import { afterEach, beforeEach, describe, it } from 'node:test'
 
 import {
   GUARD_DECISIONS,
@@ -23,6 +25,25 @@ import {
 
 const SELF_EXEC = { signal: new AbortController().signal, agent: { id: 'sess-self', session: { id: 'sess-self' }, ctx: {} } }
 const MOCK_SECRET = ['sk', 'bridgeextensionsecret1234567890'].join('-')
+const EVIDENCE = {
+  sourceUrl: 'https://artificialanalysis.ai/models/test-model',
+  checkedAt: '2026-12-20T00:00:00Z',
+  summary: 'Benchmark and pricing snapshot for test routing.',
+  scores: { coding: 82 },
+}
+
+let auditRoot
+let previousAuditDir
+beforeEach(async () => {
+  previousAuditDir = process.env.DSH_KFLOW_RUNS_DIR
+  auditRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'kflow-bridge-audit-'))
+  process.env.DSH_KFLOW_RUNS_DIR = auditRoot
+})
+afterEach(async () => {
+  if (previousAuditDir === undefined) delete process.env.DSH_KFLOW_RUNS_DIR
+  else process.env.DSH_KFLOW_RUNS_DIR = previousAuditDir
+  await fs.rm(auditRoot, { recursive: true, force: true })
+})
 
 const DEFAULT_CATALOG = {
   default: { provider: 'opencode-go', model: 'deepseek-v4.1-flash', reasoningEffort: 'max' },
@@ -38,6 +59,7 @@ const DEFAULT_CATALOG = {
           reasoning: { efforts: [{ id: 'max', name: 'Max' }, { id: 'high', name: 'High' }], defaultEffort: 'max' },
         },
         { id: 'hy4-flash', name: 'HY4 Flash' },
+        { id: 'beam-free', name: 'Beam Free' },
       ],
     },
     {
@@ -91,7 +113,7 @@ function makeTools(overrides = {}) {
     let current = { provider: 'opencode-go', model: 'old-model', reasoningEffort: 'high' }
     return {
       id,
-      session: { id, header: {} },
+      session: { id, header: { cwd: '/work/project' } },
       ctx: {},
       model: {
         current: () => ({ ...current }),
@@ -173,6 +195,7 @@ function makeTools(overrides = {}) {
       llm: overrides.llm,
       getService,
       harnesses: overrides.harnesses,
+      ...(overrides.env ? { env: overrides.env } : {}),
       log: () => {},
     }).map((definition) => [definition.name, definition]),
   )
@@ -182,7 +205,11 @@ function makeTools(overrides = {}) {
 function execFor(sessionId = 'sess-self', preset) {
   return {
     signal: new AbortController().signal,
-    agent: { id: sessionId, session: { id: sessionId }, ctx: { __preset: preset } },
+    agent: {
+      id: sessionId,
+      session: { id: sessionId, header: { cwd: '/work/project', ...(preset ? { agentPreset: preset } : {}) } },
+      ctx: { __preset: preset },
+    },
   }
 }
 
@@ -237,12 +264,29 @@ function row(overrides = {}) {
   }
 }
 
+function leaderRow(sessionId = 'sess-leader', cwd = '/work/project') {
+  return row({
+    sessionId,
+    cwd,
+    agentAvailable: true,
+    projections: {
+      kind: 'sequenced',
+      asOfSeq: 1,
+      values: {
+        title: 'DSH - KT: Leader',
+        agentPreset: 'kflow',
+        permissions: { currentValue: 'read-only' },
+      },
+    },
+  })
+}
+
 function eventRecord(type, seq, data) {
   return { type: 'event', event: { type, seq, time: 1700000000000 + seq * 1000, data } }
 }
 
 describe('extension inventory', () => {
-  it('registers all thirteen bridge tools, manager presets and model-approval schema', () => {
+  it('registers all thirteen bridge tools, manager presets and autonomous model-routing schema', () => {
     const { tools } = makeTools()
     assert.deepEqual(Object.keys(tools).sort(), [...TOOL_NAMES].sort())
     assert.equal(TOOL_NAMES.length, 13)
@@ -252,12 +296,15 @@ describe('extension inventory', () => {
     assert.equal(tools.session_bridge_send.parameters.required.includes('expectedCwd'), true)
     assert.equal(tools.session_bridge_send.parameters.required.includes('expectedAgentPreset'), true)
     assert.equal(tools.session_bridge_send.parameters.required.includes('expectedPermission'), true)
-    assert.equal(tools.session_bridge_select_model.parameters.properties.error.type, 'string')
-    assert.equal(tools.session_bridge_select_model.parameters.properties.approvalRef.type, 'string')
+    assert.equal(tools.session_bridge_select_model.parameters.properties.approvalRef, undefined)
+    assert.equal(tools.session_bridge_select_model.parameters.properties.error, undefined)
+    assert.equal(tools.session_bridge_select_model.parameters.required.includes('rationale'), true)
+    assert.equal(tools.session_bridge_select_model.parameters.properties.benchmarkEvidence.type, 'array')
+    assert.equal(tools.session_bridge_select_model.parameters.properties.taskProfile.type, 'string')
     assert.equal(tools.session_bridge_create.parameters.properties.projectCode.type, 'string')
     assert.equal(tools.session_bridge_list.parameters.properties.harness.type, 'string')
     assert.equal(tools.session_bridge_rename.timeoutMs, undefined, 'human rename approval must not expire at 30s')
-    assert.equal(tools.session_bridge_select_model.timeoutMs, 30000, 'Coordinator applies Leader-approved model change without a human prompt')
+    assert.equal(tools.session_bridge_select_model.timeoutMs, 30000, 'Leader/Coordinator apply model changes without a human prompt')
     assert.equal(tools.session_bridge_send.timeoutMs, undefined, 'human send-guard approval must not expire at 30s')
     assert.equal(tools.session_bridge_inspect.timeoutMs, 30000)
   })
@@ -447,7 +494,7 @@ describe('session_bridge_rename authorization', () => {
     for (const preset of ['kflow', 'orchestrator']) {
       const questions = mockUserQuestions()
       const { tools, calls } = makeTools({
-        list: () => ({ items: [row({ sessionId: 'sess-target' })] }),
+        list: () => ({ items: [row({ sessionId: 'sess-target' }), leaderRow()] }),
         userQuestions: questions,
       })
       const result = await tools.session_bridge_rename.execute(
@@ -457,6 +504,7 @@ describe('session_bridge_rename authorization', () => {
       assert.deepEqual(result, { harness: 'dsh', harnessCode: 'DSH', sessionId: 'sess-target', title: 'Renamed target', seq: 7, humanApproved: true, autoNamed: false })
       assert.deepEqual(calls.rename, [{ sessionId: 'sess-target', title: 'Renamed target' }])
       assert.equal(questions.calls.length, 1)
+      assert.equal(questions.calls[0].agent.id, preset === 'kflow' ? 'sess-self' : 'sess-leader', 'human rename card must appear only in the Leader session')
       const question = questions.calls[0].questions[0]
       assert.deepEqual(question.options.map((option) => option.label), ['Yes', 'No'])
       for (const text of [
@@ -502,7 +550,7 @@ describe('session_bridge_rename authorization', () => {
     ]
     for (const [questions, pattern] of variants) {
       const { tools, calls } = makeTools({
-        list: () => ({ items: [row({ sessionId: 'sess-target' })] }),
+        list: () => ({ items: [row({ sessionId: 'sess-target' }), leaderRow()] }),
         userQuestions: questions,
       })
       await assert.rejects(
@@ -513,6 +561,7 @@ describe('session_bridge_rename authorization', () => {
         (error) => error instanceof ToolInputError && pattern.test(error.message),
       )
       assert.equal(calls.rename.length, 0)
+      if (questions.calls.length > 0) assert.equal(questions.calls[0].agent.id, 'sess-leader')
     }
     const unavailable = makeTools({ list: () => ({ items: [row({ sessionId: 'sess-target' })] }) })
     await assert.rejects(
@@ -541,7 +590,7 @@ describe('session_bridge_rename authorization', () => {
     )
     assert.equal(child.calls.rename.length, 0)
     const mismatch = makeTools({
-      list: () => ({ items: [row({ sessionId: 'sess-target' })] }),
+      list: () => ({ items: [row({ sessionId: 'sess-target' }), leaderRow()] }),
       userQuestions: mockUserQuestions(),
       rename: (request) => ({ title: `${request.title}!`, seq: 9 }),
     })
@@ -558,7 +607,7 @@ describe('session_bridge_rename authorization', () => {
     let listCalls = 0
     const titleRow = () => {
       listCalls += 1
-      const title = listCalls === 1 ? 'Alpha Report' : 'Alpha Renamed Meanwhile'
+      const title = listCalls <= 2 ? 'Alpha Report' : 'Alpha Renamed Meanwhile'
       return row({
         sessionId: 'sess-target',
         projections: {
@@ -570,7 +619,7 @@ describe('session_bridge_rename authorization', () => {
     }
     const questions = mockUserQuestions()
     const { tools, calls } = makeTools({
-      list: () => ({ items: [titleRow()] }),
+      list: () => ({ items: [titleRow(), leaderRow()] }),
       userQuestions: questions,
     })
     const result = await tools.session_bridge_rename.execute(
@@ -579,6 +628,7 @@ describe('session_bridge_rename authorization', () => {
     )
     assert.deepEqual(result, { harness: 'dsh', harnessCode: 'DSH', sessionId: 'sess-target', title: 'Renamed target', seq: 7, humanApproved: true, autoNamed: false })
     assert.equal(questions.calls.length, 2)
+    assert.equal(questions.calls[0].agent.id, 'sess-leader')
     assert.equal(questions.calls[0].questions[0].question.includes('Current title: Alpha Report'), true)
     assert.equal(questions.calls[1].questions[0].question.includes('Current title: Alpha Renamed Meanwhile'), true)
     assert.match(questions.calls[1].questions[0].question, /Target title changed while awaiting approval/)
@@ -589,18 +639,29 @@ describe('session_bridge_rename authorization', () => {
 })
 
 describe('session_bridge_models and session_bridge_select_model', () => {
-  it('lists provider groups, reasoning efforts, defaults and failures', async () => {
+  it('lists provider groups, reasoning efforts, defaults, policy and failures', async () => {
     const { tools, calls } = makeTools()
     const result = await tools.session_bridge_models.execute({}, SELF_EXEC)
     assert.equal(result.defaultProvider, 'opencode-go')
     assert.equal(result.defaultModel, 'deepseek-v4.1-flash')
     assert.equal(result.defaultReasoningEffort, 'max')
     assert.equal(result.groups.length, 2)
+    assert.equal(result.groups[0].paidPlanProvider, true)
+    assert.match(result.groups[0].plan, /owner-confirmed paid subscription/)
+    assert.equal(result.groups[0].models[0].freeHint, false)
+    assert.equal(result.groups[0].models[2].freeHint, true)
     assert.deepEqual(result.groups[0].models[0].reasoningEfforts, ['max', 'high'])
     assert.equal(result.groups[0].models[0].defaultReasoningEffort, 'max')
     assert.deepEqual(result.groups[0].models[1].reasoningEfforts, [])
     assert.equal(result.groups[0].models[1].defaultReasoningEffort, null)
     assert.deepEqual(result.failures, [{ id: 'broken', name: 'Broken Provider', message: 'HTTP 403' }])
+    assert.equal(result.routingPolicy.costCapUsdPerMillionInputOrOutput, 1)
+    assert.match(result.routingPolicy.excludedProviders['opencode-zen-free'], /Free-router/)
+    assert.equal(result.routingPolicy.paidSubscriptionProviders['opencode-go'].freeEndpoints.includes('beam-free'), true)
+    assert.ok(result.routingPolicy.taskProfiles['leader-verification'])
+    assert.ok(result.routingPolicy.benchmarkSources.includes('artificialanalysis.ai'))
+    assert.ok(result.routingPolicy.providerDocSources.includes('opencode.ai'))
+    assert.deepEqual(result.cachedEvidence, [])
     assert.equal(calls.modelCatalog.length, 1)
     await assert.rejects(
       tools.session_bridge_models.execute({}, { signal: new AbortController().signal }),
@@ -608,135 +669,172 @@ describe('session_bridge_models and session_bridge_select_model', () => {
     )
   })
 
-  it('selects a session-local model/effort for self without approval or global selectModel', async () => {
+  it('marks excluded free-router provider groups explicitly in the model catalog', async () => {
+    const catalog = {
+      ...DEFAULT_CATALOG,
+      groups: [
+        ...DEFAULT_CATALOG.groups,
+        { id: 'opencode-zen-free', name: 'OpenCode Zen Free', models: [{ id: 'router-free', name: 'Router Free' }] },
+      ],
+    }
+    const { tools } = makeTools({ modelCatalog: catalog })
+    const result = await tools.session_bridge_models.execute({}, SELF_EXEC)
+    const excluded = result.groups.find((group) => group.id === 'opencode-zen-free')
+    assert.equal(excluded.excluded, true)
+    assert.match(excluded.excludedReason, /excluded from KFlow routing/i)
+    assert.equal(excluded.models[0].freeHint, true)
+  })
+
+  it('lets Leader change its session-local model/effort with cited evidence, audit and no approval or global selectModel', async () => {
     const questions = mockUserQuestions()
     const { tools, calls } = makeTools({ userQuestions: questions })
     const result = await tools.session_bridge_select_model.execute({
-      provider: 'opencode-go', model: 'deepseek-v4.1-flash', reasoningEffort: 'max',
-    }, execFor('sess-self', 'designer'))
-    assert.deepEqual(result, {
-      harness: 'dsh',
-      harnessCode: 'DSH',
-      sessionId: 'sess-self',
       provider: 'opencode-go',
       model: 'deepseek-v4.1-flash',
       reasoningEffort: 'max',
-      previousProvider: 'opencode-go',
-      previousModel: 'old-model',
-      previousReasoningEffort: 'high',
-      localOnly: true,
-      leaderApproved: false,
-      approvalRef: null,
-    })
+      rationale: 'Leader verification needs strong reasoning and tool use',
+      benchmarkEvidence: [EVIDENCE],
+      subscriptionCovered: true,
+      subscriptionPlan: 'owner-confirmed paid subscription',
+    }, execFor('sess-self', 'kflow'))
+    assert.equal(result.harness, 'dsh')
+    assert.equal(result.harnessCode, 'DSH')
+    assert.equal(result.sessionId, 'sess-self')
+    assert.equal(result.actor, 'kflow')
+    assert.equal(result.provider, 'opencode-go')
+    assert.equal(result.model, 'deepseek-v4.1-flash')
+    assert.equal(result.reasoningEffort, 'max')
+    assert.equal(result.previousProvider, 'opencode-go')
+    assert.equal(result.previousModel, 'old-model')
+    assert.equal(result.previousReasoningEffort, 'high')
+    assert.equal(result.tier, 'subscription')
+    assert.equal(result.taskProfile, 'leader-verification')
+    assert.equal(result.rationale, 'Leader verification needs strong reasoning and tool use')
+    assert.equal(result.localOnly, true)
+    assert.equal(result.audit.recorded, true)
+    assert.equal(result.approvalRef, undefined)
+    assert.equal(result.leaderApproved, undefined)
     assert.equal(calls.selectModel.length, 0)
-    assert.equal(questions.calls.length, 0, 'self changes need no human prompt')
+    assert.equal(questions.calls.length, 0, 'Leader model changes need no human prompt')
     assert.deepEqual(calls.resolveAgent, ['sess-self'])
     assert.deepEqual(calls.modelSelect, [{
       sessionId: 'sess-self',
       selection: { provider: 'opencode-go', model: 'deepseek-v4.1-flash', reasoningEffort: 'max' },
     }])
+    const auditLines = (await fs.readFile(result.audit.path, 'utf8')).trim().split('\n').map((line) => JSON.parse(line))
+    assert.equal(auditLines.length, 1)
+    assert.equal(auditLines[0].type, 'model-selection')
+    assert.equal(auditLines[0].actor, 'kflow')
+    assert.equal(auditLines[0].targetRole, 'kflow')
+    assert.equal(auditLines[0].tier, 'subscription')
+    assert.equal(auditLines[0].rationale, 'Leader verification needs strong reasoning and tool use')
+    assert.equal(auditLines[0].benchmarkEvidence.length, 1)
+    assert.equal(auditLines[0].evidenceKeys[0], 'opencode-go/deepseek-v4.1-flash')
+    const cache = JSON.parse(await fs.readFile(result.audit.evidencePath, 'utf8'))
+    assert.match(cache.models['opencode-go/deepseek-v4.1-flash'].sources[0].sourceUrl, /artificialanalysis\.ai/)
   })
 
-  it('supports omitting effort (model default) and rejects unknown provider/model/effort before resolving', async () => {
-    const { tools, calls } = makeTools()
-    const result = await tools.session_bridge_select_model.execute({
-      provider: 'opencode-go', model: 'hy4-flash',
-    }, execFor('sess-self', 'kflow'))
-    assert.equal(result.reasoningEffort, null)
-    assert.equal(result.leaderApproved, false)
-    assert.deepEqual(calls.modelSelect[0].selection, { provider: 'opencode-go', model: 'hy4-flash' })
-
-    const fresh = makeTools()
-    for (const args of [
-      { provider: 'missing', model: 'x' },
-      { provider: 'opencode-go', model: 'missing' },
-      { provider: 'opencode-go', model: 'hy4-flash', reasoningEffort: 'max' },
-    ]) {
-      await assert.rejects(
-        fresh.tools.session_bridge_select_model.execute(args, execFor('sess-self', 'designer')),
-        (error) => error instanceof ToolInputError,
-      )
-    }
-    assert.equal(fresh.calls.resolveAgent.length, 0)
-    assert.equal(fresh.calls.modelSelect.length, 0)
-  })
-
-  it('applies Leader-approved cross-session model changes only through Coordinator without a human prompt', async () => {
+  it('lets Coordinator and Leader change any root session directly and accepts cached cited evidence', async () => {
     const questions = mockUserQuestions()
-    const { tools, calls } = makeTools({
-      list: () => ({ items: [row({ sessionId: 'sess-target' })] }),
-      userQuestions: questions,
-    })
-    const changed = await tools.session_bridge_select_model.execute({
+    const list = () => ({ items: [row({ sessionId: 'sess-target' }), leaderRow()] })
+    const { tools, calls } = makeTools({ list, userQuestions: questions })
+    const coordinator = execFor('sess-coordinator', 'orchestrator')
+    const first = await tools.session_bridge_select_model.execute({
       sessionId: 'sess-target',
       provider: 'commandcode',
       model: 'cc-model',
       reasoningEffort: 'default',
-      error: 'HTTP 403 from provider for previous route',
-      approvalRef: 'bridge-msg-123',
-    }, execFor('sess-self', 'orchestrator'))
-    assert.deepEqual(changed, {
-      harness: 'dsh',
-      harnessCode: 'DSH',
-      sessionId: 'sess-target',
-      provider: 'commandcode',
-      model: 'cc-model',
-      reasoningEffort: 'default',
-      previousProvider: 'opencode-go',
-      previousModel: 'old-model',
-      previousReasoningEffort: 'high',
-      localOnly: true,
-      leaderApproved: true,
-      approvalRef: 'bridge-msg-123',
-    })
-    assert.equal(calls.selectModel.length, 0, 'global default model selection is never called')
-    assert.deepEqual(calls.resolveAgent, ['sess-target'])
-    assert.deepEqual(calls.modelSelect, [{
+      rationale: 'Coordinator applies task-fit model for deep-scan work',
+      benchmarkEvidence: [EVIDENCE],
+      subscriptionCovered: true,
+      subscriptionPlan: 'owner-confirmed paid subscription',
+    }, coordinator)
+    assert.equal(first.actor, 'orchestrator')
+    assert.equal(first.sessionId, 'sess-target')
+    assert.equal(first.model, 'cc-model')
+    assert.equal(first.tier, 'subscription')
+    assert.equal(first.taskProfile, 'orchestration')
+    assert.equal(first.audit.recorded, true)
+    assert.equal(first.audit.error, null)
+    assert.deepEqual(calls.modelSelect.at(-1), {
       sessionId: 'sess-target',
       selection: { provider: 'commandcode', model: 'cc-model', reasoningEffort: 'default' },
-    }])
-    assert.equal(questions.calls.length, 0, 'Coordinator applies Leader-approved change without a second human prompt')
+    })
+    assert.equal(calls.selectModel.length, 0, 'global default model selection is never called')
+
+    const leader = execFor('sess-leader', 'kflow')
+    const second = await tools.session_bridge_select_model.execute({
+      sessionId: 'sess-target',
+      provider: 'commandcode',
+      model: 'cc-model',
+      rationale: 'Leader re-checks cached benchmark evidence and keeps the route',
+      subscriptionCovered: true,
+      subscriptionPlan: 'owner-confirmed paid subscription',
+    }, leader)
+    assert.equal(second.actor, 'kflow')
+    assert.equal(second.audit.recorded, true)
+    assert.equal(second.taskProfile, 'orchestration')
+    assert.equal(second.model, 'cc-model')
+    assert.equal(questions.calls.length, 0, 'no human prompt is opened for Leader/Coordinator model changes')
+    const auditLines = (await fs.readFile(second.audit.path, 'utf8')).trim().split('\n').map((line) => JSON.parse(line))
+    assert.equal(auditLines.length, 2)
+    assert.equal(auditLines[1].actor, 'kflow')
+    assert.equal(auditLines[1].benchmarkEvidence.length, 1)
+    assert.equal(auditLines[1].evidenceKeys[0], 'commandcode/cc-model')
   })
 
-  it('refuses non-Coordinator cross-session model changes, missing approvalRef/error and secret-shaped inputs', async () => {
-    for (const preset of ['kflow', 'deep-scan-editor', 'wide-scan-editor', 'designer', 'custodian']) {
+  it('infers free endpoints, supports omitted effort, and rejects missing/unsafe/untrusted or excluded policy inputs', async () => {
+    const { tools, calls } = makeTools()
+    const free = await tools.session_bridge_select_model.execute({
+      provider: 'opencode-go',
+      model: 'beam-free',
+      rationale: 'Paid-plan provider free endpoint is highest routing tier',
+      benchmarkEvidence: [EVIDENCE],
+    }, execFor('sess-self', 'kflow'))
+    assert.equal(free.reasoningEffort, null)
+    assert.equal(free.tier, 'subscription-free')
+    assert.match(free.policyReason, /free endpoint from owner-paid plan provider opencode-go/)
+    assert.deepEqual(calls.modelSelect[0].selection, { provider: 'opencode-go', model: 'beam-free' })
+
+    const fresh = makeTools()
+    const rejects = [
+      [{ provider: 'opencode-go', model: 'beam-free', benchmarkEvidence: [EVIDENCE] }, /rationale/],
+      [{ provider: 'opencode-go', model: 'deepseek-v4.1-flash', rationale: 'fit', subscriptionCovered: true, subscriptionPlan: 'owner-confirmed paid subscription' }, /benchmarkEvidence/],
+      [{ provider: 'opencode-go', model: 'beam-free', rationale: 'fit', taskProfile: 'nonexistent-profile', benchmarkEvidence: [EVIDENCE] }, /unknown taskProfile/],
+      [{ provider: 'opencode-zen-free', model: 'router-free', isFree: true, rationale: 'fit', benchmarkEvidence: [EVIDENCE] }, /excluded from KFlow routing/],
+      [{ provider: 'opencode-go', model: 'beam-free', rationale: 'fit', benchmarkEvidence: [{ sourceUrl: 'https://untrusted.example/model', summary: 'bad' }] }, /not a trusted benchmark source/],
+      [{ provider: 'opencode-go', model: 'beam-free', rationale: `leak ${MOCK_SECRET}`, benchmarkEvidence: [EVIDENCE] }, /secret-shaped/],
+      [{ provider: 'opencode-go', model: 'beam-free', rationale: 'fit', benchmarkEvidence: [{ sourceUrl: 'https://openrouter.ai/models/x', summary: `token ${MOCK_SECRET}` }] }, /secret-shaped/],
+      [{ provider: 'missing', model: 'x', isFree: true, rationale: 'fit', benchmarkEvidence: [EVIDENCE] }, /not in the current model catalog/],
+      [{ provider: 'opencode-go', model: 'missing', isFree: true, rationale: 'fit', benchmarkEvidence: [EVIDENCE] }, /not available under provider/],
+      [{ provider: 'opencode-go', model: 'hy4-flash', reasoningEffort: 'max', rationale: 'fit', benchmarkEvidence: [EVIDENCE], subscriptionCovered: true, subscriptionPlan: 'owner-confirmed paid subscription' }, /not supported/],
+    ]
+    for (const [args, pattern] of rejects) {
+      await assert.rejects(
+        fresh.tools.session_bridge_select_model.execute(args, execFor('sess-self', 'kflow')),
+        (error) => error instanceof ToolInputError && pattern.test(error.message),
+      )
+    }
+    assert.equal(fresh.calls.modelSelect.length, 0)
+    assert.equal(fresh.calls.resolveAgent.length, 0)
+  })
+
+  it('refuses non-Leader/non-Coordinator roles even for self model changes and opens no human prompt', async () => {
+    for (const preset of ['designer', 'deep-scan-editor', 'wide-scan-editor', 'custodian', 'egm', 'research', 'cybersecurity', 'teaching', 'tester']) {
       const questions = mockUserQuestions()
       const { tools, calls } = makeTools({
-        list: () => ({ items: [row({ sessionId: 'sess-target' })] }),
+        list: () => ({ items: [row({ sessionId: 'sess-target' }), leaderRow()] }),
         userQuestions: questions,
       })
       await assert.rejects(
         tools.session_bridge_select_model.execute({
-          sessionId: 'sess-target', provider: 'commandcode', model: 'cc-model', error: 'HTTP 403 region error', approvalRef: 'ref-1',
+          sessionId: 'sess-target', provider: 'opencode-go', model: 'beam-free', rationale: 'fit', benchmarkEvidence: [EVIDENCE],
         }, execFor('sess-self', preset)),
-        (error) => error instanceof ToolInputError && /Coordinator/.test(error.message),
+        (error) => error instanceof ToolInputError && /require Leader \(kflow\) or Coordinator \(orchestrator\)/.test(error.message),
       )
       assert.equal(calls.resolveAgent.length, 0)
       assert.equal(calls.modelSelect.length, 0)
       assert.equal(questions.calls.length, 0)
-    }
-    const list = () => ({ items: [row({ sessionId: 'sess-target' })] })
-    for (const missing of [
-      { sessionId: 'sess-target', provider: 'commandcode', model: 'cc-model', error: 'context overflow' },
-      { sessionId: 'sess-target', provider: 'commandcode', model: 'cc-model', approvalRef: 'ref-1' },
-    ]) {
-      const { tools, calls } = makeTools({ list })
-      await assert.rejects(
-        tools.session_bridge_select_model.execute(missing, execFor('sess-self', 'orchestrator')),
-        (error) => error instanceof ToolInputError,
-      )
-      assert.equal(calls.modelSelect.length, 0)
-    }
-    for (const bad of [
-      { sessionId: 'sess-target', provider: 'commandcode', model: 'cc-model', error: `failed with ${MOCK_SECRET}`, approvalRef: 'ref-1' },
-      { sessionId: 'sess-target', provider: 'commandcode', model: 'cc-model', error: 'HTTP 403', approvalRef: `ref ${MOCK_SECRET}` },
-    ]) {
-      const { tools, calls } = makeTools({ list })
-      await assert.rejects(
-        tools.session_bridge_select_model.execute(bad, execFor('sess-self', 'orchestrator')),
-        (error) => error instanceof ToolInputError && /secret-shaped/.test(error.message),
-      )
-      assert.equal(calls.modelSelect.length, 0)
     }
   })
 
@@ -744,7 +842,7 @@ describe('session_bridge_models and session_bridge_select_model', () => {
     const { tools, calls } = makeTools({
       agentFor: (id, recorded) => ({
         id,
-        session: { id, header: {} },
+        session: { id, header: { cwd: '/work/project' } },
         ctx: {},
         model: {
           current: () => ({ provider: 'opencode-go', model: 'old-model', reasoningEffort: 'high' }),
@@ -755,6 +853,7 @@ describe('session_bridge_models and session_bridge_select_model', () => {
     await assert.rejects(
       tools.session_bridge_select_model.execute({
         provider: 'opencode-go', model: 'deepseek-v4.1-flash', reasoningEffort: 'max',
+        rationale: 'fit', benchmarkEvidence: [EVIDENCE], subscriptionCovered: true, subscriptionPlan: 'owner-confirmed paid subscription',
       }, execFor('sess-self', 'kflow')),
       (error) => error instanceof ToolInputError && /read-back mismatch/.test(error.message),
     )
@@ -762,14 +861,15 @@ describe('session_bridge_models and session_bridge_select_model', () => {
     assert.equal(calls.selectModel.length, 0)
   })
 
-  it('reports Host rejection with error guidance and rejects unresolved/unreadable agents', async () => {
+  it('reports Host rejection with error guidance, rejects unresolved/unreadable agents, and reports audit failure honestly', async () => {
+    const args = {
+      provider: 'opencode-go', model: 'beam-free', rationale: 'fit', benchmarkEvidence: [EVIDENCE],
+    }
     const rejected = makeTools({
       llm: { resolveCallConfig: async () => { throw new Error('route disabled by HTTP 403 region rule') } },
     })
     await assert.rejects(
-      rejected.tools.session_bridge_select_model.execute({
-        provider: 'opencode-go', model: 'hy4-flash',
-      }, execFor('sess-self', 'kflow')),
+      rejected.tools.session_bridge_select_model.execute(args, execFor('sess-self', 'kflow')),
       (error) => error instanceof ToolInputError &&
         /model selection rejected by the Host: route disabled/.test(error.message) &&
         /blocked route\/region error/.test(error.message),
@@ -778,25 +878,26 @@ describe('session_bridge_models and session_bridge_select_model', () => {
 
     const unresolved = makeTools({ resolveAgent: async () => ({ error: { message: 'agent busy' } }) })
     await assert.rejects(
-      unresolved.tools.session_bridge_select_model.execute({
-        provider: 'opencode-go', model: 'hy4-flash',
-      }, execFor('sess-self', 'designer')),
+      unresolved.tools.session_bridge_select_model.execute(args, execFor('sess-self', 'kflow')),
       (error) => error instanceof ToolInputError && /could not be resolved: agent busy/.test(error.message),
     )
     const unselectable = makeTools({ agentFor: (id) => ({ id, session: { id }, ctx: {}, model: {} }) })
     await assert.rejects(
-      unselectable.tools.session_bridge_select_model.execute({
-        provider: 'opencode-go', model: 'hy4-flash',
-      }, execFor('sess-self', 'designer')),
+      unselectable.tools.session_bridge_select_model.execute(args, execFor('sess-self', 'kflow')),
       (error) => error instanceof ToolInputError && /has no selectable Agent model/.test(error.message),
     )
     const unreadable = makeTools({ agentFor: (id) => ({ id, session: { id }, ctx: {}, model: { select() {} } }) })
     await assert.rejects(
-      unreadable.tools.session_bridge_select_model.execute({
-        provider: 'opencode-go', model: 'hy4-flash',
-      }, execFor('sess-self', 'designer')),
+      unreadable.tools.session_bridge_select_model.execute(args, execFor('sess-self', 'kflow')),
       (error) => error instanceof ToolInputError && /cannot read back its current model/.test(error.message),
     )
+
+    const auditFailed = makeTools({ env: { ...process.env, DSH_KFLOW_RUNS_DIR: '/dev/null/unwritable-runs' } })
+    const applied = await auditFailed.tools.session_bridge_select_model.execute(args, execFor('sess-self', 'kflow'))
+    assert.equal(applied.model, 'beam-free')
+    assert.equal(applied.audit.recorded, false)
+    assert.equal(typeof applied.audit.error, 'string')
+    assert.equal(applied.audit.error.length > 0, true)
   })
 })
 
@@ -842,7 +943,7 @@ describe('session_bridge_send expected guards', () => {
   it('asks Fix first / Proceed once / Stop on mismatch and sends only on exact Proceed once', async () => {
     const questions = choose('Proceed once')
     const { tools, calls } = makeTools({
-      list: () => ({ items: [row({ sessionId: 'sess-target' })] }),
+      list: () => ({ items: [row({ sessionId: 'sess-target' }), leaderRow()] }),
       userQuestions: questions,
     })
     const result = await tools.session_bridge_send.execute({
@@ -851,11 +952,12 @@ describe('session_bridge_send expected guards', () => {
       expectedCwd: '/wrong/folder',
       expectedAgentPreset: 'deep-scan-editor',
       expectedPermission: 'danger-full-access',
-    }, SELF_EXEC)
+    }, execFor('sess-self', 'orchestrator'))
     assert.equal(result.accepted, true)
     assert.equal(result.guardDecision, 'Proceed once')
     assert.equal(calls.prompt.length, 1)
     assert.equal(questions.calls.length, 1)
+    assert.equal(questions.calls[0].agent.id, 'sess-leader', 'guard decision card must appear only in the Leader session')
     const question = questions.calls[0].questions[0]
     assert.deepEqual(question.options.map((option) => option.label), [...GUARD_DECISIONS])
     for (const text of [
@@ -873,7 +975,7 @@ describe('session_bridge_send expected guards', () => {
     for (const decision of ['Fix first', 'Stop']) {
       const chosen = choose(decision)
       const run = makeTools({
-        list: () => ({ items: [row({ sessionId: 'sess-target' })] }),
+        list: () => ({ items: [row({ sessionId: 'sess-target' }), leaderRow()] }),
         userQuestions: chosen,
       })
       await assert.rejects(
@@ -882,11 +984,12 @@ describe('session_bridge_send expected guards', () => {
           text: 'review',
           ...GUARDS,
           expectedCwd: '/wrong/folder',
-        }, SELF_EXEC),
+        }, execFor('sess-self', 'orchestrator')),
         (error) => error instanceof ToolInputError && error.message.includes(decision),
       )
       assert.equal(run.calls.prompt.length, 0)
       assert.equal(chosen.calls.length, 1)
+      assert.equal(chosen.calls[0].agent.id, 'sess-leader')
     }
   })
 
@@ -902,7 +1005,7 @@ describe('session_bridge_send expected guards', () => {
     ]
     for (const [questions, pattern] of variants) {
       const { tools, calls } = makeTools({
-        list: () => ({ items: [row({ sessionId: 'sess-target' })] }),
+        list: () => ({ items: [row({ sessionId: 'sess-target' }), leaderRow()] }),
         userQuestions: questions,
       })
       await assert.rejects(
@@ -911,22 +1014,49 @@ describe('session_bridge_send expected guards', () => {
           text: 'review',
           ...GUARDS,
           expectedCwd: '/wrong/folder',
-        }, SELF_EXEC),
+        }, execFor('sess-self', 'orchestrator')),
         (error) => error instanceof ToolInputError && pattern.test(error.message),
       )
       assert.equal(calls.prompt.length, 0)
+      assert.equal(questions.calls.length, 1)
+      assert.equal(questions.calls[0].agent.id, 'sess-leader')
     }
-    const unavailable = makeTools({ list: () => ({ items: [row({ sessionId: 'sess-target' })] }) })
+    const unavailable = makeTools({ list: () => ({ items: [row({ sessionId: 'sess-target' }), leaderRow()] }) })
     await assert.rejects(
       unavailable.tools.session_bridge_send.execute({
         sessionId: 'sess-target',
         text: 'review',
         ...GUARDS,
         expectedCwd: '/wrong/folder',
-      }, SELF_EXEC),
+      }, execFor('sess-self', 'orchestrator')),
       (error) => error instanceof ToolInputError && /userQuestions UI service, which is unavailable/.test(error.message),
     )
     assert.equal(unavailable.calls.prompt.length, 0)
+  })
+
+  it('fails closed with no human card when no unique live Leader exists in the workspace', async () => {
+    for (const items of [
+      [row({ sessionId: 'sess-target' })],
+      [row({ sessionId: 'sess-target' }), leaderRow('sess-leader-1'), leaderRow('sess-leader-2')],
+      [row({ sessionId: 'sess-target' }), leaderRow('sess-leader', '/other/workspace')],
+    ]) {
+      const questions = choose('Proceed once')
+      const { tools, calls } = makeTools({
+        list: () => ({ items }),
+        userQuestions: questions,
+      })
+      await assert.rejects(
+        tools.session_bridge_send.execute({
+          sessionId: 'sess-target',
+          text: 'review',
+          ...GUARDS,
+          expectedCwd: '/wrong/folder',
+        }, execFor('sess-self', 'orchestrator')),
+        (error) => error instanceof ToolInputError && /no unique live Leader session was found/.test(error.message),
+      )
+      assert.equal(calls.prompt.length, 0)
+      assert.equal(questions.calls.length, 0, 'no human card may be displayed outside the unique Leader session')
+    }
   })
 
   it('routes human prompts to the unique live Leader session when present', async () => {
@@ -958,8 +1088,16 @@ describe('session_bridge_send expected guards', () => {
         ctx: { __preset: 'designer' },
       },
     }
+    const parentAgent = {
+      id: 'sess-parent',
+      session: { id: 'sess-parent', header: { cwd: '/work/project', agentPreset: 'kflow', origin: 'human' } },
+      ctx: { __preset: 'kflow' },
+    }
     const { tools, calls } = makeTools({
-      list: () => ({ items: [row({ sessionId: 'sess-target' })] }),
+      list: () => ({ items: [row({ sessionId: 'sess-target' }), leaderRow('sess-parent')] }),
+      resolveAgent: async (sessionId, getAgent) => sessionId === 'sess-parent'
+        ? { agent: parentAgent }
+        : { agent: getAgent(sessionId) },
       userQuestions: questions,
     })
     const result = await tools.session_bridge_send.execute({
@@ -1005,7 +1143,7 @@ describe('session_bridge_send expected guards', () => {
         /prompt delivery to session sess-target failed: HTTP 403 region blocked/.test(error.message) &&
         /No accepted delivery can be assumed/.test(error.message) &&
         /blocked route\/region error/.test(error.message) &&
-        /only Leader asks the human/.test(error.message),
+        /Leader\/Coordinator switch to the next eligible policy model/.test(error.message),
     )
     assert.equal(calls.prompt.length, 1)
   })
@@ -1253,47 +1391,86 @@ describe('cross-harness bridge, naming and model governance', () => {
     assert.equal(fake.calls.create.length, 0)
   })
 
-  it('validates external model catalog reasoningEfforts and applies Leader-approved cross-session changes', async () => {
+  it('validates external model catalog efforts and applies Leader/Coordinator model changes without approval', async () => {
     const fake = fakeExternalAdapter()
-    const { tools } = makeTools({ harnesses: { opencode: fake.adapter } })
+    const questions = mockUserQuestions()
+    const { tools } = makeTools({ harnesses: { opencode: fake.adapter }, userQuestions: questions })
     const models = await tools.session_bridge_models.execute({ harness: 'opencode' }, SELF_EXEC)
     assert.equal(models.defaultProvider, 'vendor-a')
     assert.equal(models.defaultModel, 'model-x')
     assert.deepEqual(models.groups[0].models[0].reasoningEfforts, ['high', 'max'])
+    assert.equal(models.routingPolicy.costCapUsdPerMillionInputOrOutput, 1)
 
     const coordinator = execFor('sess-self', 'orchestrator')
+    const evidence = [{
+      sourceUrl: 'https://artificialanalysis.ai/models/model-y',
+      checkedAt: '2026-12-20T00:00:00Z',
+      summary: 'External model benchmark and pricing evidence',
+      scores: { coding: 85 },
+    }]
+    await assert.rejects(
+      tools.session_bridge_select_model.execute({
+        harness: 'opencode', sessionId: 'opd-target', provider: 'vendor-a', model: 'model-y', inputPricePerMillion: 0.5, outputPricePerMillion: 0.5,
+      }, coordinator),
+      (error) => error instanceof ToolInputError && /rationale/.test(error.message),
+    )
+    await assert.rejects(
+      tools.session_bridge_select_model.execute({
+        harness: 'opencode', sessionId: 'opd-target', provider: 'vendor-a', model: 'model-y', rationale: 'fit',
+        inputPricePerMillion: 0.5, outputPricePerMillion: 0.5,
+      }, coordinator),
+      (error) => error instanceof ToolInputError && /benchmarkEvidence/.test(error.message),
+    )
+
     const selected = await tools.session_bridge_select_model.execute({
       harness: 'opencode', sessionId: 'opd-target', provider: 'vendor-a', model: 'model-y',
-      approvalRef: 'leader-msg-42', error: 'HTTP 403 on previous route',
+      rationale: 'Coordinator applies policy route for deep editor work',
+      benchmarkEvidence: evidence,
+      inputPricePerMillion: 0.5, outputPricePerMillion: 0.5,
     }, coordinator)
     assert.equal(selected.harness, 'opencode')
     assert.equal(selected.harnessCode, 'OPD')
-    assert.equal(selected.leaderApproved, true)
-    assert.equal(selected.approvalRef, 'leader-msg-42')
+    assert.equal(selected.actor, 'orchestrator')
+    assert.equal(selected.tier, 'paid')
+    assert.equal(selected.taskProfile, 'deep-code')
+    assert.equal(selected.audit.recorded, true)
     assert.deepEqual(fake.calls.applyModelSelection.at(-1), {
       sessionId: 'opd-target', selection: { provider: 'vendor-a', model: 'model-y' },
+    })
+
+    const leaderSelected = await tools.session_bridge_select_model.execute({
+      harness: 'opencode', sessionId: 'opd-target', provider: 'vendor-a', model: 'model-x', reasoningEffort: 'high',
+      rationale: 'Leader switches directly with cited evidence; no approvalRef required',
+      benchmarkEvidence: [{
+        sourceUrl: 'https://opencode.ai/docs/',
+        summary: 'Provider docs confirm model and effort support',
+      }],
+      subscriptionCovered: true, subscriptionPlan: 'owner-confirmed paid subscription',
+    }, execFor('sess-self', 'kflow'))
+    assert.equal(leaderSelected.actor, 'kflow')
+    assert.equal(leaderSelected.model, 'model-x')
+    assert.equal(leaderSelected.reasoningEffort, 'high')
+    assert.equal(leaderSelected.tier, 'subscription')
+    assert.deepEqual(fake.calls.applyModelSelection.at(-1), {
+      sessionId: 'opd-target', selection: { provider: 'vendor-a', model: 'model-x', reasoningEffort: 'high' },
     })
 
     await assert.rejects(
       tools.session_bridge_select_model.execute({
         harness: 'opencode', sessionId: 'opd-target', provider: 'vendor-a', model: 'model-x', reasoningEffort: 'turbo',
-        approvalRef: 'leader-msg-43', error: 'HTTP 403',
+        rationale: 'effort validation', benchmarkEvidence: evidence,
+        subscriptionCovered: true, subscriptionPlan: 'owner-confirmed paid subscription',
       }, coordinator),
       (error) => error instanceof ToolInputError && /not supported/.test(error.message),
     )
     await assert.rejects(
       tools.session_bridge_select_model.execute({
         harness: 'opencode', sessionId: 'opd-target', provider: 'vendor-a', model: 'model-x',
-        approvalRef: 'leader-msg-43', error: 'HTTP 403',
-      }, execFor('sess-self', 'kflow')),
-      (error) => error instanceof ToolInputError && /Coordinator/.test(error.message),
+        rationale: 'role guard', benchmarkEvidence: evidence,
+      }, execFor('sess-self', 'designer')),
+      (error) => error instanceof ToolInputError && /Leader \(kflow\) or Coordinator \(orchestrator\)/.test(error.message),
     )
-    await assert.rejects(
-      tools.session_bridge_select_model.execute({
-        harness: 'opencode', sessionId: 'opd-target', provider: 'vendor-a', model: 'model-x',
-      }, coordinator),
-      (error) => error instanceof ToolInputError && /approvalRef/.test(error.message),
-    )
+    assert.equal(questions.calls.length, 0, 'no human prompt for any model change')
   })
 
   it('requires explicit sessionId for external rename/self model and sends with external permission guard', async () => {
@@ -1305,7 +1482,7 @@ describe('cross-harness bridge, naming and model governance', () => {
       (error) => error instanceof ToolInputError && /sessionId is required/.test(error.message),
     )
     await assert.rejects(
-      tools.session_bridge_select_model.execute({ harness: 'opencode', provider: 'vendor-a', model: 'model-x', approvalRef: 'r', error: 'e' }, execFor('sess-self', 'orchestrator')),
+      tools.session_bridge_select_model.execute({ harness: 'opencode', provider: 'vendor-a', model: 'model-x' }, execFor('sess-self', 'orchestrator')),
       (error) => error instanceof ToolInputError && /sessionId is required/.test(error.message),
     )
     const sent = await tools.session_bridge_send.execute({

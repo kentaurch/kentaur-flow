@@ -5,10 +5,14 @@ observable state, paste verbatim (redacted) output, never invent a result.
 
 ## G4 — Model routing and execution bounds
 
-**Pass criteria.** The approved models/providers are the ones configured for
-every task, thread, and role in scope; token/context caps, timeouts, retries,
-and backoff are set to the approved values; no unintended paid tier, add-on, or
-route drift exists. A blocked route is named, not worked around.
+**Pass criteria.** Every role/task uses the Leader-selected task-fit model in
+policy order (paid-plan provider free endpoints > other free > subscription-covered
+paid > cheapest paid within $1/1M input OR output cap; `opencode-zen-free`/free
+routers excluded; pricing/plan evidence cited) and is recorded in the
+model-routing audit/evidence files; token/context caps, timeouts, retries and
+backoff are set to the approved values; no unintended paid tier, add-on, or route
+drift exists. A blocked route is re-evaluated and switched automatically to the
+next eligible policy model by Leader/Coordinator, or reported `BLOCKED` if none.
 
 **Evidence.**
 
@@ -18,13 +22,15 @@ $ <CLI/agent config show> | sed -n '1,80p'      # route list per role/task
 $ grep -rn 'gpt-4\|deepseek\|\$0\.\|premium\|paid' <scoped config> | head -20
 ```
 
-**FAIL if** an unapproved model/provider is active anywhere in scope, a cap is
-missing so a run can consume unbounded context, or a paid/add-on route was
-enabled without approval. **BLOCKED if** the route is unavailable (for example a
-regional `HTTP 403`, a revoked key, a provider outage): report the exact refusal,
-name what cannot be verified, and ask the human to approve a substitution or
-accept the residual. Never simulate the missing model's output, and never grade
-a dependent gate on a substitution's word alone.
+**FAIL if** an excluded provider (`opencode-zen-free`/free router) or out-of-policy
+model is active anywhere in scope, model-routing evidence/audit is missing, a cap
+is missing so a run can consume unbounded context, or a paid/add-on route was
+enabled outside policy. **BLOCKED if** the route is unavailable (for example a
+regional `HTTP 403`, revoked key, provider outage): report the exact refusal and
+switch to the next eligible policy model with Leader/Coordinator approval (no
+human model card needed); only when no eligible model remains, mark `BLOCKED`.
+Never simulate the missing model's output, and never grade a dependent gate on a
+substitution's word alone.
 
 ## G5 — Service health, tests, and safety invariants
 
@@ -100,13 +106,13 @@ $ find <scoped paths> -newermt '<run start UTC>' -type f | head -40   # mutation
 
 **FAIL if** the tree holds unapproved changes, a file outside the scope tuple
 changed, an untracked artifact appeared in the target, or any push happened
-without explicit human approval. **BLOCKED if** the state cannot be inspected
+without explicit human approval routed through Leader. **BLOCKED if** the state cannot be inspected
 (permissions, detached or shallow checkout): say which probe failed and why.
 
 ## Sign-off rule
 
-All gates `PASS`, or explicitly human-waived with the residual recorded, is the
-only state that may be signed `PASS`. Any `FAIL` or `BLOCKED` is a `FAIL`
+All gates `PASS`, or explicitly human-waived with the residual recorded in the
+Leader session, is the only state that may be signed `PASS`. Any `FAIL` or `BLOCKED` is a `FAIL`
 sign-off with the fix request and the round number attached. There is no partial
 pass, no "mostly green", and no conditional pass that expects the reader to
 remember the condition.

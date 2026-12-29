@@ -2,7 +2,7 @@
 
 import { isAbsolute } from 'node:path'
 
-import { chooseModelCandidate } from './model-policy.js'
+import { chooseModelCandidate, loadModelRoutingPolicy } from './model-policy.js'
 import { inferProjectCode, resolveProjectCode, roleTitleForPreset, buildRoleSessionTitle } from './naming.js'
 import { ROLE_LABELS, ToolInputError, requireNonEmptyString } from './tool-shared.js'
 
@@ -37,23 +37,26 @@ function isInsideOrSame(target, base) {
 export function createBootstrapTools(context) {
   const {
     adapterById,
+    appendModelRoutingAudit,
     askHumanQuestion,
     autoCreatedSessions,
     callerAgent,
+    deps,
+    normalizeBenchmarkEvidence,
     pauseError,
     selectSessionModel,
+    taskProfileForPreset,
     validateModelSelection,
-    adapterById: _adapterById,
   } = context
 
   return [
     {
       name: 'session_bridge_bootstrap_roles',
       description:
-        'Leader (kflow) only: ask the human whether to create role sessions automatically under the Leader workspace/project or to provide manual session IDs. ' +
-        'In automatic mode, evaluate provided model candidates against the Leader model policy (free first, then subscribed, then cheapest paid; ' +
-        'refuse >$1/1M input OR output unless free or owner-subscription-confirmed), show one batch human approval card for the full roster, then create named sessions and apply read-back-verified models. ' +
-        'Never spawns subagents or creates Tester root sessions.',
+        'Leader (kflow) only: canonicalize the Leader title, ask whether to create role sessions automatically under the Leader workspace/project or use manual session IDs, ' +
+        'and when automatic roles are supplied evaluate Leader-chosen model candidates against the routing policy (subscription-provider free endpoints first, then other free, ' +
+        'subscription-covered paid, then cheapest paid within the $1/1M input OR output cap; excluded free-router providers refused). Models are chosen and applied automatically by Leader ' +
+        'without a separate model approval; one batch human approval card approves creating/renaming the role sessions only. Never spawns subagents or creates Tester root sessions.',
       parameters: {
         type: 'object',
         properties: {
@@ -113,6 +116,17 @@ export function createBootstrapTools(context) {
                 additionalProperties: false,
               },
             },
+            modelAudit: {
+              type: 'object',
+              properties: {
+                recorded: { type: 'boolean' },
+                path: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                evidencePath: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                errors: { type: 'array', items: { type: 'string' } },
+              },
+              required: ['recorded', 'path', 'evidencePath', 'errors'],
+              additionalProperties: false,
+            },
             instructions: { type: 'string' },
           },
           required: ['mode', 'approved', 'harness', 'harnessCode', 'cwd', 'projectCode', 'projectCodeSource', 'leaderTitle', 'workspaceId', 'workspacePath', 'workspaceTitle', 'workspaceCreated', 'sessions', 'instructions'],
@@ -124,6 +138,9 @@ export function createBootstrapTools(context) {
           ]
           for (const session of value.sessions) {
             lines.push(`- ${session.agentPreset}: ${session.sessionId} ${JSON.stringify(session.title)} model=${session.provider ?? '?'}/${session.model ?? '?'}${session.reasoningEffort ? `:${session.reasoningEffort}` : ''} tier=${session.tier} (${session.policyReason})`)
+          }
+          if (value.modelAudit) {
+            lines.push(`Model routing audit: recorded=${value.modelAudit.recorded} path=${value.modelAudit.path ?? 'n/a'} evidence=${value.modelAudit.evidencePath ?? 'n/a'}${value.modelAudit.errors.length ? ` errors=${value.modelAudit.errors.join('; ')}` : ''}`)
           }
           if (value.instructions) lines.push(value.instructions)
           return [{ type: 'text', text: lines.join('\n') }]
@@ -184,9 +201,9 @@ export function createBootstrapTools(context) {
           const selected = await askHumanQuestion(exec, {
             id: 'bootstrap-session-mode',
             header: 'Provision role sessions?',
-            question: 'How should Kentaur Flow create the needed role chat sessions for this workspace/project? Automatic creation uses this workspace folder and the connected harness models (with model/pricing approval next); manual lets you provide existing chat session IDs.',
+            question: 'How should Kentaur Flow create the needed role chat sessions for this workspace/project? Automatic creation uses this workspace folder and Leader selects compliant models automatically; manual lets you provide existing chat session IDs.',
             options: [
-              { label: AUTO_LABEL, description: 'Discover connected models, recommend free-first/cheapest models with cited pricing, and create role sessions after one batch human approval.' },
+              { label: AUTO_LABEL, description: 'Leader selects policy-compliant task-fit models automatically and creates role sessions after one human approval for session creation.' },
               { label: MANUAL_LABEL, description: 'Do not create sessions; the human will provide existing chat session IDs for inspection.' },
             ],
           })
@@ -208,7 +225,7 @@ export function createBootstrapTools(context) {
             workspaceTitle: null,
             workspaceCreated: false,
             sessions: [],
-            instructions: `Leader session title set to ${JSON.stringify(leaderTitle)}. Ask the human for existing root chat session IDs and the approved provider/model per role, then verify/quarantine with session_bridge_verify_roles (preset, cwd, permission, model, title, workspace grouping) before G0. No sessions were created.`,
+            instructions: `Leader session title set to ${JSON.stringify(leaderTitle)}. Ask the human for existing root chat session IDs per role (never for model choices); Leader selects and applies the best policy-compliant model per role automatically using session_bridge_models + cited benchmark evidence, then verifies with session_bridge_verify_roles (preset, cwd, permission, model, title, workspace grouping) before G0. No sessions were created.`,
           }
         }
         if (!Array.isArray(args?.roles) || args.roles.length === 0) {
@@ -226,10 +243,11 @@ export function createBootstrapTools(context) {
             workspaceTitle: null,
             workspaceCreated: false,
             sessions: [],
-            instructions: `Leader session title set to ${JSON.stringify(leaderTitle)}. Automatic provisioning selected. Ask the human which provider/model to use per role (recommend free models first with quality review, then owner-confirmed subscription/token plans, then cheapest paid within the $1/1M input-or-output cap with cited evidence), then call session_bridge_bootstrap_roles again with mode "automatic" and roles [{ agentPreset, modelCandidates: [...] }] for one batch approval card. No sessions were created.`,
+            instructions: `Leader session title set to ${JSON.stringify(leaderTitle)}. Automatic provisioning selected. Do not ask the human model questions. Call session_bridge_models, research current benchmark/pricing evidence from trusted sources, select the best compliant model per role automatically (subscription-provider free endpoints first, then other free, subscription-covered paid, then cheapest paid within the $1/1M input OR output cap; never excluded free-router providers), then call session_bridge_bootstrap_roles again with mode "automatic" and roles [{ agentPreset, modelCandidates: [...] }]. Every selected candidate must include cited benchmarkEvidence (trusted benchmark and provider-doc sources) or a trusted sourceUrl plus rationale. The single approval card approves creating role sessions only; models are applied automatically and audited. No sessions were created.`,
           }
         }
         const normalizedRoles = args.roles.map(normalizeRoleCandidate)
+        const policy = loadModelRoutingPolicy()
         const seen = new Set()
         const selections = []
         for (const { agentPreset, candidates } of normalizedRoles) {
@@ -240,7 +258,7 @@ export function createBootstrapTools(context) {
           if (roleTitle === null) throw new ToolInputError(`unknown role preset ${JSON.stringify(agentPreset)}`)
           let choice
           try {
-            choice = chooseModelCandidate(candidates)
+            choice = chooseModelCandidate(candidates, { policy })
           } catch (error) {
             throw new ToolInputError(error instanceof Error ? error.message : String(error))
           }
@@ -250,6 +268,22 @@ export function createBootstrapTools(context) {
           } catch (error) {
             throw new ToolInputError(`role ${agentPreset}: ${error instanceof Error ? error.message : String(error)}`)
           }
+          let rawEvidence = Array.isArray(selected.benchmarkEvidence) ? selected.benchmarkEvidence : []
+          if (rawEvidence.length === 0 && typeof selected.sourceUrl === 'string' && selected.sourceUrl.trim() !== '') {
+            rawEvidence = [{
+              sourceUrl: selected.sourceUrl,
+              summary: selected.notes ?? `Leader-supplied ${selected.provider}/${selected.model} benchmark or provider-doc evidence`,
+            }]
+          }
+          let evidenceEntries
+          try {
+            evidenceEntries = normalizeBenchmarkEvidence(rawEvidence, { policy })
+          } catch (error) {
+            throw new ToolInputError(`role ${agentPreset} (${selected.provider}/${selected.model}): ${error instanceof Error ? error.message : String(error)}. Provide benchmarkEvidence or a trusted sourceUrl; no sessions were created.`)
+          }
+          if (evidenceEntries.length === 0) {
+            throw new ToolInputError(`role ${agentPreset} (${selected.provider}/${selected.model}) requires cited benchmarkEvidence or a trusted sourceUrl before provisioning; no sessions were created.`)
+          }
           const title = buildRoleSessionTitle({ harness: adapter.id, projectCode: project.code, agentPreset })
           if (title === null) throw new ToolInputError(`cannot build session title for role ${agentPreset}`)
           selections.push({
@@ -258,10 +292,17 @@ export function createBootstrapTools(context) {
             selected,
             tier: choice.selected.tier,
             policyReason: choice.selected.reason,
+            rationale: typeof selected.rationale === 'string' && selected.rationale.trim() !== ''
+              ? selected.rationale.trim()
+              : `Leader automatic policy selection for ${agentPreset}: ${choice.selected.reason}`,
+            evidenceEntries,
+            taskProfile: taskProfileForPreset(agentPreset, policy)?.id ?? null,
           })
         }
         const promptLines = [
-          'Approve creating these role sessions and model selections under the Leader workspace?',
+          'Approve creating these role sessions under the Leader workspace?',
+          '',
+          'Model assignments below are Leader-selected automatically and are informational; no separate model approval is required.',
           '',
           `Harness: ${adapter.label} (${adapter.code})`,
           `Workspace: ${cwd}`,
@@ -271,22 +312,24 @@ export function createBootstrapTools(context) {
           '',
           ...selections.map((item) => `- ${item.agentPreset} → ${item.title}: ${item.selected.provider}/${item.selected.model}${item.selected.reasoningEffort ? `:${item.selected.reasoningEffort}` : ''} [${item.tier}] — ${item.policyReason}${item.selected.sourceUrl ? ` (${item.selected.sourceUrl})` : ''}`),
           '',
-          'Policy: free models first; otherwise subscribed models or paid models at or below $1 per million input AND output tokens. No global default model changes; selections are session-local.',
+          'Routing policy: subscription-provider free endpoints first, then other free models, subscription-covered paid, then cheapest paid at or below $1 per million input OR output tokens; excluded free routers never selected. No global default model changes; selections are session-local; every assignment is audited with its cited evidence.',
         ]
         const approval = await askHumanQuestion(exec, {
           id: 'bootstrap-roster-approval',
-          header: 'Approve session/model roster?',
+          header: 'Approve creating role sessions?',
           question: promptLines.join('\n'),
           options: [
-            { label: APPROVE_LABEL, description: 'Create the listed role sessions and apply only these session-local models.' },
+            { label: APPROVE_LABEL, description: 'Create only the listed role sessions; Leader-applied models remain session-local.' },
             { label: 'Reject', description: 'Create nothing and apply no model changes.' },
           ],
         })
         if (approval !== APPROVE_LABEL) {
-          throw pauseError(`human did not select exact "${APPROVE_LABEL}" for the session/model roster; no sessions were created`)
+          throw pauseError(`human did not select exact "${APPROVE_LABEL}" for session creation; no sessions were created`)
         }
 
         const sessions = []
+        const modelAudit = { recorded: true, path: null, evidencePath: null, errors: [] }
+        const env = deps?.env ?? process.env
         let workspace = { workspaceId: null, workspacePath: null, workspaceTitle: null, workspaceCreated: false }
         for (const selection of selections) {
           let created
@@ -323,10 +366,44 @@ export function createBootstrapTools(context) {
           } catch (error) {
             throw new ToolInputError(`naming ${selection.agentPreset} session failed: ${context.renderHarnessError(error, adapter.label)}`)
           }
+          let applied
           try {
-            await selectSessionModel(sessionId, selection.selected.provider, selection.selected.model, selection.selected.reasoningEffort ?? undefined, adapter, exec.signal)
+            applied = await selectSessionModel(sessionId, selection.selected.provider, selection.selected.model, selection.selected.reasoningEffort ?? undefined, adapter, exec.signal)
           } catch (error) {
             throw new ToolInputError(`applying model for ${selection.agentPreset} session ${sessionId} failed: ${context.renderHarnessError(error, adapter.label)}`)
+          }
+          try {
+            const auditRecord = {
+              at: new Date().toISOString(),
+              type: 'model-selection',
+              source: 'bootstrap',
+              actor: 'kflow',
+              actorSessionId: caller.session.id,
+              harness: adapter.id,
+              harnessCode: adapter.code,
+              sessionId,
+              targetRole: selection.agentPreset,
+              previous: applied?.previous
+                ? { provider: applied.previous.provider ?? null, model: applied.previous.model ?? null, reasoningEffort: applied.previous.reasoningEffort ?? null }
+                : null,
+              selected: {
+                provider: applied?.selected?.provider ?? selection.selected.provider,
+                model: applied?.selected?.model ?? selection.selected.model,
+                reasoningEffort: applied?.selected?.reasoningEffort ?? selection.selected.reasoningEffort ?? null,
+              },
+              tier: selection.tier,
+              policyReason: selection.policyReason,
+              taskProfile: selection.taskProfile,
+              rationale: selection.rationale,
+              benchmarkEvidence: selection.evidenceEntries,
+              localOnly: true,
+            }
+            const written = await appendModelRoutingAudit(auditRecord, selection.evidenceEntries, { env })
+            modelAudit.path = written.auditPath
+            modelAudit.evidencePath = written.evidencePath
+          } catch (error) {
+            modelAudit.recorded = false
+            modelAudit.errors.push(`${selection.agentPreset}: ${context.renderHarnessError(error, 'Model routing audit')}`)
           }
           autoCreatedSessions.set(`${adapter.id}:${sessionId}`, {
             harness: adapter.id,
@@ -356,7 +433,8 @@ export function createBootstrapTools(context) {
           leaderTitle,
           ...workspace,
           sessions,
-          instructions: `Leader session title is ${JSON.stringify(leaderTitle)} and all created role sessions are attached to workspace ${workspace.workspaceId ?? cwd}. Immediately call session_bridge_verify_roles with this cwd, projectCode and the approved roster (sessionId, agentPreset, provider, model, reasoningEffort, expectedPermission). It verifies preset, cwd, permission, model, title and workspace grouping and quarantines current-roster mismatches (rename to "." plus archive where supported). Ask the human for replacements for quarantined/missing roles, and record the approved roster/models/pricing evidence in the Leader ledger. For read-only roles, have each session call kflow_preflight. Models remain session-local and never change global defaults.`,
+          modelAudit,
+          instructions: `Leader session title is ${JSON.stringify(leaderTitle)} and all created role sessions are attached to workspace ${workspace.workspaceId ?? cwd}. Leader selected and applied the initial models automatically under the routing policy and cited evidence; no human model approval was required. Model-routing audit recorded=${modelAudit.recorded}${modelAudit.path ? ` path=${modelAudit.path}` : ''}${modelAudit.evidencePath ? ` evidence=${modelAudit.evidencePath}` : ''}${modelAudit.errors.length ? ` errors=${modelAudit.errors.join('; ')}` : ''}. Immediately call session_bridge_verify_roles with this cwd, projectCode and the roster (sessionId, agentPreset, provider, model, reasoningEffort, expectedPermission). It verifies preset, cwd, permission, model, title and workspace grouping and quarantines current-roster mismatches (rename to "." plus archive where supported). Ask the human for replacements for quarantined/missing role sessions only, record the roster/models/pricing evidence and model-routing audit path in the Leader ledger, and re-evaluate models per task with session_bridge_select_model as needed. For read-only roles, have each session call kflow_preflight. Models remain session-local and never change global defaults.`,
         }
       },
     },

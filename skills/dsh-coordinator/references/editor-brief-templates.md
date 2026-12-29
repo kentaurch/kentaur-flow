@@ -86,7 +86,7 @@ invariant: <e.g. live-trading interlock / protected owner bot / read-only mount>
 attempted: <what the evidence shows was attempted>
 required:  restore the invariant, then post the proof that it is intact.
 This gate cannot be waived by me; if you believe it must change, stop and say so
-so the human can decide.
+so Leader can decide or escalate a human-only decision in the Leader session.
 ```
 
 ## 5. Blocked-route report (honest substitution request)
@@ -95,9 +95,9 @@ so the human can decide.
 BLOCKED — model/route unavailable
 route:    <provider/model>   error: "<verbatim refusal, e.g. HTTP 403>"
 impact:   <which gate or check could not run>
-options:  1) approved substitute <route> — needs human approval
+options:  1) substitute <route> under Leader model policy (Leader/Coordinator applies; no human approval card required)
           2) defer that gate — recorded as residual
-          3) abort this run
+          3) escalate to Leader only if human-only scope/waiver decision needed
 Do not fabricate output for the blocked route.
 ```
 

@@ -12,6 +12,7 @@ import path from 'node:path'
 
 import { buildRoleSessionTitle, inferProjectCode, resolveProjectCode, roleTitleForPreset, validateProjectCode } from './naming.js'
 import { appendRoleVerificationAudit } from './role-audit.js'
+import { isExcludedProvider } from './model-policy.js'
 import { requireNonEmptyString, ToolInputError } from './tool-shared.js'
 
 const READ_ONLY_ROLE_PRESETS = new Set([
@@ -39,6 +40,9 @@ function normalizeRoleEntry(entry, index) {
   const provider = optionalString(entry.provider, `roles[${index}].provider`, 200)
   const model = optionalString(entry.model, `roles[${index}].model`, 200)
   if ((provider === null) !== (model === null)) throw new ToolInputError(`roles[${index}]: provider and model must be provided together`)
+  if (provider !== null && isExcludedProvider(provider)) {
+    throw new ToolInputError(`roles[${index}].provider ${provider} is excluded from KFlow routing; select an eligible model before verification`)
+  }
   const reasoningEffort = optionalString(entry.reasoningEffort, `roles[${index}].reasoningEffort`, 100)
   if (reasoningEffort !== null && (provider === null || model === null)) {
     throw new ToolInputError(`roles[${index}]: provider and model are required when reasoningEffort is set`)
@@ -335,6 +339,9 @@ export function createVerifyTools(context) {
           }
           if (role.provider !== null && row.provider !== role.provider) {
             mismatches.push(`provider mismatch: expected ${role.provider}, got ${row.provider ?? 'unknown'}`)
+          }
+          if (typeof row.provider === 'string' && isExcludedProvider(row.provider)) {
+            mismatches.push(`provider policy violation: ${row.provider} is excluded from KFlow routing`)
           }
           if (role.model !== null && row.model !== role.model) {
             mismatches.push(`model mismatch: expected ${role.model}, got ${row.model ?? 'unknown'}`)

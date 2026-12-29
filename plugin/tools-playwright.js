@@ -143,19 +143,22 @@ export function createPlaywrightTools(context) {
     {
       name: 'playwright_target_approve',
       description:
-        'Approve one exact Playwright test target origin for this running service only. Allowed for QA/EGM (egm) and Leader (kflow) ' +
-        'sessions. Approvals are scoped to the approving session (inherited by its subagents) and expire automatically after the ' +
-        'configured approval TTL. The live UI approval card shows the exact origin and requires the human to select the exact Approve option with no ' +
-        'custom text; typed text (including Approve/No), Reject, Skip, close, or no answer approves nothing. Targets on DSH/internal ' +
-        'ports or hosts (including configured blocked ports, localhost, private/link-local/internal addresses), or hostnames ' +
-        'resolving to non-public addresses are refused before the card. Approval is in memory only and is lost on restart (fail closed); ' +
-        'the guard proxy allows only approved exact origins and blocks redirects/new tabs/page requests to everything else.',
+        'Leader (kflow) only: authorize one exact Playwright test target origin for a QA/EGM (egm) root session (or the Leader session when sessionId is omitted). ' +
+        'Leader validates scope and policy directly with no human approval card; the approval is stored for the target QA session (inherited by its Tester subagents) ' +
+        'and expires automatically after the configured approval TTL. QA/EGM cannot approve targets itself; it must request Leader authorization through Coordinator. ' +
+        'Targets on DSH/internal ports or hosts (including configured blocked ports, localhost, private/link-local/internal addresses), or hostnames resolving to non-public ' +
+        'addresses are refused before approval. Approval is in memory only and is lost on restart (fail closed); the guard proxy allows only approved exact origins ' +
+        'and blocks redirects/new tabs/page requests to everything else.',
       parameters: {
         type: 'object',
         properties: {
           target: {
             type: 'string',
             description: 'Exact target URL or origin to approve, for example http://127.0.0.1:4321.',
+          },
+          sessionId: {
+            type: 'string',
+            description: 'Optional QA/EGM root session id receiving the approval; omit to approve for the Leader session.',
           },
         },
         required: ['target'],
@@ -184,14 +187,41 @@ export function createPlaywrightTools(context) {
       async execute(args, exec) {
         const agent = callerAgent(exec)
         const preset = activePreset(ctx, agent)
-        if (!PLAYWRIGHT_TARGET_APPROVER_PRESETS.includes(preset ?? '')) {
+        if (preset !== 'kflow') {
           throw new ToolInputError(
-            `playwright_target_approve requires QA/EGM (egm) or Leader (kflow) preset; active preset: ${preset ?? 'unknown'}`,
+            `playwright_target_approve requires Leader (kflow); active preset: ${preset ?? 'unknown'}. QA/EGM must request target authorization through Coordinator to Leader; no card was shown to the human.`,
           )
         }
-        const sessionId = playwrightApprovalSessionId(agent)
-        if (sessionId === '') {
-          throw new ToolInputError('playwright_target_approve requires a live agent session id; no target was approved')
+        let targetSessionId = playwrightApprovalSessionId(agent)
+        if (targetSessionId === '') throw new ToolInputError('playwright_target_approve requires a live agent session id; no target was approved')
+        const requestedSessionId = typeof args?.sessionId === 'string' && args.sessionId.trim() !== ''
+          ? args.sessionId.trim()
+          : null
+        if (requestedSessionId !== null && requestedSessionId !== agent.session.id) {
+          const sessionController = serviceOf(ctx, 'sessionController')
+          if (!sessionController || typeof sessionController.resolveAgent !== 'function') {
+            throw new ToolInputError('playwright_target_approve cannot resolve target QA session: Host sessionController is unavailable; no target was approved')
+          }
+          let resolved
+          try {
+            resolved = await sessionController.resolveAgent(requestedSessionId)
+          } catch (error) {
+            throw new ToolInputError(`playwright_target_approve target QA session ${requestedSessionId} could not be resolved: ${error instanceof Error ? error.message : String(error)}; no target was approved`)
+          }
+          const targetAgent = resolved?.agent ?? (resolved?.session ? resolved : null)
+          if (!targetAgent?.session || targetAgent.session.header?.origin === 'subagent') {
+            throw new ToolInputError(`playwright_target_approve target ${requestedSessionId} is not a live root QA/EGM session; no target was approved`)
+          }
+          const targetPreset = activePreset(ctx, targetAgent)
+          if (targetPreset !== 'egm') {
+            throw new ToolInputError(`playwright_target_approve target session must be QA/EGM (egm); got ${targetPreset ?? 'unknown'}; no target was approved`)
+          }
+          const leaderCwd = typeof agent.session.header?.cwd === 'string' ? path.resolve(agent.session.header.cwd) : null
+          const targetCwd = typeof targetAgent.session.header?.cwd === 'string' ? path.resolve(targetAgent.session.header.cwd) : null
+          if (leaderCwd === null || targetCwd === null || leaderCwd !== targetCwd) {
+            throw new ToolInputError(`playwright_target_approve target QA session workspace must match Leader workspace; no target was approved`)
+          }
+          targetSessionId = playwrightApprovalSessionId(targetAgent)
         }
         let origin
         try {
@@ -200,61 +230,11 @@ export function createPlaywrightTools(context) {
           if (error instanceof PlaywrightGuardError) throw new ToolInputError(error.message)
           throw error
         }
-        if (playwrightTargetState.has(origin, sessionId)) {
-          return { origin, approved: true, alreadyApproved: true, targets: playwrightTargetState.list(sessionId) }
+        if (playwrightTargetState.has(origin, targetSessionId)) {
+          return { origin, approved: true, alreadyApproved: true, targets: playwrightTargetState.list(targetSessionId) }
         }
-        const userQuestions = serviceOf(ctx, 'userQuestions')
-        if (!userQuestions || typeof userQuestions.ask !== 'function') {
-          throw new ToolInputError(
-            'Playwright target approval requires the live Host userQuestions UI service, which is unavailable; no target was approved',
-          )
-        }
-        const questionId = 'playwright-target-approval'
-        const ttlSeconds = Math.max(1, Math.round(playwrightTargetState.ttlMs / 1000))
-        const prompt = [
-          'Approve this Playwright test target origin for this running service?',
-          '',
-          `Target origin: ${origin}`,
-          '',
-          'Select "Approve" to allow exactly this origin in the Playwright guard proxy for this session (and its subagents) only. ' +
-            `Only the exact Approve option counts; typed text including "Approve" or "No", Reject, Skip, close, or no answer approves nothing. ` +
-            `No other origin becomes allowed, the approval expires in about ${ttlSeconds} second${ttlSeconds === 1 ? '' : 's'}, and it is lost on service restart.`,
-        ].join('\n')
-        let answer
-        try {
-          answer = await userQuestions.ask({
-            questions: [{
-              id: questionId,
-              header: 'Approve Playwright target?',
-              question: prompt,
-              options: [
-                { label: 'Approve', description: `Allow only ${origin} for Playwright; no other origin is approved.` },
-                { label: 'Reject', description: 'Refuse; nothing is approved.' },
-              ],
-            }],
-            agent,
-            signal: exec.signal,
-          })
-        } catch (error) {
-          throw new ToolInputError(
-            `Playwright target approval was not granted: ${error instanceof Error ? error.message : String(error)}; no target was approved`,
-          )
-        }
-        const items = Array.isArray(answer?.answers) ? answer.answers : []
-        const item = items.find((entry) => entry && entry.id === questionId)
-        if (!item) throw new ToolInputError('Playwright target approval was not granted: empty answer; no target was approved')
-        const custom = typeof item.custom === 'string' ? item.custom.trim() : ''
-        if (custom !== '') {
-          throw new ToolInputError('Playwright target approval requires the exact Approve option; typed text does not approve; no target was approved')
-        }
-        const selected = Array.isArray(item.selected) ? item.selected.filter((value) => typeof value === 'string') : []
-        if (selected.length !== 1 || selected[0] !== 'Approve') {
-          throw new ToolInputError(
-            `Playwright target approval was not granted (${selected.length === 0 ? 'no selection' : `selected ${JSON.stringify(selected[0])}`}); no target was approved`,
-          )
-        }
-        playwrightTargetState.approve(origin, sessionId)
-        return { origin, approved: true, alreadyApproved: false, targets: playwrightTargetState.list(sessionId) }
+        playwrightTargetState.approve(origin, targetSessionId)
+        return { origin, approved: true, alreadyApproved: false, targets: playwrightTargetState.list(targetSessionId) }
       },
     },
   ]

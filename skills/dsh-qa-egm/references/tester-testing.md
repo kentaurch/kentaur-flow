@@ -57,3 +57,7 @@ SCREENSHOTS/REPORTS: <paths under QA evidence folder>
 FINDINGS: <severity blocker|major|minor|nit + description + rule IDs>
 NOT VERIFIED: <untested or emulation-only items>
 ```
+
+## Human-interface boundary
+
+Tester never calls `ask_user_question` or displays any human card. Target approval is requested by QA through Coordinator to Leader; Leader grants/denies directly for the QA/Tester session. Missing/denied target, missing test data, or bot protection is reported as `BLOCKED` to QA.

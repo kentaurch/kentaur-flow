@@ -7,21 +7,23 @@ names, and hosts to the locked scope, and never paste a secret.
 
 ## G0 — Intake and scope lock
 
-**Pass criteria.** `kflow_preflight` returned `permissionPreset: read-only` for the Leader session and all read-only role sessions; one LOCKED SCOPE block exists quoting the human's confirmed values: absolute path, host, account/OS-user boundary, service scope, pipeline mode, UI scope (`active` vs. `N/A`), active dedicated preset, permission/sandbox/approval and model per role (Leader `kflow`, Coordinator `orchestrator`, Deep Scan Editor `deep-scan-editor` and/or Wide Scan Editor `wide-scan-editor` with file scopes and named merge owner, conditional Pentester `cybersecurity`, QA `egm` (Elephant with Tester Goldfish subagent), Keeper Agent `custodian`, Researcher `research`, conditional Designer `designer`, Trainer `teaching` when requested), harness assignments (DSH/OPD/OHD/OHR/GOO/HMA/CLW/CLN), session provisioning mode (automatic via `session_bridge_bootstrap_roles` with one batch approval card, or manual IDs) and model-policy evidence (free first/subscribed/cheapest paid, $1/1M input+output cap unless free/confirmed plan), project code for `(Harness Code) - (Project Code): (Role)` titles, rulebook/Designer status, target branch, tracked-file baseline, verified session harness/IDs/titles when visible sessions are used, and any explicit preset-mismatch waiver. The Host run ledger exists via `kflow_run_init` with the scope hash and UTC timestamp.
+**Pass criteria.** `kflow_preflight` returned `permissionPreset: read-only` for the Leader session and all read-only role sessions; one LOCKED SCOPE block exists quoting the human's confirmed values: absolute path, host, account/OS-user boundary, service scope, pipeline mode, UI scope (`active` vs. `N/A`), active dedicated preset, permission/sandbox/approval and model per role (Leader `kflow`, Coordinator `orchestrator`, Deep Scan Editor `deep-scan-editor` and/or Wide Scan Editor `wide-scan-editor` with file scopes and named merge owner, conditional Pentester `cybersecurity`, QA `egm` (Elephant with Tester Goldfish subagent), Keeper Agent `custodian`, Researcher `research`, conditional Designer `designer`, Trainer `teaching` when requested), harness assignments (DSH/OPD/OHD/OHR/GOO/HMA/CLW/CLN), session provisioning mode (automatic via `session_bridge_bootstrap_roles` with one batch approval card for session creation only, or manual IDs) and model-routing evidence: Leader-selected task-fit models in policy order (paid-plan provider free endpoints, other free, subscription-covered paid, cheapest paid within $1/1M input OR output cap; `opencode-zen-free`/free routers excluded; missing pricing refused), with rationale, cited benchmark/provider-doc evidence, and `<DSH_HOME>/kflow-runs/model-routing-audit.jsonl` + `model-routing-evidence.json` references. Project code for `(Harness Code) - (Project Code): (Role)` titles, rulebook/Designer status, target branch, tracked-file baseline, verified session harness/IDs/titles when visible sessions are used, and any explicit preset-mismatch waiver. The Host run ledger exists via `kflow_run_init` with the scope hash and UTC timestamp.
 
 **Evidence.**
 
 ```text
 $ kflow_preflight()  → permissionPreset=read-only, sandbox=read-only, approval, model, cwd
 $ session_bridge_inspect({ harness, sessionId: "<role-session>" })  (leader/coordinator/designer/editor/pentester/qa/keeper/researcher/trainer)
-$ session_bridge_bootstrap_roles(...)  (automatic mode: one batch human approval card; manual mode: human IDs)
+$ session_bridge_bootstrap_roles(...)  (automatic mode: one batch card approves session creation only; models applied/audited automatically; manual mode: human IDs)
 $ designer_preflight()  (when UI active: ok=true, AI Studio target/screenshot capability)
 LOCKED SCOPE  <UTC ISO-8601>
 path:      /abs/repo            host: <host>        account: <user>
 services:  <units|containers|ports|jobs|none>
 mode:      backend/infra | multi-stage/full-stack   ui: active | N/A   project: <ProjectCode>
 permissions: leader=kflow:read-only / coordinator=orchestrator:<...> / editors=deep-scan-editor:<...>|wide-scan-editor:<...> / qa=egm:<...> / designer=designer:<...|N/A> / keeper=custodian:<...> / researcher=research:<...> / pentester=cybersecurity:<...|N/A> / trainer=teaching:<...|N/A>
-models:    leader=<harness:route>  coordinator=<harness:route>  editors=<harness:route(s)>  qa=<harness:route>  designer=<harness:route|N/A>  keeper=<harness:route>  researcher=<harness:route>  pentester=<harness:route|N/A>  trainer=<harness:route|N/A>  (batch-approved via Leader; one free/subscription/paid policy; applied by Coordinator/bootstrap)
+models:    leader=<harness:route>  coordinator=<harness:route>  editors=<harness:route(s)>  qa=<harness:route>  designer=<harness:route|N/A>  keeper=<harness:route>  researcher=<harness:route>  pentester=<harness:route|N/A>  trainer=<harness:route|N/A>
+           tier/rationale/evidence=<...>  audit=<model-routing-audit.jsonl + model-routing-evidence.json status/path>
+           (Leader-selected; Leader/Coordinator apply directly without approvalRef; session-local)
 branch:    <branch>             budget baseline: <n> tracked files
 sessions:  leader=<harness:id|title>  coordinator=<harness:id|title>  editors=<harness:id|title>{,<harness:id|title>}  qa=<harness:id|title>  designer=<harness:id|title|N/A>  keeper=<harness:id|title>  researcher=<harness:id|title>  pentester=<harness:id|title|N/A>  trainer=<harness:id|title|N/A>  provisioning=automatic|manual
 preset exceptions: <none | human-approved waiver quoted>
@@ -85,7 +87,8 @@ file and line number, never the matched text.
 created; if a "disabled" integration still has an enabled unit, a live route, or
 a reachable credential; or if the diff contains a secret-shaped literal.
 **Rule.** If a secret was exposed, say so plainly, name the variable (not the
-value), and escalate to the human for rotation. Never "clean it up quietly".
+value), and return a structured `DECISION REQUEST` through Coordinator to Leader; only
+Leader escalates rotation in the Leader session. Never "clean it up quietly".
 
 ## G3 — Runtime and user/process isolation
 

@@ -25,7 +25,8 @@ import { serviceOf } from './runtime.js'
 
 /** In-memory, session-scoped, expiring approved Playwright target origins; empty fails closed. */
 export const playwrightTargetState = createPlaywrightGuardState()
-export const PLAYWRIGHT_TARGET_APPROVER_PRESETS = Object.freeze(['egm', 'kflow'])
+export const PLAYWRIGHT_TARGET_APPROVER_PRESETS = Object.freeze(['kflow'])
+export const HUMAN_QUESTION_TOOLS = Object.freeze(['ask_user_question'])
 
 /**
  * Session scope used for Playwright approvals. A QA subagent (Tester) shares
@@ -69,7 +70,7 @@ export function playwrightTargetGuardRefusal(toolName, args, state = playwrightT
   }
   const targets = sessionId === undefined ? state.list() : state.list(sessionId)
   if (targets.length === 0) {
-    return 'Playwright is blocked: no test target is approved. The human owner must approve an exact target origin through the live UI approval card first'
+    return 'Playwright is blocked: no test target is approved. Leader (kflow) must authorize an exact target origin for this QA/Tester session first'
   }
   const candidateUrls = []
   if (toolName === 'mcp__playwright__browser_navigate') {
@@ -183,6 +184,12 @@ export function isTesterToolAllowed(toolName) {
 
 /** Full Host guard refusal: internet boundary, Playwright scope/deny-list, Tester isolation, and target approval. */
 export function qaToolRefusal(ctx, toolName, agent, args) {
+  if (HUMAN_QUESTION_TOOLS.includes(toolName)) {
+    const preset = agent ? activePreset(ctx, agent) : null
+    if (preset !== 'kflow') {
+      return 'Only Leader (kflow) may ask the human a question or show a human approval card. Do not call ask_user_question or wait for a human answer; return a structured DECISION REQUEST through Coordinator to Leader with context, options, recommendation and evidence. Nothing was shown to the human.'
+    }
+  }
   if (isInternetOnlyToolName(toolName)) {
     const preset = agent ? activePreset(ctx, agent) : null
     if (!INTERNET_ALLOWED_PRESETS.includes(preset ?? '')) {
@@ -262,6 +269,7 @@ export function syncGraphifyCommandGuard(ctx, agent) {
 
 /** Whether a preset must not see a globally registered tool. */
 export function shouldHideGlobalTool(preset, toolName) {
+  if (HUMAN_QUESTION_TOOLS.includes(toolName)) return preset !== 'kflow'
   if (PLAYWRIGHT_DENIED_TOOLS.includes(toolName)) return true
   if (typeof toolName === 'string' && toolName.startsWith(PLAYWRIGHT_TOOL_PREFIX)) return !QA_BROWSER_PRESETS.includes(preset ?? '')
   if (isInternetOnlyToolName(toolName)) return !INTERNET_ALLOWED_PRESETS.includes(preset ?? '')

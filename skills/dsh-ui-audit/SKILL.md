@@ -14,7 +14,7 @@ backend, API, automation, MCP or non-UI runs.
 - **Read-only QA:** QA/EGM and every subagent never write project files, never
   run shell, PTC/run_code or fix code. Use only `qa_evidence_write` and Playwright's
   configured output directory in the single QA evidence folder.
-- **DSH tools only:** use Playwright MCP safe browser tools through `egm` and
+- **DSH tools only:** use Leader-approved Playwright MCP safe browser tools through `egm` and
   delegate independent UI walkthroughs to `tester` with plain user goals
   (no code, source paths, selectors, API routes or implementation hints).
   Tester has no file/code-reading tools. Never call
@@ -28,17 +28,19 @@ backend, API, automation, MCP or non-UI runs.
   as `UNVERIFIED` or `NOT VERIFIED`.
 - **Never fix in-run:** report findings only; fixes go through Coordinator to
   the assigned Codebase Editor (`deep-scan-editor` or `wide-scan-editor`), followed by a fresh audit/retest.
-- **Credentials and test accounts:** ask the human when login/test credentials
-  are needed. Never guess passwords, create accounts, or put passwords/secrets
-  in reports, screenshots, prompts or logs; if access is unavailable, report
-  login-blocked routes as `NOT TESTED`/`BLOCKED` and test public pages only.
+- **Credentials and test accounts:** never call `ask_user_question` or show a human
+  card. If login/test credentials are needed, return a structured `DECISION REQUEST`
+  through Coordinator to Leader; Leader decides or escalates in the Leader session.
+  Never guess passwords, create accounts, or put passwords/secrets in reports,
+  screenshots, prompts or logs; if access is unavailable, report login-blocked routes
+  as `NOT TESTED`/`BLOCKED` and test public pages only.
   If credentials are provided via project `.env`, use only the named variable
   required for the task and never read unrelated variables or print values.
 - **Live-site safety:** test accounts and synthetic data only; no real payments,
   real emails/messages, account creation, destructive/mass deletions, or
   bypassing bot protection/CAPTCHA/MFA. Stop and report `BLOCKED` on a security
-  challenge. Default form testing to empty/invalid inputs unless the human
-  explicitly allows valid synthetic test submissions. On HTTP 429, throttle
+  challenge. Default form testing to empty/invalid inputs unless Leader communicates
+  explicit human approval for valid synthetic test submissions. On HTTP 429, throttle
   concurrency until stable. Live-updating values (prices/clocks/tickers) are not
   bugs. UI testing is only for UI changes; backend/API/code checks stay with QA
   read-only tools. Browser viewport emulation is not a real device: mark

@@ -10,8 +10,9 @@ QA evidence folder). Loaded only when UI testing is in scope.
    paths (written only with `qa_evidence_write`), and login status.
 2. Check existing reports in the QA evidence folder for the same target URL. If
    found, enter **Re-Test + Regression mode** (see below).
-3. Test-account handling: ask the human when login is required; use only test
-   accounts/synthetic data; never guess or create accounts. Never place
+3. Test-account handling: never ask the human directly; if login/test accounts are
+   required, return a structured `DECISION REQUEST` through Coordinator to Leader, who
+   decides or asks the human in the Leader session. Use only test accounts/synthetic data; never guess or create accounts. Never place
    passwords or secrets in reports, screenshots, prompts or logs; ensure login
    screenshots show no visible password. If credentials are supplied through
    project `.env`, use only the specific named variable required for this task
@@ -123,7 +124,7 @@ If a prior report exists for the target URL:
 ## Live-site safety and rate limits
 
 - Default to validation-only form testing (empty/invalid inputs). Submit valid
-  forms only with explicit human approval and synthetic test data only.
+  forms only with explicit human approval communicated by Leader and synthetic test data only.
 - Never complete real payments, send real emails/messages, create real
   accounts, trigger destructive/mass deletions, or bypass bot protection,
   CAPTCHA, MFA or security challenges; stop and report `BLOCKED` on any of these.
@@ -147,5 +148,5 @@ If a prior report exists for the target URL:
 - Verify at least every Critical/High finding before reporting; never invent
   issues or fill evidence gaps. Report unverified items explicitly.
 - Send findings, evidence paths, rule IDs and Leader lifecycle state to the
-  Coordinator via mandatory-guarded `session_bridge_send`; never grade final
-  sign-off.
+  Coordinator via guarded `session_bridge_send`; never call `ask_user_question` or
+  display a human card, never grade final sign-off.

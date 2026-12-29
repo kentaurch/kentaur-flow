@@ -60,7 +60,7 @@ boundaries just to save a file. If a merge cannot keep all of that, do not merge
 ## Tier 4 — split or use an approved temporary branch
 
 Only if source files plus applied migrations still exceed 950 after tiers 1-3, and
-only with explicit human approval:
+only with explicit Leader/human approval routed through Leader:
 
 - Split along an existing ownership/deploy boundary; each resulting repository
   documents how the other is resolved (package, submodule, or published artifact).

@@ -15,6 +15,7 @@ import {
 } from '../opencode-kentaur-flow/src/training.js'
 import { ToolInputError } from './constants.js'
 import { requireTrainer } from './guards.js'
+import { resolveLeaderQuestionAgent } from './human-routing.js'
 import { serviceOf } from './runtime.js'
 
 function dshTrainingRoot() {
@@ -169,7 +170,7 @@ export function createTrainingTools(ctx) {
     {
       name: 'trainer_proposal_approve',
       description:
-        'Teaching Mode only: show a live human UI card to approve or reject a Trainer prompt/skill proposal. Only the exact Approve selection applies it to the versioned override store; no source files are edited.',
+        'Teaching Mode only: route a live human UI approval card for a Trainer prompt/skill proposal to the unique Leader (kflow) session in the same workspace; the card is never shown in the Trainer session. Only the exact Leader-session Approve selection applies it to the versioned override store; no source files are edited.',
       parameters: {
         type: 'object',
         properties: {
@@ -194,9 +195,10 @@ export function createTrainingTools(ctx) {
         },
       },
       async execute(args, exec) {
-        const agent = requireTrainer(ctx, exec)
+        requireTrainer(ctx, exec)
         const proposalId = typeof args?.proposalId === 'string' ? args.proposalId.trim() : ''
         if (proposalId === '') throw new ToolInputError('proposalId must be a non-empty string')
+        const questionAgent = await resolveLeaderQuestionAgent(ctx, exec)
         const userQuestions = serviceOf(ctx, 'userQuestions')
         if (!userQuestions || typeof userQuestions.ask !== 'function') {
           throw new ToolInputError('trainer proposal approval requires the live Host userQuestions UI service; no proposal was applied')
@@ -213,7 +215,7 @@ export function createTrainingTools(ctx) {
                 { label: 'Reject', description: 'Reject; no change is applied.' },
               ],
             }],
-            agent,
+            agent: questionAgent,
             signal: exec.signal,
           })
         } catch (error) {

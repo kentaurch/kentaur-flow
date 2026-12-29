@@ -45,11 +45,11 @@ schema dumps. Verify the restore on a scratch copy when the target is production
 - **Scope**: back up only scoped paths. A backup that copies a protected account's
   home or another tenant's data has already breached the scope boundary.
 - **Retention**: keep the pre-flight backup until the run is signed off; then let
-  the human decide. Never delete the only copy to "clean up".
+  Leader decide or escalate to the human in the Leader session. Never delete the only copy to "clean up".
 - **Database dumps**: verify they load in a scratch database before mutating the
   real one. A dump that fails to import is not a backup.
 - **Rotation-sensitive**: if the change touches credentials, the backup may hold
-  the old secret. Record that fact; the human decides when the copy is destroyed.
+  the old secret. Record that fact; Leader decides or escalates in the Leader session when the copy is destroyed.
 
 ## Rollback proof (before you are asked)
 

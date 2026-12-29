@@ -194,7 +194,7 @@ export function parseRuleLine(line, file, id) {
 export function composeRulebookPrompt(contents) {
   const parts = [
     '## UNIVERSAL TASTE / AGENT RULEBOOK (mandatory in every session)',
-    'These rules apply to every session and every agent preset. Review them before planning, designing, coding, reviewing UI/layout or delegating. The Keeper Agent (Custodian Mode preset) is the only role allowed to edit the rulebook; to add or change a rule, ask the human to open a Custodian Mode session. Detailed full text is available with `rulebook_read` / `dsh-taste` / `dsh-agent-rules`.',
+    'These rules apply to every session and every agent preset. Review them before planning, designing, coding, reviewing UI/layout or delegating. The Keeper Agent (Custodian Mode preset) is the only role allowed to edit the rulebook, and each write requires exact human `Approve` on the approval card routed to the unique Leader session (never a Keeper-session card). Route rule change requests through Coordinator to Leader; only Leader may ask the human. Detailed full text is available with `rulebook_read` / `dsh-taste` / `dsh-agent-rules`.',
   ]
   for (const file of RULEBOOK_FILES) {
     const content = typeof contents?.[file] === 'string' ? contents[file] : RULEBOOK_TEMPLATES[file]

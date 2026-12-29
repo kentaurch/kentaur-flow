@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-29",
+  "costCapUsdPerMillionInputOrOutput": 1,
+  "excludedProviders": {
+    "opencode-zen-free": "Free-router provider (dsh-opencode-free) is excluded from KFlow routing; use paid-plan provider free endpoints or other approved providers instead."
+  },
+  "paidSubscriptionProviders": {
+    "opencode-go": {
+      "label": "OpenCode Go",
+      "plan": "owner-confirmed paid subscription",
+      "freeEndpoints": [
+        "beam-free",
+        "iceman-contributor-free",
+        "longcat-2.5-free"
+      ]
+    },
+    "commandcode": {
+      "label": "Command Code",
+      "plan": "owner-confirmed paid subscription",
+      "freeEndpoints": []
+    },
+    "qwen-token-plan": {
+      "label": "Qwen Token Plan",
+      "plan": "owner-confirmed paid token plan",
+      "freeEndpoints": []
+    }
+  },
+  "benchmarkSources": [
+    "artificialanalysis.ai",
+    "arena.ai",
+    "openrouter.ai",
+    "benchlm.ai"
+  ],
+  "providerDocSources": [
+    "opencode.ai",
+    "commandcode.ai",
+    "qwen.ai",
+    "qwenlm.github.io",
+    "platform.qwen.com"
+  ],
+  "taskProfiles": {
+    "leader-verification": {
+      "roles": [
+        "kflow"
+      ],
+      "dimensions": {
+        "reasoning": 0.3,
+        "instructionFollowing": 0.25,
+        "agenticToolUse": 0.25,
+        "longContext": 0.2
+      },
+      "requiresVision": false
+    },
+    "orchestration": {
+      "roles": [
+        "orchestrator"
+      ],
+      "dimensions": {
+        "instructionFollowing": 0.3,
+        "reasoning": 0.25,
+        "agenticToolUse": 0.25,
+        "longContext": 0.2
+      },
+      "requiresVision": false
+    },
+    "design": {
+      "roles": [
+        "designer"
+      ],
+      "dimensions": {
+        "vision": 0.3,
+        "design": 0.25,
+        "reasoning": 0.25,
+        "instructionFollowing": 0.2
+      },
+      "requiresVision": true
+    },
+    "deep-code": {
+      "roles": [
+        "deep-scan-editor"
+      ],
+      "dimensions": {
+        "coding": 0.4,
+        "debugging": 0.25,
+        "agenticToolUse": 0.2,
+        "longContext": 0.15
+      },
+      "requiresVision": false
+    },
+    "broad-scan": {
+      "roles": [
+        "wide-scan-editor"
+      ],
+      "dimensions": {
+        "coding": 0.3,
+        "longContext": 0.3,
+        "agenticToolUse": 0.2,
+        "speed": 0.2
+      },
+      "requiresVision": false
+    },
+    "research": {
+      "roles": [
+        "research"
+      ],
+      "dimensions": {
+        "reasoning": 0.3,
+        "instructionFollowing": 0.2,
+        "longContext": 0.3,
+        "webResearch": 0.2
+      },
+      "requiresVision": false
+    },
+    "security": {
+      "roles": [
+        "cybersecurity"
+      ],
+      "dimensions": {
+        "security": 0.35,
+        "codeAnalysis": 0.3,
+        "reasoning": 0.2,
+        "agenticToolUse": 0.15
+      },
+      "requiresVision": false
+    },
+    "qa": {
+      "roles": [
+        "egm",
+        "tester"
+      ],
+      "dimensions": {
+        "reasoning": 0.25,
+        "vision": 0.2,
+        "agenticToolUse": 0.25,
+        "instructionFollowing": 0.15,
+        "speed": 0.15
+      },
+      "requiresVision": false
+    },
+    "knowledge": {
+      "roles": [
+        "custodian"
+      ],
+      "dimensions": {
+        "instructionFollowing": 0.35,
+        "longContext": 0.3,
+        "structuredOutput": 0.2,
+        "speed": 0.15
+      },
+      "requiresVision": false
+    },
+    "training": {
+      "roles": [
+        "teaching"
+      ],
+      "dimensions": {
+        "reasoning": 0.3,
+        "instructionFollowing": 0.3,
+        "summarization": 0.25,
+        "longContext": 0.15
+      },
+      "requiresVision": false
+    }
+  }
+}

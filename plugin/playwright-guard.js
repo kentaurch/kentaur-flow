@@ -1,10 +1,11 @@
 /**
  * Fail-closed Playwright target guard for Kentaur Flow QA/Tester.
  *
- * No target is approved by default. A target origin can only be added through
- * the Host UI approval card (`playwright_target_approve`), whose parser
- * requires the exact `Approve` option and no custom text. The same in-memory
- * allowlist feeds a loopback HTTP/HTTPS proxy launched for Playwright MCP:
+ * No target is approved by default. A target origin can only be added by
+ * Leader (`kflow`) through the direct `playwright_target_approve` tool for a
+ * QA/EGM root session (no human approval card), with same-workspace/session
+ * validation. The same in-memory allowlist feeds a loopback HTTP/HTTPS proxy
+ * launched for Playwright MCP:
  * every browser request, redirect, new tab and subresource must hit an
  * approved origin. Loopback/private destinations other than an approved local
  * target, plus known internal/DSH ports and hostnames, are refused; DNS names

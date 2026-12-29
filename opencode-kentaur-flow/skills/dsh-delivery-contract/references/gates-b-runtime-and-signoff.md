@@ -1,4 +1,4 @@
-> **OpenCode adapter:** This copy targets the OpenCode server plugin in this repository. Native tools: `kentaur_flow_preflight`, `kentaur_flow_session_list`, `kentaur_flow_session_inspect`, `kentaur_flow_session_send` (optional `expectedTitle`/`expectedAgent`/`expectedDirectory` guards refuse on mismatch; no interactive UI prompt), `kentaur_flow_session_context`, `kentaur_flow_graph_*`, `kentaur_flow_keeper_*`, `kentaur_flow_memory_brief`, `kentaur_flow_rulebook_*`, `kentaur_flow_qa_evidence_write`, `kentaur_flow_trainer_lesson_search`, `kentaur_flow_trainer_lesson_add`, `kentaur_flow_trainer_proposal_create`, `kentaur_flow_trainer_proposal_approve`, plus OpenCode agents/subagents/commands. DSH-only tools (`kflow_run_*`, `kflow_gate_set`, `kflow_fix_round`, `designer_preflight`, `kentaur_ai_studio_*`, `session_bridge_*` including `session_bridge_bootstrap_roles`, `playwright_target_approve`) are not provided by this adapter: report them unavailable/BLOCKED honestly or coordinate via a DSH Coordinator when available. Only Leader asks the human for per-session model choices and provisioning mode; this adapter cannot create/rename sessions or apply model changes, so report that limit honestly. Coordinator names role sessions `(Harness Code) - (Project Code): (Role)` where the host supports it. Leader (`kentaur-leader`, KFlow Mode) has read-only project tools plus `websearch`/`webfetch`/Desktop `browser`; Researcher (`kentaur-researcher`, Research Mode) shares internet access with Leader and both save sourced findings via Keeper research records. All other roles are denied internet tools. Pentester (`kentaur-pentester`, Cybersecurity Mode) is read-only, local-only and non-destructive; Trainer (`kentaur-trainer`, Teaching Mode) maintains versioned lessons and human-approved prompt/skill proposals with no source edits. QA (`kentaur-egm`, EGM Mode, Elephant) retains EGM memory, owns Playwright and final judgment, and spawns the fresh-context Tester (`kentaur-tester`, Goldfish; QA-scoped local-target Playwright + QA evidence only, no code/shell/EGM memory/project writes). Optional Playwright MCP (`mcp__playwright__*`) is local-app-only for `kentaur-egm`/`kentaur-tester`. Keeper Agent (`kentaur-keeper`, Custodian Mode) mirrors Keeper records to project `.kentaur-flow/keeper/*.md` plus the JSON store. Session start order: auto-detect/review the current workspace (never ask for a directory when workspace is known), confirm workspace, ask auto vs manual role-session provisioning and free-first model choices with explicit approval before creation, verify preset/cwd/permission/model (this adapter has no archive/quarantine tools; report limits honestly), then ask the goal and brainstorm with human approval before dispatch.
+> **OpenCode adapter:** This copy targets the OpenCode server plugin in this repository. Native tools: `kentaur_flow_preflight`, `kentaur_flow_session_list`, `kentaur_flow_session_inspect`, `kentaur_flow_session_send` (optional `expectedTitle`/`expectedAgent`/`expectedDirectory` guards refuse on mismatch; no interactive UI prompt), `kentaur_flow_session_context`, `kentaur_flow_graph_*`, `kentaur_flow_keeper_*`, `kentaur_flow_memory_brief`, `kentaur_flow_rulebook_*`, `kentaur_flow_qa_evidence_write`, `kentaur_flow_trainer_lesson_search`, `kentaur_flow_trainer_lesson_add`, `kentaur_flow_trainer_proposal_create`, `kentaur_flow_trainer_proposal_approve`, plus OpenCode agents/subagents/commands. Only Leader (`kentaur-leader`, KFlow Mode) may call `question`/`ask_user_question` or display any human question/approval card; every other agent denies those tools and must return a structured `DECISION REQUEST` (context, exact question, options with `[RECOMMENDED]`, recommendation/why, evidence/rule IDs, impact) through Coordinator to Leader. DSH-only tools (`kflow_run_*`, `kflow_gate_set`, `kflow_fix_round`, `designer_preflight`, `kentaur_ai_studio_*`, `session_bridge_*` including `session_bridge_bootstrap_roles`/`session_bridge_select_model`/`session_bridge_verify_roles`, `playwright_target_approve`) are not provided by this adapter: report them unavailable/BLOCKED honestly or coordinate via a DSH Coordinator/bridge when available. This adapter cannot create/rename/workgroup/archive/quarantine sessions, select models, route Leader-session approval cards, or provide Playwright target approval. Model policy when coordinated through the DSH bridge: Leader decides task-fit routing; Leader and Coordinator may change any root role session model directly with rationale and cited benchmark/provider-doc evidence, no human approval prompt/`approvalRef`/`error`; paid-plan provider free endpoints > other free (never `opencode-zen-free`) > subscription-covered paid > cheapest paid within $1/1M input OR output; missing pricing refused; audit in `<DSH_HOME>/kflow-runs/model-routing-audit.jsonl` + `model-routing-evidence.json`. Leader selects models automatically; one batch approval card approves session creation only. Playwright target approval is Leader-only direct via DSH for the QA/Tester session (no human card); denied/unavailable -> QA records UI/smoke `BLOCKED`. Prefer a DSH Coordinator for those actions. Leader (`kentaur-leader`, KFlow Mode) has read-only project tools plus `websearch`/`webfetch`/Desktop `browser`; Researcher (`kentaur-researcher`, Research Mode) shares internet access with Leader and both save sourced findings via Keeper research records. All other roles are denied internet tools. Pentester (`kentaur-pentester`, Cybersecurity Mode) is read-only, local-only and non-destructive; Trainer (`kentaur-trainer`, Teaching Mode) maintains versioned lessons and proposals (Leader-session approval requires DSH Host routing; local OpenCode permission prompt is not Leader-session approval). QA (`kentaur-egm`, EGM Mode, Elephant) retains EGM memory, owns Playwright and final judgment, and spawns the fresh-context Tester (`kentaur-tester`, Goldfish; QA-scoped local-target Playwright + QA evidence only, no code/shell/EGM memory/project writes). Optional Playwright MCP (`mcp__playwright__*`) is local-app-only for `kentaur-egm`/`kentaur-tester`. Keeper Agent (`kentaur-keeper`, Custodian Mode) mirrors Keeper records to project `.kentaur-flow/keeper/*.md` plus the JSON store; rulebook approval requires DSH Leader-session routing where available. Session start order: auto-detect/review the current workspace (never ask for a directory when workspace is known), confirm workspace, ask auto vs manual role-session provisioning, select policy-compliant models automatically with cited evidence (no human model-choice card), verify preset/cwd/permission/model/title (this adapter has no archive/quarantine/model tools; report limits honestly), then ask the goal and brainstorm with human approval before dispatch.
 
 # Gates B — routing, health, budget, sign-off (G4, G5, G_BUDGET, GN)
 
@@ -7,10 +7,14 @@ observable state, paste verbatim (redacted) output, never invent a result.
 
 ## G4 — Model routing and execution bounds
 
-**Pass criteria.** The approved models/providers are the ones configured for
-every task, thread, and role in scope; token/context caps, timeouts, retries,
-and backoff are set to the approved values; no unintended paid tier, add-on, or
-route drift exists. A blocked route is named, not worked around.
+**Pass criteria.** Every role/task uses the Leader-selected task-fit model in
+policy order (paid-plan provider free endpoints > other free > subscription-covered
+paid > cheapest paid within $1/1M input OR output cap; `opencode-zen-free`/free
+routers excluded; pricing/plan evidence cited) and is recorded in the
+model-routing audit/evidence files; token/context caps, timeouts, retries and
+backoff are set to the approved values; no unintended paid tier, add-on, or route
+drift exists. A blocked route is re-evaluated and switched automatically to the
+next eligible policy model by Leader/Coordinator, or reported `BLOCKED` if none.
 
 **Evidence.**
 
@@ -20,13 +24,15 @@ $ <CLI/agent config show> | sed -n '1,80p'      # route list per role/task
 $ grep -rn 'gpt-4\|deepseek\|\$0\.\|premium\|paid' <scoped config> | head -20
 ```
 
-**FAIL if** an unapproved model/provider is active anywhere in scope, a cap is
-missing so a run can consume unbounded context, or a paid/add-on route was
-enabled without approval. **BLOCKED if** the route is unavailable (for example a
-regional `HTTP 403`, a revoked key, a provider outage): report the exact refusal,
-name what cannot be verified, and ask the human to approve a substitution or
-accept the residual. Never simulate the missing model's output, and never grade
-a dependent gate on a substitution's word alone.
+**FAIL if** an excluded provider (`opencode-zen-free`/free router) or out-of-policy
+model is active anywhere in scope, model-routing evidence/audit is missing, a cap
+is missing so a run can consume unbounded context, or a paid/add-on route was
+enabled outside policy. **BLOCKED if** the route is unavailable (for example a
+regional `HTTP 403`, revoked key, provider outage): report the exact refusal and
+switch to the next eligible policy model with Leader/Coordinator approval (no
+human model card needed); only when no eligible model remains, mark `BLOCKED`.
+Never simulate the missing model's output, and never grade a dependent gate on a
+substitution's word alone.
 
 ## G5 — Service health, tests, and safety invariants
 
@@ -102,13 +108,13 @@ $ find <scoped paths> -newermt '<run start UTC>' -type f | head -40   # mutation
 
 **FAIL if** the tree holds unapproved changes, a file outside the scope tuple
 changed, an untracked artifact appeared in the target, or any push happened
-without explicit human approval. **BLOCKED if** the state cannot be inspected
+without explicit human approval routed through Leader. **BLOCKED if** the state cannot be inspected
 (permissions, detached or shallow checkout): say which probe failed and why.
 
 ## Sign-off rule
 
-All gates `PASS`, or explicitly human-waived with the residual recorded, is the
-only state that may be signed `PASS`. Any `FAIL` or `BLOCKED` is a `FAIL`
+All gates `PASS`, or explicitly human-waived with the residual recorded in the
+Leader session, is the only state that may be signed `PASS`. Any `FAIL` or `BLOCKED` is a `FAIL`
 sign-off with the fix request and the round number attached. There is no partial
 pass, no "mostly green", and no conditional pass that expects the reader to
 remember the condition.

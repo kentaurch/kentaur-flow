@@ -19,7 +19,7 @@ Kentaur Flow coordinates a team of specialized AI roles across supported coding 
 (Goldfish) subagent, **Researcher**, **Keeper Agent** (Custodian Mode) and **Trainer** (Teaching
 Mode). It combines locked scope, a durable evidence ledger, role-specific write boundaries, a native
 dependency-free code graph, project-local Keeper Markdown knowledge, versioned Trainer lessons,
-human-approved model governance and a cross-harness session bridge.
+autonomous Leader model routing, a sole-Leader human interface and a cross-harness session bridge.
 
 The project is **general at its core** and integrates with each harness through a dedicated guide:
 DeepSeek Harness is one native integration; other harnesses use native plugins or portable
@@ -110,7 +110,7 @@ sequenceDiagram
     participant C as Coordinator (orchestrator)
     participant R as Role sessions
     participant T as Flow Graph / Keeper / Trainer
-    H->>L: Scope, harness, UI mode, model approval
+    H->>L: Scope, harness, UI mode, approved brainstorm plan
     L->>L: Preflight + LOCKED SCOPE + kflow_run_init
     L->>C: Self-contained intake over bridge
     C->>R: Assign Designer, Editor(s), Pentester, QA, Keeper/Trainer
@@ -158,8 +158,8 @@ The raw machine-readable data is in
 
 | Harness | Local tests | Package checks | Local checks | Skills shipped | MCP bridge | Live session bridge | Host CLI probe |
 |---|---|---|---|---|---|---|---|
-| DeepSeek Harness (`DSH`) | 152 / 152 | 303 / 303 | 457 / 457 `VERIFIED` | 15 | N/A (native plugin) | Implemented (local tests `VERIFIED`) | `dsh 0.2.2-rc.5` detected |
-| OpenCode (`OPD`) | 12 / 12 | 49 / 49 | 63 / 63 `VERIFIED` | 15 | N/A (native plugin) | Implemented (local tests `VERIFIED`) | not installed on this host |
+| DeepSeek Harness (`DSH`) | 161 / 161 | 317 / 317 | 480 / 480 `VERIFIED` | 15 | N/A (native plugin) | Implemented (local tests `VERIFIED`) | `dsh 0.2.2-rc.5` detected |
+| OpenCode (`OPD`) | 12 / 12 | 52 / 52 | 66 / 66 `VERIFIED` | 15 | N/A (native plugin) | Implemented (local tests `VERIFIED`) | not installed on this host |
 | OpenHands (`OHD`) | 1 / 1 | package test `VERIFIED` | 5 / 5 `VERIFIED` | 15 + entry | 13 tools, smoke `VERIFIED` | package/MCP only | not installed on this host |
 | OpenHarness (`OHR`) | 1 / 1 | package test `VERIFIED` | 5 / 5 `VERIFIED` | 15 + entry | 13 tools, smoke `VERIFIED` | package/MCP only | not installed on this host |
 | Goose (`GOO`) | 1 / 1 | package test `VERIFIED` | 5 / 5 `VERIFIED` | 15 + entry | 13 tools, smoke `VERIFIED` | package/MCP only | not installed on this host |
@@ -178,7 +178,7 @@ run independently. Full methodology and caveats are in [docs/benchmarks.md](docs
 
 Reproduce locally with `node scripts/benchmark-flow-graph.mjs` (or `--json`). Measured on the
 deterministic 120-file / 1,200-symbol fixture in this environment (Node `v24.22.3`, `linux-x64`):
-index `1084.19 ms`, freshness `187.58 ms`, symbol query `5.08 ms`, memory brief `320.6 ms` (`2,334`
+index `976.76 ms`, freshness `136.19 ms`, symbol query `2.34 ms`, memory brief `430.87 ms` (`2,334`
 chars, `3.23%` of 72,200 source bytes). Latest run values are stored in
 `docs/data/harness-comparison.json` and documented in [docs/benchmarks.md](docs/benchmarks.md).
 
@@ -186,8 +186,8 @@ chars, `3.23%` of 72,200 source bytes). Latest run values are stored in
 
 | Role | Preset | Subagents | Boundary |
 |---|---|---|---|
-| Leader | `kflow` (KFlow Mode) | Never | Read-only project tools + internet; ledger only; only role asking human model/session questions |
-| Coordinator | `orchestrator` (Orchestrator Mode) | Never | Read-only coordination, session creation/naming, assignments and evidence checks |
+| Leader | `kflow` (KFlow Mode) | Never | Read-only project tools + internet; ledger only; sole human interface; decides autonomous model routing; only role asking human questions/approval cards |
+| Coordinator | `orchestrator` (Orchestrator Mode) | Never | Read-only coordination, session creation/naming, assignments, evidence checks and autonomous model application; never shows human cards |
 | Designer | `designer` (Designer Mode) | 2+ parts | Read-only UI/layout specialist; Kentaur AI Studio evidence is mandatory |
 | Deep Scan Editor | `deep-scan-editor` (Standard Mode) | 2+ parts | Focused deep writer inside locked scope; default merge owner when both editors run |
 | Wide Scan Editor | `wide-scan-editor` (PTC Mode) | 2+ parts | Broad repo-wide/multi-file writer using programmatic tool calling or documented fallback |
@@ -196,7 +196,7 @@ chars, `3.23%` of 72,200 source bytes). Latest run values are stored in
 | Tester | `tester` (Goldfish) | Never | Fresh-context QA subagent: local-target Playwright + QA evidence only; no code/shell/EGM memory/internet |
 | Researcher | `research` (Research Mode) | Same-preset only | Dedicated deep research; internet shared with Leader; sourced Keeper research records |
 | Keeper Agent | `custodian` (Custodian Mode) | Never | Rulebook, Keeper JSON store and project Markdown `.kentaur-flow/keeper/`; answers rule questions |
-| Trainer | `teaching` (Teaching Mode) | Never | Versioned role lessons, playbooks, scorecards and human-approved prompt/skill proposals with rollback history |
+| Trainer | `teaching` (Teaching Mode) | Never | Versioned role lessons, playbooks, scorecards and Leader-session-approved prompt/skill proposals with rollback history |
 
 ### Security and role boundaries
 
@@ -212,10 +212,12 @@ chars, `3.23%` of 72,200 source bytes). Latest run values are stored in
   destructive exploits, no code edits; may spawn/terminate only its own cybersecurity subagents.
   Pentester findings are separate from QA code/UI quality.
 - **QA/Tester:** Playwright is mounted only for QA and its Tester subagent and restricted to
-  human-approved local app origins by the fail-closed target guard. Emulation-only claims are
-  `NOT VERIFIED`.
+  Leader-authorized local app origins by the fail-closed target guard (Leader approves/denies directly
+  via `playwright_target_approve` for the QA/Tester session; no human card). Emulation-only claims
+  are `NOT VERIFIED`.
 - **Trainer:** never edits source files; prompt/skill proposals are applied only after exact human
-  UI approval into a versioned override store with rollback history.
+  UI approval on a card routed to the Leader session, into a versioned override store with rollback
+  history.
 
 ### Leader model and session governance
 
@@ -226,11 +228,13 @@ chars, `3.23%` of 72,200 source bytes). Latest run values are stored in
   `(Harness Code) - (Project Code): Leader` (for example `DSH - KE01: Leader`) with read-back
   verification before asking auto vs manual role-session provisioning. Auto mode resolves the DSH
   workspace for the Leader folder (creating/registering it automatically when absent), creates role
-  sessions with `workspaceId` inside that workspace after one batch approval card, and refuses
-  Ungrouped fallback; manual mode verifies human-provided session IDs. Project code is configured or
+  sessions with `workspaceId` inside that workspace after one approval card whose exact `Approve`
+  approves **creating role sessions only**, and refuses Ungrouped fallback; models are informational,
+  selected and applied automatically, and audited. Manual mode verifies human-provided session IDs
+  only; Leader selects models without asking human model questions. Project code is configured or
   inferred from the workspace folder and shown for override.
 - **Verification and quarantine:** `session_bridge_verify_roles` checks every current-roster session
-  for preset, workspace cwd, DSH workspace membership, read-only boundary, approved
+  for preset, workspace cwd, DSH workspace membership, read-only boundary, routed
   model/provider/reasoning effort and title. A valid ungrouped current-roster session whose cwd
   matches a workspace is automatically attached/repaired (creating the workspace if missing);
   other mismatches are quarantined by renaming to `.` and archiving where supported (DSH archive via
@@ -242,13 +246,38 @@ chars, `3.23%` of 72,200 source bytes). Latest run values are stored in
 - **Brainstorm gate:** only after role setup verifies does Leader ask for the goal/task and run
   scan-informed structured brainstorming with recommendations; human approval precedes G0 and
   Coordinator dispatch.
-- Model policy: free models first (quality-reviewed), then owner-confirmed subscription/token plans,
-  then cheapest paid with cited evidence from artificialanalysis.ai, arena.ai, openrouter.ai or
-  benchlm.ai when available. Any model above **$1 per 1M input OR output tokens** is refused unless
-  free or covered by a confirmed owner plan; missing pricing evidence is refused for paid selection.
-- Only Leader asks the human model questions; Coordinator applies approved changes via
-  `session_bridge_select_model` with `approvalRef` and verbatim error; changes are session-local and
-  never alter global defaults.
+- **Autonomous model authority:** Leader decides task-fit routing. **Leader and Coordinator
+  (`orchestrator`) may change any root role session model (including self/Coordinator/Leader)
+  directly** with `session_bridge_select_model` using a required `rationale` and cited
+  `benchmarkEvidence` (or cached evidence for that provider/model) plus applicable free/subscription/
+  pricing fields — **no human model approval prompt, `approvalRef`, `error` or DSH GUI step**.
+  Other roles cannot change models. Policy order from `capabilities/model-routing.json`:
+  **paid-plan provider free endpoints** (`opencode-go` `beam-free`/`iceman-contributor-free`/
+  `longcat-2.5-free`, `commandcode`, any `qwen-token-plan` free endpoint) > **other genuine free
+  models** > **subscription-covered paid** (explicit owner plan) > **cheapest paid** within
+  **$1 per 1M input OR output tokens** with cited pricing. `opencode-zen-free` (installed via
+  `dsh-opencode-free`) and free-router providers are always excluded; missing pricing/plan evidence
+  is refused. Trusted evidence sources: artificialanalysis.ai, arena.ai, openrouter.ai, benchlm.ai
+  and configured provider docs. Leader re-evaluates before tasks/phases, on task-category changes,
+  on quota/403/context/tool failures, and periodically; failures switch to the next eligible policy
+  model automatically or report `BLOCKED` if none remains. Changes are session-local, read-back
+  verified, and audited to `<DSH_HOME>/kflow-runs/model-routing-audit.jsonl` plus
+  `<DSH_HOME>/kflow-runs/model-routing-evidence.json`; bootstrap assignments are audited too.
+- **Sole-Leader human interface:** only Leader (`kflow`) may call `ask_user_question` or display any
+  human question/approval card; Host guards hide/refuse `ask_user_question` in every non-Leader
+  preset and only `preset-kflow` mounts the ask-user tool. Non-Leader roles return a structured
+  `DECISION REQUEST` (context, exact question, options with `[RECOMMENDED]`, recommendation/why,
+  evidence/rule IDs, impact) through Coordinator. Leader decides from locked scope, rulebook (query
+  Keeper), policy and evidence, sends binding decisions through Coordinator, and escalates only
+  genuinely human-only decisions in the Leader session. Keeper rulebook saves, Trainer proposals,
+  waivers, cross-session rename prompts and bridge send-guard cards route only to the unique live
+  Leader root in the same workspace; absent a unique Leader they fail closed with no card/no state
+  change. QA Playwright target approval is Leader-only direct approval with no human card: QA
+  requests via Coordinator, Leader validates scope/policy and calls
+  `playwright_target_approve({ target, sessionId: <QA root id> })`; approval is stored for the QA
+  session (inherited by Tester), expires per TTL, and still enforces blocked-port/host/non-public
+  safety checks. Denied/unavailable target -> QA records live UI/smoke checks `BLOCKED` and
+  continues.
 
 ## Native Flow Graph, Keeper and Trainer tools
 
@@ -261,7 +290,7 @@ chars, `3.23%` of 72,200 source bytes). Latest run values are stored in
 | `flow_keeper_add` | Researcher, Keeper Agent, both Editors | Save redacted decision, rule reference, summary, handoff, graph index, note or sourced research; Custodian Mode also writes `.kentaur-flow/keeper/*.md` |
 | `flow_keeper_search` / `flow_keeper_get` | All primary roles | Search/read Keeper records |
 | `trainer_lesson_search` | All primary roles except Tester | Search versioned role lessons |
-| `trainer_lesson_add`, `trainer_proposal_create`, `trainer_proposal_approve` | Trainer only | Versioned lessons and human-approved prompt/skill proposals |
+| `trainer_lesson_add`, `trainer_proposal_create`, `trainer_proposal_approve` | Trainer only | Versioned lessons and prompt/skill proposals whose approval card routes only to the Leader session |
 
 ## Cross-harness session bridge
 
@@ -283,7 +312,8 @@ The DSH Host bridge registers 13 bounded tools: `session_bridge_harnesses`,
 - Adapters without live workspace/session APIs report those limits honestly; portable packages do
   not claim to create or regroup chat sessions.
 - Send guards require `expectedCwd`, `expectedAgentPreset` and `expectedPermission`; mismatches
-  pause with `Fix first` / `Proceed once` / `Stop` semantics unless refused without UI.
+  route their `Fix first` / `Proceed once` / `Stop` card only to the unique live Leader session
+  (no non-Leader card; no unique Leader -> fail closed, no send).
 
 ## Repository layout
 

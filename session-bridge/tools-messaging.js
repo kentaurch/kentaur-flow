@@ -86,9 +86,9 @@ export function createMessagingTools(context) {
         'The prompt appears visibly in that session and resumes a cold session when supported. On success returns accepted, requestId, ' +
         'mode, preCursor and guardDecision: pass preCursor as afterSeq to session_bridge_wait to read exactly the ' +
         'replies that follow. expectedCwd (absolute), expectedAgentPreset and expectedPermission are MANDATORY ' +
-        'guards. A mismatch does not queue anything until the human picks Fix first, Proceed once or Stop in a UI ' +
-        'prompt; only an exact Proceed once selection sends once, while custom text, skip, close, no answer or an ' +
-        'unavailable UI pauses. Refuses the caller\'s own session id (self-loop), subagent child targets and missing ' +
+        'guards. A mismatch does not queue anything until the unique live Leader session receives its card and selects Fix first, Proceed once or Stop; ' +
+        'only an exact Proceed once selection sends once, while custom text, skip, close, no answer, unavailable UI or no unique Leader session ' +
+        'pauses with no send. Refuses the caller\'s own session id (self-loop), subagent child targets and missing ' +
         'target metadata. mode "queue" appends to the inbox; "steer" steers a running turn. Delivery errors are ' +
         'reported with retry/region/context/stall/wrong-folder guidance; an unacknowledged prompt is never assumed ' +
         'accepted.',
@@ -198,7 +198,7 @@ export function createMessagingTools(context) {
 
         // Mandatory verified metadata guards: no prompt is queued unless the
         // target row is available and all three expected values match, or the
-        // human explicitly selects Proceed once in the UI.
+        // Leader-session card receives exact Proceed once.
         let targetRow
         try {
           const listed = await adapter.list({}, exec.signal)
@@ -268,7 +268,7 @@ export function createMessagingTools(context) {
           if (decision === null) {
             throw new ToolInputError(
               'guard mismatch human decision was skipped, closed, unanswered, or used custom text; no prompt was sent; paused. ' +
-                'Select Fix first, Proceed once or Stop through the UI.',
+                'Select Fix first, Proceed once or Stop through the Leader-session card.',
             )
           }
           if (decision === 'Fix first') {

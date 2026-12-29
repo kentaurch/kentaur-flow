@@ -27,9 +27,10 @@
           Tester subagent, Keeper Agent (Custodian Mode), conditional Pentester
           (Cybersecurity Mode) and Trainer (Teaching Mode). Locks scope,
           enforces read-only permission and rulebook, records the durable
-          evidence ledger, runs 6-lens EGM oversight, recommends models as the
-          only role asking the human, audits independent proof, and signs PASS
-          only on recorded evidence.
+          evidence ledger, runs 6-lens EGM oversight, decides autonomous model
+          routing with cited benchmark/provider evidence, is the sole human
+          interface (only Leader asks the human or shows cards), audits
+          independent proof, and signs PASS only on recorded evidence.
         order: 2.7
         plugins:
           # ── Identity ────────────────────────────────────────────────────
@@ -156,8 +157,6 @@
             name: '@deepseek-ai/dsh-tool-fs-search'
             config:
               sampleOverCapGlobResults: false
-          - id: tool-ask-user
-            name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-todo
             name: '@deepseek-ai/dsh-tool-todo'
             config:
@@ -259,8 +258,6 @@
             name: '@deepseek-ai/dsh-skill-filesystem'
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
-          - id: tool-ask-user
-            name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-todo
             name: '@deepseek-ai/dsh-tool-todo'
             config:
@@ -357,8 +354,6 @@
             name: '@deepseek-ai/dsh-skill-filesystem'
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
-          - id: tool-ask-user
-            name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-todo
             name: '@deepseek-ai/dsh-tool-todo'
             config:
@@ -417,8 +412,9 @@
           sessions under (Harness Code) - (Project Code): (Role); assigns
           Designer (UI only), Deep Scan Editor (Standard Mode) or Wide Scan
           Editor (PTC Mode) by breadth, then QA with scope/files/rules/
-          acceptance checks/report format; applies Leader-approved model
-          changes; no subagents; never implements target code.
+          acceptance checks/report format; applies autonomous model routing
+          directly with cited evidence (no human approval prompt); never asks
+          the human or shows cards; no subagents; never implements target code.
         order: 2.75
         plugins:
           - id: persona
@@ -450,8 +446,6 @@
             name: '@deepseek-ai/dsh-tool-fs-search'
             config:
               sampleOverCapGlobResults: false
-          - id: tool-ask-user
-            name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-todo
             name: '@deepseek-ai/dsh-tool-todo'
             config:
@@ -488,8 +482,10 @@
         name: Custodian Mode
         description: >-
           Custodian Mode preset: role Keeper Agent, the read-only recorder that
-          interviews the human, curates the universal Taste/Agent rulebook via
-          rulebook_* tools, owns compact Keeper memory/research records via
+          gathers rule requests through Leader/Coordinator (never contacts the
+          human directly), curates the universal Taste/Agent rulebook via
+          rulebook_* tools whose approval card routes only to the Leader
+          session, owns compact Keeper memory/research records via
           flow_keeper_*, answers Leader rule questions over the bridge, and
           never edits target code. Only Keeper Agent writes rules; it is not a
           separate service from this preset.
@@ -518,8 +514,6 @@
             name: '@deepseek-ai/dsh-tool-fs-search'
             config:
               sampleOverCapGlobResults: false
-          - id: tool-ask-user
-            name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-todo
             name: '@deepseek-ai/dsh-tool-todo'
             config:
@@ -658,8 +652,6 @@
             name: '@deepseek-ai/dsh-tool-fs-search'
             config:
               sampleOverCapGlobResults: false
-          - id: tool-ask-user
-            name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-todo
             name: '@deepseek-ai/dsh-tool-todo'
             config:
@@ -717,9 +709,10 @@
         description: >-
           Teaching Mode preset: role Trainer, a read-only learning specialist
           that consumes Keeper records/rules/evidence, creates versioned
-          role-specific lessons and playbooks, and proposes human-approved
-          role prompt/skill improvements into the training store without
-          editing target code or acting as Keeper.
+          role-specific lessons and playbooks, and proposes role prompt/skill
+          improvements whose approval card routes only to the Leader session
+          (never a Trainer-session card); never contacts the human directly,
+          edits target code or acts as Keeper.
         order: 2.96
         plugins:
           - id: persona
@@ -745,8 +738,6 @@
             name: '@deepseek-ai/dsh-tool-fs-search'
             config:
               sampleOverCapGlobResults: false
-          - id: tool-ask-user
-            name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-todo
             name: '@deepseek-ai/dsh-tool-todo'
             config:
@@ -831,8 +822,6 @@
               fetch: true
               searchTimeoutMs: 60000
               fetchTimeoutMs: 30000
-          - id: tool-ask-user
-            name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-todo
             name: '@deepseek-ai/dsh-tool-todo'
             config:
@@ -887,7 +876,7 @@
       config:
         id: egm
         name: EGM Mode
-        description: QA (Elephant) critic for Kentaur Flow — read-only, retains EGM memory, loads dsh-qa-egm, follows the rulebook, performs direct six-lens critique, judges codebase/UI/UX quality, owns Playwright for local-app checks and spawns the fresh-context Tester (Goldfish) subagent; no internet search, project writes, shell or PTC.
+        description: QA (Elephant) critic for Kentaur Flow — read-only, retains EGM memory, loads dsh-qa-egm, follows the rulebook, performs direct six-lens critique, judges codebase/UI/UX quality, uses Playwright for local-app checks with Leader-authorized targets (never human cards), and spawns the fresh-context Tester (Goldfish) subagent; no internet search, project writes, shell or PTC.
         order: 2.5
         plugins:
           - id: persona
@@ -953,8 +942,6 @@
                     channel is unavailable or aborted, stay in plan mode and ask
                     the user to switch modes manually; do not proceed with
                     implementation.
-          - id: tool-ask-user
-            name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-todo
             name: '@deepseek-ai/dsh-tool-todo'
             config:

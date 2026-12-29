@@ -25,6 +25,7 @@ export function createDiscoveryTools(context) {
     boundText,
     bridgeErrorGuidance,
     bridgeRow,
+    appendModelRoutingAudit,
     buildRoleSessionTitle,
     callerAgent,
     callerPreset,
@@ -32,6 +33,8 @@ export function createDiscoveryTools(context) {
     createExternalAdapters,
     deps,
     dshAdapter,
+    evaluateModelCandidate,
+    evidenceKeyFor,
     externalAdapters,
     extractEvidenceRecord,
     extractRecord,
@@ -41,7 +44,10 @@ export function createDiscoveryTools(context) {
     isAbsolute,
     llm,
     loadCapabilityRegistry,
+    loadModelRoutingPolicy,
     log,
+    modelFreeHint,
+    normalizeBenchmarkEvidence,
     normalizeCwd,
     normalizeHarnessId,
     normalizeSelection,
@@ -53,7 +59,9 @@ export function createDiscoveryTools(context) {
     presetOfAgent,
     presetRegistry,
     projectionValues,
+    providerPolicyFor,
     randomUUID,
+    readModelRoutingEvidence,
     readModelSelection,
     redactSecrets,
     refreshTargetRow,
@@ -66,6 +74,7 @@ export function createDiscoveryTools(context) {
     resolveSelectableAgent,
     roleTitleForPreset,
     rootAncestorForQuestion,
+    routingPolicySummary,
     routeQuestionAgent,
     rowMetadata,
     sameSelection,
@@ -74,6 +83,7 @@ export function createDiscoveryTools(context) {
     service,
     sessionController,
     stateFields,
+    taskProfileForPreset,
     validateModelSelection,
     validateRoleSessionTitle,
   } = context
@@ -449,8 +459,7 @@ export function createDiscoveryTools(context) {
         'Rename the calling session (omit sessionId) or another root session. Any session may rename itself. Coordinator ' +
         '(orchestrator) may independently rename a role session it created with session_bridge_create using the required naming ' +
         'convention (Harness Code) - (Project Code): (Role) without human approval; Manager presets (Leader kflow / Coordinator ' +
-        'orchestrator) may rename other existing root sessions only with an explicit human Yes UI selection (custom text/skip/no ' +
-        'answer pauses with no rename). Keeper Agent and subagent children have no cross-session rename right.',
+        'orchestrator) may rename other existing root sessions only with an explicit human Yes on the card routed to the unique Leader session (custom text/skip/no answer or no unique Leader pauses with no rename). Keeper Agent and subagent children have no cross-session rename right.',
       parameters: {
         type: 'object',
         properties: {
@@ -593,9 +602,10 @@ export function createDiscoveryTools(context) {
     {
       name: 'session_bridge_models',
       description:
-        'List the currently routable AI models grouped by provider with supported reasoning effort ids for a harness. ' +
-        'Optional harness defaults to dsh; use dsh, opencode/opd, openhands/ohd, openharness/ohr, goose/goo, hermesagent/hma, openclaw/clw or cline/cln. Leader uses this list ' +
-        '(and session_bridge_harnesses) to recommend the best model per chat session; only Leader asks the human.',
+        'List currently routable AI models grouped by provider with reasoning effort ids for a harness, plus the KFlow routing policy ' +
+        '(provider exclusions, owner-paid plan providers, priority tiers, task profiles, cost cap and benchmark sources) and cached cited evidence. ' +
+        'Optional harness defaults to dsh. Leader uses this catalog plus live benchmark research to choose the best eligible model per task/session. ' +
+        'Providers marked excluded (for example opencode-zen-free free router) must never be selected.',
       parameters: {
         type: 'object',
         properties: {
@@ -619,6 +629,10 @@ export function createDiscoveryTools(context) {
                 properties: {
                   id: { type: 'string' },
                   name: { type: 'string' },
+                  excluded: { type: 'boolean' },
+                  excludedReason: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                  paidPlanProvider: { type: 'boolean' },
+                  plan: { oneOf: [{ type: 'string' }, { type: 'null' }] },
                   models: {
                     type: 'array',
                     items: {
@@ -628,13 +642,14 @@ export function createDiscoveryTools(context) {
                         name: { type: 'string' },
                         reasoningEfforts: { type: 'array', items: { type: 'string' } },
                         defaultReasoningEffort: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                        freeHint: { type: 'boolean' },
                       },
-                      required: ['id', 'name', 'reasoningEfforts', 'defaultReasoningEffort'],
+                      required: ['id', 'name', 'reasoningEfforts', 'defaultReasoningEffort', 'freeHint'],
                       additionalProperties: false,
                     },
                   },
                 },
-                required: ['id', 'name', 'models'],
+                required: ['id', 'name', 'excluded', 'excludedReason', 'paidPlanProvider', 'plan', 'models'],
                 additionalProperties: false,
               },
             },
@@ -651,20 +666,44 @@ export function createDiscoveryTools(context) {
                 additionalProperties: false,
               },
             },
+            routingPolicy: { type: 'object', additionalProperties: true },
+            cachedEvidence: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  key: { type: 'string' },
+                  provider: { type: 'string' },
+                  model: { type: 'string' },
+                  checkedAt: { type: 'string' },
+                  summary: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                  sourceUrls: { type: 'array', items: { type: 'string' } },
+                },
+                required: ['key', 'provider', 'model', 'checkedAt', 'summary', 'sourceUrls'],
+                additionalProperties: false,
+              },
+            },
           },
-          required: ['defaultProvider', 'defaultModel', 'defaultReasoningEffort', 'groups', 'failures'],
+          required: ['defaultProvider', 'defaultModel', 'defaultReasoningEffort', 'groups', 'failures', 'routingPolicy', 'cachedEvidence'],
           additionalProperties: false,
         },
-        render(_args, value, ...rest) {
-          const lines = [`Default: ${value.defaultProvider ?? '?'}/${value.defaultModel ?? '?'}${value.defaultReasoningEffort ? `:${value.defaultReasoningEffort}` : ''}`]
+        render(_args, value) {
+          const lines = [
+            `Default: ${value.defaultProvider ?? '?'}/${value.defaultModel ?? '?'}${value.defaultReasoningEffort ? `:${value.defaultReasoningEffort}` : ''}`,
+            `Policy: cost cap $${value.routingPolicy?.costCapUsdPerMillionInputOrOutput ?? 1}/1M; priority subscription-free > free > subscription > paid; excluded providers: ${Object.keys(value.routingPolicy?.excludedProviders ?? {}).join(', ') || 'none'}`,
+          ]
           for (const group of value.groups) {
-            lines.push(`${group.name} (${group.id}):`)
+            lines.push(`${group.name} (${group.id})${group.excluded ? ` [EXCLUDED: ${group.excludedReason ?? 'policy'}]` : group.paidPlanProvider ? ` [paid-plan provider: ${group.plan ?? 'owner-confirmed'}]` : ''}:`)
             for (const model of group.models) {
               const efforts = model.reasoningEfforts.length > 0 ? ` [efforts: ${model.reasoningEfforts.join(', ')}${model.defaultReasoningEffort ? `; default ${model.defaultReasoningEffort}` : ''}]` : ''
-              lines.push(`- ${group.id}/${model.id} — ${model.name}${efforts}`)
+              lines.push(`- ${group.id}/${model.id} — ${model.name}${model.freeHint ? ' [free endpoint hint]' : ''}${efforts}`)
             }
           }
           for (const failure of value.failures) lines.push(`! ${failure.id}: ${failure.message}`)
+          if (value.cachedEvidence.length > 0) {
+            lines.push(`Cached cited evidence (${value.cachedEvidence.length}):`)
+            for (const item of value.cachedEvidence) lines.push(`- ${item.key} checked ${item.checkedAt}: ${item.summary ?? 'no summary'} [${item.sourceUrls.join(', ')}]`)
+          }
           return [{ type: 'text', text: lines.join('\n') }]
         },
       },
@@ -679,28 +718,54 @@ export function createDiscoveryTools(context) {
           if (error instanceof HarnessUnavailableError || error instanceof HarnessCapabilityError) throw new ToolInputError(error.message)
           throw new ToolInputError(renderHarnessError(error, adapter.label))
         }
+        const policy = loadModelRoutingPolicy()
+        const env = deps?.env ?? process.env
+        let cachedEvidence = []
+        try {
+          const stale = await readModelRoutingEvidence({ env, limit: 20 })
+          cachedEvidence = stale.map((item) => ({
+            key: item.key,
+            provider: item.provider,
+            model: item.model,
+            checkedAt: item.checkedAt,
+            summary: typeof item.summary === 'string' ? item.summary : null,
+            sourceUrls: (Array.isArray(item.sources) ? item.sources : []).map((source) => source.sourceUrl).filter(Boolean),
+          }))
+        } catch {
+          cachedEvidence = []
+        }
         const def = catalog?.default && typeof catalog.default === 'object' ? catalog.default : {}
         return {
           defaultProvider: typeof def.provider === 'string' ? def.provider : (typeof catalog?.defaultProvider === 'string' ? catalog.defaultProvider : null),
           defaultModel: typeof def.model === 'string' ? def.model : (typeof catalog?.defaultModel === 'string' ? catalog.defaultModel : null),
           defaultReasoningEffort: typeof def.reasoningEffort === 'string' ? def.reasoningEffort : (typeof catalog?.defaultReasoningEffort === 'string' ? catalog.defaultReasoningEffort : null),
-          groups: (catalog?.groups ?? []).map(group => ({
-            id: String(group.id),
-            name: String(group.name ?? group.id),
-            models: (group.models ?? []).map(model => ({
-              id: String(model.id),
-              name: String(model.name ?? model.id),
-              reasoningEfforts: (model.reasoning?.efforts ?? model.reasoningEfforts ?? []).map(effort => typeof effort === 'string' ? effort : String(effort.id)).filter(Boolean),
-              defaultReasoningEffort: typeof model.reasoning?.defaultEffort === 'string'
-                ? model.reasoning.defaultEffort
-                : typeof model.defaultReasoningEffort === 'string' ? model.defaultReasoningEffort : null,
-            })),
-          })),
+          groups: (catalog?.groups ?? []).map(group => {
+            const providerInfo = providerPolicyFor(String(group.id), policy)
+            return {
+              id: String(group.id),
+              name: String(group.name ?? group.id),
+              excluded: providerInfo.excluded === true,
+              excludedReason: providerInfo.excluded ? providerInfo.exclusionReason : null,
+              paidPlanProvider: providerInfo.paidPlan !== null,
+              plan: providerInfo.paidPlan?.plan ?? null,
+              models: (group.models ?? []).map(model => ({
+                id: String(model.id),
+                name: String(model.name ?? model.id),
+                reasoningEfforts: (model.reasoning?.efforts ?? model.reasoningEfforts ?? []).map(effort => typeof effort === 'string' ? effort : String(effort.id)).filter(Boolean),
+                defaultReasoningEffort: typeof model.reasoning?.defaultEffort === 'string'
+                  ? model.reasoning.defaultEffort
+                  : typeof model.defaultReasoningEffort === 'string' ? model.defaultReasoningEffort : null,
+                freeHint: modelFreeHint(String(group.id), String(model.id), policy),
+              })),
+            }
+          }),
           failures: (catalog?.failures ?? []).map(failure => ({
             id: String(failure.id ?? ''),
             name: String(failure.name ?? failure.id ?? ''),
             message: String(failure.message ?? ''),
           })),
+          routingPolicy: routingPolicySummary(policy),
+          cachedEvidence,
         }
       },
     },
@@ -709,24 +774,37 @@ export function createDiscoveryTools(context) {
     {
       name: 'session_bridge_select_model',
       description:
-        'Choose an AI model and optional reasoning effort for the calling DSH session (omit sessionId) or another root session. ' +
-        'Changes are session-local, never update the global default, and are verified by reading the target session model back. ' +
-        'Only Leader (kflow) asks the human for per-session model choices and recommendations from each harness model list; ' +
-        'Leader relays the human-approved target/model/error to Coordinator (orchestrator), and ONLY Coordinator may apply a ' +
-        'cross-session change by passing non-empty approvalRef plus the verbatim error/reason. Coordinator applies it without a ' +
-        'second human prompt. Self changes need no approval. Use session_bridge_models with harness first for valid ids.',
+        'Autonomously change an AI model and optional reasoning effort for any root role session (or self) on a harness. ' +
+        'Allowed only for Leader (kflow) and Coordinator (orchestrator): no human approval, approvalRef, error prompt or GUI step is required. ' +
+        'Changes are session-local (never update the global default), validated against the live catalog and KFlow routing policy ' +
+        '(excluded free-router providers refused; paid-plan provider free endpoints first, then other free, subscription-covered paid, ' +
+        'then cheapest paid within the $1/1M input OR output cap), verified by model-selection read-back, and recorded in ' +
+        'the model-routing audit ledger with rationale and cited benchmark evidence. Use session_bridge_models first for valid ids and policy.',
       parameters: {
         type: 'object',
         properties: {
           harness: { type: 'string', description: 'Optional target harness id/code (defaults to dsh).' },
-          sessionId: { type: 'string', description: 'Optional target session id; omit for calling DSH session.' },
+          sessionId: { type: 'string', description: 'Optional target root session id; omit for the calling DSH session.' },
           provider: { type: 'string', minLength: 1, description: 'Provider id from session_bridge_models.' },
           model: { type: 'string', minLength: 1, description: 'Model id under the provider.' },
           reasoningEffort: { type: 'string', description: 'Optional supported reasoning effort id for that model.' },
-          approvalRef: { type: 'string', description: 'Required for cross-session changes: Leader/human approval reference (bridge message id or ledger reference).' },
-          error: { type: 'string', description: 'Required for cross-session changes: verbatim error or reason Leader showed to the human.' },
+          taskProfile: { type: 'string', description: 'Optional task profile id from session_bridge_models.routingPolicy.taskProfiles (defaults from target role).' },
+          rationale: { type: 'string', minLength: 1, description: 'Required Leader/Coordinator rationale for this model assignment (task fit, evidence, reason).' },
+          benchmarkEvidence: {
+            type: 'array',
+            maxItems: 8,
+            description: 'Cited benchmark/pricing evidence entries {sourceUrl, checkedAt?, summary, scores?}; trusted benchmark hosts only.',
+            items: { type: 'object', additionalProperties: true },
+          },
+          isFree: { type: 'boolean', description: 'Optional free-endpoint evidence flag (auto-inferred for configured free endpoint hints when omitted).' },
+          subscriptionCovered: { type: 'boolean', description: 'Optional owner-confirmed plan coverage flag for non-free models.' },
+          subscriptionPlan: { type: 'string', description: 'Required with subscriptionCovered (owner-confirmed plan name).' },
+          inputPricePerMillion: { type: 'number', description: 'Optional paid input price per 1M tokens.' },
+          outputPricePerMillion: { type: 'number', description: 'Optional paid output price per 1M tokens.' },
+          sourceUrl: { type: 'string', description: 'Optional pricing/benchmark source URL.' },
+          qualityScore: { type: 'number', description: 'Optional task-fit quality score from cited benchmark evidence.' },
         },
-        required: ['provider', 'model'],
+        required: ['provider', 'model', 'rationale'],
         additionalProperties: false,
       },
       timeoutMs: 30000,
@@ -737,86 +815,204 @@ export function createDiscoveryTools(context) {
             harness: { type: 'string' },
             harnessCode: { type: 'string' },
             sessionId: { type: 'string' },
+            actor: { type: 'string' },
             provider: { type: 'string' },
             model: { type: 'string' },
             reasoningEffort: { oneOf: [{ type: 'string' }, { type: 'null' }] },
             previousProvider: { oneOf: [{ type: 'string' }, { type: 'null' }] },
             previousModel: { oneOf: [{ type: 'string' }, { type: 'null' }] },
             previousReasoningEffort: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+            tier: { type: 'string' },
+            policyReason: { type: 'string' },
+            taskProfile: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+            rationale: { type: 'string' },
             localOnly: { type: 'boolean' },
-            leaderApproved: { type: 'boolean' },
-            approvalRef: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+            audit: {
+              type: 'object',
+              properties: {
+                recorded: { type: 'boolean' },
+                path: { type: 'string' },
+                evidencePath: { type: 'string' },
+                error: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+              },
+              required: ['recorded', 'path', 'evidencePath', 'error'],
+              additionalProperties: false,
+            },
           },
-          required: ['harness', 'harnessCode', 'sessionId', 'provider', 'model', 'reasoningEffort', 'previousProvider', 'previousModel', 'previousReasoningEffort', 'localOnly', 'leaderApproved', 'approvalRef'],
+          required: [
+            'harness', 'harnessCode', 'sessionId', 'actor', 'provider', 'model', 'reasoningEffort',
+            'previousProvider', 'previousModel', 'previousReasoningEffort', 'tier', 'policyReason',
+            'taskProfile', 'rationale', 'localOnly', 'audit',
+          ],
           additionalProperties: false,
         },
         render(_args, value) {
+          const auditText = value.audit.recorded ? `audit=${value.audit.path}` : `audit=NOT-RECORDED${value.audit.error ? ` (${value.audit.error})` : ''}`
           return [{
             type: 'text',
             text:
-              `${value.harnessCode} session ${value.sessionId} model set to ${value.provider}/${value.model}` +
+              `${value.harnessCode} session ${value.sessionId} model set by ${value.actor} to ${value.provider}/${value.model}` +
               `${value.reasoningEffort === null ? ' (default effort)' : `:${value.reasoningEffort}`} ` +
               `(previous ${value.previousProvider ?? '?'}/${value.previousModel ?? '?'}${value.previousReasoningEffort ? `:${value.previousReasoningEffort}` : ''}); ` +
-              `localOnly=${value.localOnly}; verified by read-back; leaderApproved=${value.leaderApproved}` +
-              `${value.approvalRef ? `; approvalRef=${value.approvalRef}` : ''}.`,
+              `tier=${value.tier} (${value.policyReason}); taskProfile=${value.taskProfile ?? 'unspecified'}; localOnly=${value.localOnly}; verified by read-back; ${auditText}.`,
           }]
         },
       },
       async execute(args, exec) {
-        const adapter = adapterById(args?.harness)
         const caller = callerAgent(exec)
+        const actorPreset = callerPreset(exec)
+        if (actorPreset !== LEADER_PRESET && actorPreset !== COORDINATOR_PRESET) {
+          throw new ToolInputError(
+            `model changes require Leader (${LEADER_PRESET}) or Coordinator (${COORDINATOR_PRESET}); active preset: ${actorPreset ?? 'unknown'}. ` +
+              'Return a structured DECISION REQUEST to Leader through Coordinator instead of changing models or asking the human.',
+          )
+        }
+        const adapter = adapterById(args?.harness)
         const omittedSession = args?.sessionId === undefined || args.sessionId === null || args.sessionId === ''
         if (omittedSession && adapter.id !== 'dsh') {
           throw new ToolInputError('sessionId is required when changing a model on an external harness')
         }
         const targetId = omittedSession ? caller.session.id : requireNonEmptyString(args.sessionId, 'sessionId')
-        const provider = requireNonEmptyString(args?.provider, 'provider')
-        const model = requireNonEmptyString(args?.model, 'model')
-        const reasoningEffort = args?.reasoningEffort === undefined
-          ? undefined
-          : String(args.reasoningEffort).trim()
+        const provider = requireNonEmptyString(args?.provider, 'provider', 200)
+        const model = requireNonEmptyString(args?.model, 'model', 200)
+        const rationale = requireNonEmptyString(args?.rationale, 'rationale', 2000)
+        if (containsSecretShape(rationale)) {
+          throw new ToolInputError('rationale must not contain secret-shaped text; redact secrets as [REDACTED]. No model was changed.')
+        }
+        const reasoningEffort = args?.reasoningEffort === undefined ? undefined : String(args.reasoningEffort).trim()
         const isSelf = adapter.id === 'dsh' && targetId === caller.session.id
         let authorization = null
-        let approvalRef = null
-        let errorContext = ''
         if (!isSelf) {
-          if (callerPreset(exec) !== COORDINATOR_PRESET) {
-            throw new ToolInputError(
-              `cross-session model changes require Coordinator (${COORDINATOR_PRESET}) applying a Leader-approved choice; active preset: ${callerPreset(exec) ?? 'unknown'}. Leader asks the human and relays the approved choice to Coordinator.`,
-            )
+          try {
+            authorization = await authorizeSessionMutation(exec, targetId, 'model change', adapter)
+          } catch (error) {
+            throw error instanceof ToolInputError ? error : new ToolInputError(renderHarnessError(error, adapter.label))
           }
-          approvalRef = requireNonEmptyString(args?.approvalRef, 'approvalRef', 2000).trim()
-          if (containsSecretShape(approvalRef)) throw new ToolInputError('approvalRef contains a secret-shaped literal; redact it as [REDACTED]')
-          if (args?.error === undefined || typeof args.error !== 'string' || args.error.trim() === '') {
-            throw new ToolInputError('error is required for a cross-session model change: pass the verbatim error or reason Leader showed the human')
-          }
-          errorContext = args.error.trim()
-          if (errorContext.length > 4000) throw new ToolInputError('error must be at most 4000 characters; summarize the verbatim error without secrets')
-          if (containsSecretShape(errorContext)) throw new ToolInputError('error contains a secret-shaped literal; redact it as [REDACTED] before applying')
-          authorization = await authorizeSessionMutation(exec, targetId, 'model change', adapter)
         }
-        const { selection } = await prepareModelSelection(provider, model, reasoningEffort, adapter, exec.signal)
+        const targetPreset = !isSelf && authorization?.targetRow
+          ? rowMetadata(authorization.targetRow).agentPreset ?? null
+          : presetOfAgent(exec.agent) ?? null
+        const policy = loadModelRoutingPolicy()
+        const env = deps?.env ?? process.env
+        let evidenceEntries
+        try {
+          evidenceEntries = normalizeBenchmarkEvidence(args?.benchmarkEvidence, { policy })
+        } catch (error) {
+          throw new ToolInputError(error instanceof Error ? error.message : String(error))
+        }
+        let cached = null
+        try {
+          cached = await evidenceKeyFor(provider, model, { env })
+        } catch {
+          cached = null
+        }
+        let effectiveEvidence = evidenceEntries
+        if (effectiveEvidence.length === 0 && cached) {
+          try {
+            effectiveEvidence = normalizeBenchmarkEvidence(cached.sources ?? [], { policy })
+          } catch {
+            effectiveEvidence = []
+          }
+        }
+        if (effectiveEvidence.length === 0) {
+          throw new ToolInputError(
+            'benchmarkEvidence with at least one cited trusted benchmark or provider-doc source is required before changing a model ' +
+              `(allowed hosts: ${(policy.benchmarkSources ?? []).concat(policy.providerDocSources ?? []).join(', ')}); no model was changed`,
+          )
+        }
+        const candidateInput = {
+          provider,
+          model,
+          reasoningEffort,
+          isFree: args?.isFree,
+          subscriptionCovered: args?.subscriptionCovered,
+          subscriptionPlan: args?.subscriptionPlan,
+          inputPricePerMillion: args?.inputPricePerMillion,
+          outputPricePerMillion: args?.outputPricePerMillion,
+          sourceUrl: args?.sourceUrl ?? effectiveEvidence[0]?.sourceUrl ?? cached?.sources?.[0]?.sourceUrl,
+          qualityScore: args?.qualityScore,
+        }
+        if (candidateInput.isFree === undefined && modelFreeHint(provider, model, policy) && !providerPolicyFor(provider, policy).excluded) {
+          candidateInput.isFree = true
+        }
+        const policyResult = evaluateModelCandidate(candidateInput, { policy })
+        if (!policyResult.ok) {
+          throw new ToolInputError(`model policy refused ${provider}/${model}: ${policyResult.reason}`)
+        }
+        const rawTaskProfile = args?.taskProfile === undefined || args?.taskProfile === null || String(args.taskProfile).trim() === ''
+          ? null
+          : String(args.taskProfile).trim().slice(0, 100)
+        const availableProfiles = Object.keys(policy.taskProfiles ?? {})
+        if (rawTaskProfile !== null && !availableProfiles.includes(rawTaskProfile)) {
+          throw new ToolInputError(
+            `unknown taskProfile ${JSON.stringify(rawTaskProfile)}; available task profiles: ${availableProfiles.join(', ') || 'none'}. No model was changed.`,
+          )
+        }
+        const defaultProfile = taskProfileForPreset(targetPreset, policy)
+        const taskProfile = rawTaskProfile ?? defaultProfile?.id ?? null
+        let prepared
+        try {
+          prepared = await prepareModelSelection(provider, model, reasoningEffort, adapter, exec.signal)
+        } catch (error) {
+          throw error instanceof ToolInputError ? error : new ToolInputError(renderHarnessError(error, adapter.label))
+        }
         let applied
         try {
-          applied = await adapter.applyModelSelection(targetId, selection, exec.signal)
+          applied = await adapter.applyModelSelection(targetId, prepared.selection, exec.signal)
         } catch (error) {
           throw new ToolInputError(renderHarnessError(error, adapter.label))
+        }
+        const auditRecord = {
+          at: new Date().toISOString(),
+          type: 'model-selection',
+          actor: actorPreset,
+          actorSessionId: caller.session.id,
+          harness: adapter.id,
+          harnessCode: adapter.code,
+          sessionId: targetId,
+          targetRole: targetPreset,
+          previous: applied.previous
+            ? { provider: applied.previous.provider ?? null, model: applied.previous.model ?? null, reasoningEffort: applied.previous.reasoningEffort ?? null }
+            : null,
+          selected: {
+            provider: applied.selected.provider,
+            model: applied.selected.model,
+            reasoningEffort: applied.selected.reasoningEffort ?? null,
+          },
+          tier: policyResult.tier,
+          policyReason: policyResult.reason,
+          taskProfile,
+          rationale,
+          benchmarkEvidence: effectiveEvidence,
+          localOnly: true,
+        }
+        let audit = { recorded: false, path: '', evidencePath: '', error: null }
+        try {
+          const written = await appendModelRoutingAudit(auditRecord, evidenceEntries, { env })
+          audit = { recorded: true, path: written.auditPath, evidencePath: written.evidencePath, error: null }
+        } catch (error) {
+          audit = { recorded: false, path: '', evidencePath: '', error: renderHarnessError(error, 'Model routing audit') }
         }
         return {
           harness: adapter.id,
           harnessCode: adapter.code,
           sessionId: targetId,
+          actor: actorPreset,
           provider: applied.selected.provider,
           model: applied.selected.model,
           reasoningEffort: applied.selected.reasoningEffort ?? null,
           previousProvider: applied.previous?.provider ?? null,
           previousModel: applied.previous?.model ?? null,
           previousReasoningEffort: applied.previous?.reasoningEffort ?? null,
+          tier: policyResult.tier,
+          policyReason: policyResult.reason,
+          taskProfile,
+          rationale,
           localOnly: true,
-          leaderApproved: !isSelf && authorization !== null,
-          approvalRef,
+          audit,
         }
       },
     },
+
   ]
 }

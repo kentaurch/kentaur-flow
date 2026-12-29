@@ -1,11 +1,13 @@
 /**
  * Human UI approval workflows (WAIVED gates and rulebook saves) for the KFlow
- * operations Host plugin.
+ * operations Host plugin. Cards are routed to the unique Leader (kflow) session
+ * in the caller's workspace; no non-Leader session displays them.
  */
 
 import { containsSecretShape } from '../opencode-kentaur-flow/src/secret-patterns.js'
 
 import { MAX_WAIVER_REASON, ToolInputError } from './constants.js'
+import { resolveLeaderQuestionAgent } from './human-routing.js'
 import { nowIso, refuseSecret, serviceOf } from './runtime.js'
 
 export async function requestWaiverApproval(ctx, exec, agent, { gate, justification, remainingRisk }) {
@@ -13,6 +15,7 @@ export async function requestWaiverApproval(ctx, exec, agent, { gate, justificat
   if (!userQuestions || typeof userQuestions.ask !== 'function') {
     throw new ToolInputError('WAIVED requires human approval in the UI, but the Host userQuestions service is unavailable')
   }
+  const questionAgent = await resolveLeaderQuestionAgent(ctx, exec)
   const decisionId = `waiver-decision-${gate}`
   const reasonId = `waiver-reason-${gate}`
   const prompt = [
@@ -43,7 +46,7 @@ export async function requestWaiverApproval(ctx, exec, agent, { gate, justificat
           question: `Enter your separate reason for approving WAIVED ${gate} (recorded verbatim only when Yes is selected; required for Yes; max ${MAX_WAIVER_REASON} characters). Click Skip when selecting No.`,
         },
       ],
-      agent,
+      agent: questionAgent,
       signal: exec.signal,
     })
   } catch (error) {
@@ -95,6 +98,7 @@ export async function requestRulebookApproval(ctx, exec, { action, file, id, lin
       'rulebook changes require live human approval in the UI, but the Host userQuestions service is unavailable; no rule was saved',
     )
   }
+  const questionAgent = await resolveLeaderQuestionAgent(ctx, exec)
   const questionId = `rulebook-approval-${file}-${action}`
   const lines = [
     `Approve saving this rulebook ${action}?`,
@@ -120,7 +124,7 @@ export async function requestRulebookApproval(ctx, exec, { action, file, id, lin
           { label: 'Reject', description: 'Cancel; no rulebook file is written.' },
         ],
       }],
-      agent: exec?.agent,
+      agent: questionAgent,
     }
     if (exec?.signal !== undefined) request.signal = exec.signal
     answer = await userQuestions.ask(request)

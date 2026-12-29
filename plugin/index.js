@@ -13,7 +13,7 @@
  *   rulebook_read/search     read the universal Taste/Agent rules (all sessions).
  *   rulebook_add/update      Custodian Mode-only edits to the rulebook store.
  *   qa_evidence_write        QA/EGM + Tester report writes under one QA evidence folder.
- *   playwright_target_approve live human-approved Playwright target origin (in-memory allowlist).
+ *   playwright_target_approve Leader-only direct Playwright target approval for QA/Tester (in-memory allowlist).
  *
  * The ledger is append-oriented JSON under `<DSH_HOME>/kflow-runs/<run-id>/`
  * (mode 0700/0600). The rulebook is `<DSH_HOME>/rulebook/{taste,agent-rules}.md`
@@ -82,6 +82,7 @@ import {
   playwrightTargetGuardRefusal,
   playwrightTargetState,
   PLAYWRIGHT_TARGET_APPROVER_PRESETS,
+  HUMAN_QUESTION_TOOLS,
   qaBrowserToolRefusal,
   qaToolRefusal,
   requireKeeperAgent,
@@ -176,6 +177,8 @@ export {
   QA_BROWSER_PRESETS,
   PLAYWRIGHT_TOOL_PREFIX,
   PLAYWRIGHT_DENIED_TOOLS,
+  PLAYWRIGHT_TARGET_APPROVER_PRESETS,
+  HUMAN_QUESTION_TOOLS,
   GRAPHIFY_COMMAND_NAME,
   EDITOR_PRESETS,
   GRAPHIFY_QUERY_TOOLS,

@@ -260,9 +260,26 @@ describe('opencode-kentaur-flow server plugin', () => {
     assert.equal(testerAgent.mode, 'subagent')
     assert.ok(testerAgent.permissions.some((r) => r.action === 'mcp__playwright__*' && r.effect === 'allow'))
     assert.ok(testerAgent.permissions.some((r) => r.action === 'kentaur_flow_qa_evidence_write' && r.effect === 'allow'))
-    for (const denied of ['read', 'glob', 'grep', 'list', 'shell', 'kentaur_flow_graph_status', 'kentaur_flow_memory_brief', 'kentaur_flow_keeper_search', 'kentaur_flow_rulebook_read', 'kentaur_flow_session_send']) {
+    for (const denied of ['read', 'glob', 'grep', 'list', 'shell', 'question', 'ask_user_question', 'kentaur_flow_graph_status', 'kentaur_flow_memory_brief', 'kentaur_flow_keeper_search', 'kentaur_flow_rulebook_read', 'kentaur_flow_session_send']) {
       assert.ok(testerAgent.permissions.some((r) => r.action === denied && r.effect === 'deny'), `Tester must deny ${denied}`)
     }
+    for (const id of ROLE_AGENT_IDS.filter((agentId) => agentId !== 'kentaur-leader')) {
+      const role = agents.get(id)
+      for (const action of ['question', 'ask_user_question']) {
+        assert.ok(role.permissions.some((r) => r.action === action && r.effect === 'deny'), `${id} must deny ${action}`)
+        assert.match(role.system, /Only Leader \(kentaur-leader\) may ask the human/)
+      }
+      if (id === 'kentaur-coordinator') assert.match(role.system, /Leader and Coordinator may change any root role session model directly/)
+      else assert.match(role.system, /Never change session models or ask for model choices/)
+    }
+    assert.equal(agents.get('kentaur-leader').permissions.some((r) => r.action === 'question' && r.effect === 'deny'), false)
+    assert.match(agents.get('kentaur-leader').system, /Only you may call question\/ask_user_question or display any human question\/approval card/)
+    assert.match(agents.get('kentaur-leader').system, /paid-plan provider free endpoints first/)
+    assert.match(agents.get('kentaur-leader').system, /opencode-zen-free/)
+    assert.match(agents.get('kentaur-coordinator').system, /Leader and Coordinator may change any root role session model directly/)
+    assert.match(agents.get('kentaur-keeper').system, /cannot route rulebook approval cards to the Leader session/)
+    assert.match(agents.get('kentaur-trainer').system, /cannot route approval cards to the Leader session/)
+    assert.match(agents.get('kentaur-egm').system, /Playwright target authorization is Leader-only direct approval/)
     assert.ok(agents.get('kentaur-egm').permissions.some((r) => r.action === 'subagent' && r.resource === 'kentaur-tester' && r.effect === 'allow'))
     assert.match(agents.get('kentaur-egm').description, /Elephant/)
     assert.match(agents.get('kentaur-egm').system, /Elephant/)
@@ -544,6 +561,17 @@ describe('opencode-kentaur-flow server plugin', () => {
     assert.equal(playwrightForInternet.effect, 'deny')
     assert.match(internetActionRefusal('websearch', 'kentaur-egm'), /Researcher .* and Leader/)
     assert.equal(internetActionRefusal('mcp__playwright__browser_click', 'kentaur-egm'), undefined)
+    for (const questionAction of ['question', 'ask_user_question']) {
+      const deniedQuestion = { action: questionAction, agent: 'kentaur-egm', effect: 'allow' }
+      evaluate(deniedQuestion)
+      assert.equal(deniedQuestion.effect, 'deny')
+      assert.match(deniedQuestion.message, /Only Leader \(kentaur-leader\) may call/)
+      const leaderQuestion = { action: questionAction, agent: 'kentaur-leader', effect: 'allow' }
+      evaluate(leaderQuestion)
+      assert.equal(leaderQuestion.effect, 'allow')
+      assert.match(internetActionRefusal(questionAction, 'kentaur-designer'), /Only Leader \(kentaur-leader\) may call/)
+      assert.equal(internetActionRefusal(questionAction, 'kentaur-leader'), undefined)
+    }
     const graph = await callTool('graph_status', {}, { agent: 'kentaur-keeper' })
     assert.match(graph.content, /indexed=false/)
     await cleanup()
