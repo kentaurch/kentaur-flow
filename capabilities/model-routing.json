@@ -10,9 +10,8 @@
       "label": "OpenCode Go",
       "plan": "owner-confirmed paid subscription",
       "freeEndpoints": [
-        "beam-free",
-        "iceman-contributor-free",
-        "longcat-2.5-free"
+        "beam-contributor",
+        "iceman-contributor-free"
       ]
     },
     "commandcode": {

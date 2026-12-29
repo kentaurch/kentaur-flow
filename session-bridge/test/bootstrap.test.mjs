@@ -70,7 +70,7 @@ function makeBootstrapHarness({ answer, leaderCwd, preset = 'kflow' } = {}) {
       { id: 'free', name: 'Free Provider', models: [{ id: 'free-model', name: 'Free Model' }] },
       { id: 'paid', name: 'Paid Provider', models: [{ id: 'sub-model', name: 'Sub Model' }] },
       { id: 'expensive', name: 'Expensive Provider', models: [{ id: 'expensive-model', name: 'Expensive' }] },
-      { id: 'opencode-go', name: 'OpenCode Go', models: [{ id: 'beam-free', name: 'Beam Free' }] },
+      { id: 'opencode-go', name: 'OpenCode Go', models: [{ id: 'beam-contributor', name: 'Beam Free' }] },
       { id: 'other', name: 'Other Provider', models: [{ id: 'other-free', name: 'Other Free' }] },
       { id: 'opencode-zen-free', name: 'OpenCode Zen Free', models: [{ id: 'router-free', name: 'Router Free' }] },
     ],
@@ -339,12 +339,12 @@ describe('session_bridge_bootstrap_roles', () => {
         modelCandidates: [
           { provider: 'opencode-zen-free', model: 'router-free', isFree: true, sourceUrl: 'https://opencode.ai/docs/' },
           { provider: 'other', model: 'other-free', isFree: true, sourceUrl: 'https://artificialanalysis.ai/' },
-          { provider: 'opencode-go', model: 'beam-free', isFree: true, sourceUrl: 'https://opencode.ai/docs/models/' },
+          { provider: 'opencode-go', model: 'beam-contributor', isFree: true, sourceUrl: 'https://opencode.ai/docs/models/' },
         ],
       }],
     }, h.execFor())
     assert.equal(result.sessions[0].provider, 'opencode-go')
-    assert.equal(result.sessions[0].model, 'beam-free')
+    assert.equal(result.sessions[0].model, 'beam-contributor')
     assert.equal(result.sessions[0].tier, 'subscription-free')
     assert.match(result.sessions[0].policyReason, /free endpoint from owner-paid plan provider opencode-go/)
     assert.equal(h.selectedModels[0].selection.provider, 'opencode-go')
@@ -353,7 +353,7 @@ describe('session_bridge_bootstrap_roles', () => {
     await assert.rejects(
       missingEvidence.create({
         mode: 'automatic',
-        roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-go', model: 'beam-free', isFree: true }] }],
+        roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-go', model: 'beam-contributor', isFree: true }] }],
       }, missingEvidence.execFor()),
       /requires cited benchmarkEvidence or a trusted sourceUrl/,
     )
@@ -363,7 +363,7 @@ describe('session_bridge_bootstrap_roles', () => {
     await assert.rejects(
       untrustedEvidence.create({
         mode: 'automatic',
-        roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-go', model: 'beam-free', isFree: true, sourceUrl: 'https://untrusted.example/model' }] }],
+        roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-go', model: 'beam-contributor', isFree: true, sourceUrl: 'https://untrusted.example/model' }] }],
       }, untrustedEvidence.execFor()),
       /not a trusted benchmark source/,
     )

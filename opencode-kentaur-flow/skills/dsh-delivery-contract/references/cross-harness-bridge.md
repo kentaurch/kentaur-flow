@@ -72,7 +72,7 @@ unique Leader session (never a non-Leader card).
    `workspaceCreated`.
 3. **Model selection policy** (Leader decides; never asks the human for model choices):
    - priority: provided free endpoints from configured owner-paid-plan providers (`opencode-go`
-     `beam-free`/`iceman-contributor-free`/`longcat-2.5-free`, `commandcode`, any free endpoint
+     `beam-contributor`/`iceman-contributor-free`, `commandcode`, any free endpoint
      exposed by `qwen-token-plan`) > other genuine free models > paid models explicitly covered by
      an owner-confirmed plan (`subscriptionCovered` + plan name) > cheapest paid model within the
      cap with cited pricing evidence;

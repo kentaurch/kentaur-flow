@@ -28,7 +28,7 @@ describe('Leader model policy', () => {
   })
 
   it('ranks paid-plan free endpoints above other free, subscription-covered and paid models', () => {
-    const paidPlanFree = evaluateModelCandidate({ provider: 'opencode-go', model: 'beam-free', isFree: true, qualityScore: 50 })
+    const paidPlanFree = evaluateModelCandidate({ provider: 'opencode-go', model: 'beam-contributor', isFree: true, qualityScore: 50 })
     const otherFree = evaluateModelCandidate({ provider: 'other', model: 'community-free', isFree: true, qualityScore: 99 })
     const subscribed = evaluateModelCandidate({
       provider: 'other', model: 'sub', inputPricePerMillion: 5, outputPricePerMillion: 10,
@@ -42,7 +42,7 @@ describe('Leader model policy', () => {
     assert.equal(paid.tier, 'paid')
     const ranked = evaluateModelCandidates([paid.candidate, subscribed.candidate, otherFree.candidate, paidPlanFree.candidate]).allowed
     assert.deepEqual(ranked.map((item) => item.tier), ['subscription-free', 'free', 'subscription', 'paid'])
-    assert.equal(modelFreeHint('opencode-go', 'beam-free'), true)
+    assert.equal(modelFreeHint('opencode-go', 'beam-contributor'), true)
     assert.equal(modelFreeHint('opencode-go', 'deepseek-v4.1-flash'), false)
     assert.equal(modelFreeHint('other', 'something-free'), true)
   })
@@ -60,7 +60,7 @@ describe('Leader model policy', () => {
     assert.match(info.exclusionReason, /Free-router provider/)
     const ranked = evaluateModelCandidates([
       { provider: 'opencode-zen-free', model: 'free-router-model', isFree: true },
-      { provider: 'opencode-go', model: 'beam-free', isFree: true },
+      { provider: 'opencode-go', model: 'beam-contributor', isFree: true },
     ])
     assert.equal(ranked.refused.length, 1)
     assert.equal(ranked.allowed.length, 1)
@@ -105,14 +105,16 @@ describe('Leader model policy', () => {
   it('loads provider plans, task profiles and trusted benchmark plus provider-doc sources', () => {
     const policy = loadModelRoutingPolicy()
     assert.equal(policy.costCapUsdPerMillionInputOrOutput, 1)
-    assert.ok(policy.paidSubscriptionProviders['opencode-go'].freeEndpoints.includes('beam-free'))
+    assert.ok(policy.paidSubscriptionProviders['opencode-go'].freeEndpoints.includes('beam-contributor'))
+    assert.ok(policy.paidSubscriptionProviders['opencode-go'].freeEndpoints.includes('iceman-contributor-free'))
+    assert.equal(policy.paidSubscriptionProviders['opencode-go'].freeEndpoints.includes('longcat-2.5-free'), false)
     assert.ok(policy.paidSubscriptionProviders.commandcode)
     assert.ok(policy.paidSubscriptionProviders['qwen-token-plan'])
     assert.deepEqual(taskProfileForPreset('designer', policy)?.id, 'design')
     assert.deepEqual(taskProfileForPreset('egm', policy)?.id, 'qa')
     assert.equal(taskProfileForPreset('unknown', policy), null)
     const trusted = normalizeEvidenceFromAudit([
-      { sourceUrl: 'https://artificialanalysis.ai/models/beam-free', summary: 'AA benchmark scores', scores: { coding: 80 } },
+      { sourceUrl: 'https://artificialanalysis.ai/models/beam-contributor', summary: 'AA benchmark scores', scores: { coding: 80 } },
       { sourceUrl: 'https://opencode.ai/docs/models/', summary: 'Provider model/pricing documentation', checkedAt: '2026-12-20T00:00:00Z' },
     ], { policy })
     assert.equal(trusted.length, 2)

@@ -59,7 +59,7 @@ const DEFAULT_CATALOG = {
           reasoning: { efforts: [{ id: 'max', name: 'Max' }, { id: 'high', name: 'High' }], defaultEffort: 'max' },
         },
         { id: 'hy4-flash', name: 'HY4 Flash' },
-        { id: 'beam-free', name: 'Beam Free' },
+        { id: 'beam-contributor', name: 'Beam Free' },
       ],
     },
     {
@@ -657,7 +657,7 @@ describe('session_bridge_models and session_bridge_select_model', () => {
     assert.deepEqual(result.failures, [{ id: 'broken', name: 'Broken Provider', message: 'HTTP 403' }])
     assert.equal(result.routingPolicy.costCapUsdPerMillionInputOrOutput, 1)
     assert.match(result.routingPolicy.excludedProviders['opencode-zen-free'], /Free-router/)
-    assert.equal(result.routingPolicy.paidSubscriptionProviders['opencode-go'].freeEndpoints.includes('beam-free'), true)
+    assert.equal(result.routingPolicy.paidSubscriptionProviders['opencode-go'].freeEndpoints.includes('beam-contributor'), true)
     assert.ok(result.routingPolicy.taskProfiles['leader-verification'])
     assert.ok(result.routingPolicy.benchmarkSources.includes('artificialanalysis.ai'))
     assert.ok(result.routingPolicy.providerDocSources.includes('opencode.ai'))
@@ -787,24 +787,24 @@ describe('session_bridge_models and session_bridge_select_model', () => {
     const { tools, calls } = makeTools()
     const free = await tools.session_bridge_select_model.execute({
       provider: 'opencode-go',
-      model: 'beam-free',
+      model: 'beam-contributor',
       rationale: 'Paid-plan provider free endpoint is highest routing tier',
       benchmarkEvidence: [EVIDENCE],
     }, execFor('sess-self', 'kflow'))
     assert.equal(free.reasoningEffort, null)
     assert.equal(free.tier, 'subscription-free')
     assert.match(free.policyReason, /free endpoint from owner-paid plan provider opencode-go/)
-    assert.deepEqual(calls.modelSelect[0].selection, { provider: 'opencode-go', model: 'beam-free' })
+    assert.deepEqual(calls.modelSelect[0].selection, { provider: 'opencode-go', model: 'beam-contributor' })
 
     const fresh = makeTools()
     const rejects = [
-      [{ provider: 'opencode-go', model: 'beam-free', benchmarkEvidence: [EVIDENCE] }, /rationale/],
+      [{ provider: 'opencode-go', model: 'beam-contributor', benchmarkEvidence: [EVIDENCE] }, /rationale/],
       [{ provider: 'opencode-go', model: 'deepseek-v4.1-flash', rationale: 'fit', subscriptionCovered: true, subscriptionPlan: 'owner-confirmed paid subscription' }, /benchmarkEvidence/],
-      [{ provider: 'opencode-go', model: 'beam-free', rationale: 'fit', taskProfile: 'nonexistent-profile', benchmarkEvidence: [EVIDENCE] }, /unknown taskProfile/],
+      [{ provider: 'opencode-go', model: 'beam-contributor', rationale: 'fit', taskProfile: 'nonexistent-profile', benchmarkEvidence: [EVIDENCE] }, /unknown taskProfile/],
       [{ provider: 'opencode-zen-free', model: 'router-free', isFree: true, rationale: 'fit', benchmarkEvidence: [EVIDENCE] }, /excluded from KFlow routing/],
-      [{ provider: 'opencode-go', model: 'beam-free', rationale: 'fit', benchmarkEvidence: [{ sourceUrl: 'https://untrusted.example/model', summary: 'bad' }] }, /not a trusted benchmark source/],
-      [{ provider: 'opencode-go', model: 'beam-free', rationale: `leak ${MOCK_SECRET}`, benchmarkEvidence: [EVIDENCE] }, /secret-shaped/],
-      [{ provider: 'opencode-go', model: 'beam-free', rationale: 'fit', benchmarkEvidence: [{ sourceUrl: 'https://openrouter.ai/models/x', summary: `token ${MOCK_SECRET}` }] }, /secret-shaped/],
+      [{ provider: 'opencode-go', model: 'beam-contributor', rationale: 'fit', benchmarkEvidence: [{ sourceUrl: 'https://untrusted.example/model', summary: 'bad' }] }, /not a trusted benchmark source/],
+      [{ provider: 'opencode-go', model: 'beam-contributor', rationale: `leak ${MOCK_SECRET}`, benchmarkEvidence: [EVIDENCE] }, /secret-shaped/],
+      [{ provider: 'opencode-go', model: 'beam-contributor', rationale: 'fit', benchmarkEvidence: [{ sourceUrl: 'https://openrouter.ai/models/x', summary: `token ${MOCK_SECRET}` }] }, /secret-shaped/],
       [{ provider: 'missing', model: 'x', isFree: true, rationale: 'fit', benchmarkEvidence: [EVIDENCE] }, /not in the current model catalog/],
       [{ provider: 'opencode-go', model: 'missing', isFree: true, rationale: 'fit', benchmarkEvidence: [EVIDENCE] }, /not available under provider/],
       [{ provider: 'opencode-go', model: 'hy4-flash', reasoningEffort: 'max', rationale: 'fit', benchmarkEvidence: [EVIDENCE], subscriptionCovered: true, subscriptionPlan: 'owner-confirmed paid subscription' }, /not supported/],
@@ -828,7 +828,7 @@ describe('session_bridge_models and session_bridge_select_model', () => {
       })
       await assert.rejects(
         tools.session_bridge_select_model.execute({
-          sessionId: 'sess-target', provider: 'opencode-go', model: 'beam-free', rationale: 'fit', benchmarkEvidence: [EVIDENCE],
+          sessionId: 'sess-target', provider: 'opencode-go', model: 'beam-contributor', rationale: 'fit', benchmarkEvidence: [EVIDENCE],
         }, execFor('sess-self', preset)),
         (error) => error instanceof ToolInputError && /require Leader \(kflow\) or Coordinator \(orchestrator\)/.test(error.message),
       )
@@ -863,7 +863,7 @@ describe('session_bridge_models and session_bridge_select_model', () => {
 
   it('reports Host rejection with error guidance, rejects unresolved/unreadable agents, and reports audit failure honestly', async () => {
     const args = {
-      provider: 'opencode-go', model: 'beam-free', rationale: 'fit', benchmarkEvidence: [EVIDENCE],
+      provider: 'opencode-go', model: 'beam-contributor', rationale: 'fit', benchmarkEvidence: [EVIDENCE],
     }
     const rejected = makeTools({
       llm: { resolveCallConfig: async () => { throw new Error('route disabled by HTTP 403 region rule') } },
@@ -894,7 +894,7 @@ describe('session_bridge_models and session_bridge_select_model', () => {
 
     const auditFailed = makeTools({ env: { ...process.env, DSH_KFLOW_RUNS_DIR: '/dev/null/unwritable-runs' } })
     const applied = await auditFailed.tools.session_bridge_select_model.execute(args, execFor('sess-self', 'kflow'))
-    assert.equal(applied.model, 'beam-free')
+    assert.equal(applied.model, 'beam-contributor')
     assert.equal(applied.audit.recorded, false)
     assert.equal(typeof applied.audit.error, 'string')
     assert.equal(applied.audit.error.length > 0, true)

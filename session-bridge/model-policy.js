@@ -25,7 +25,7 @@ export const DEFAULT_MODEL_ROUTING_POLICY = Object.freeze({
     'opencode-zen-free': 'Free-router provider (dsh-opencode-free) is excluded from KFlow routing.',
   },
   paidSubscriptionProviders: {
-    'opencode-go': { label: 'OpenCode Go', plan: 'owner-confirmed paid subscription', freeEndpoints: ['beam-free', 'iceman-contributor-free', 'longcat-2.5-free'] },
+    'opencode-go': { label: 'OpenCode Go', plan: 'owner-confirmed paid subscription', freeEndpoints: ['beam-contributor', 'iceman-contributor-free'] },
     commandcode: { label: 'Command Code', plan: 'owner-confirmed paid subscription', freeEndpoints: [] },
     'qwen-token-plan': { label: 'Qwen Token Plan', plan: 'owner-confirmed paid token plan', freeEndpoints: [] },
   },

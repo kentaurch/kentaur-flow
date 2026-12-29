@@ -252,8 +252,8 @@ chars, `3.23%` of 72,200 source bytes). Latest run values are stored in
   `benchmarkEvidence` (or cached evidence for that provider/model) plus applicable free/subscription/
   pricing fields — **no human model approval prompt, `approvalRef`, `error` or DSH GUI step**.
   Other roles cannot change models. Policy order from `capabilities/model-routing.json`:
-  **paid-plan provider free endpoints** (`opencode-go` `beam-free`/`iceman-contributor-free`/
-  `longcat-2.5-free`, `commandcode`, any `qwen-token-plan` free endpoint) > **other genuine free
+  **paid-plan provider free endpoints** (`opencode-go` `beam-contributor`/`iceman-contributor-free`,
+  `commandcode`, any `qwen-token-plan` free endpoint) > **other genuine free
   models** > **subscription-covered paid** (explicit owner plan) > **cheapest paid** within
   **$1 per 1M input OR output tokens** with cited pricing. `opencode-zen-free` (installed via
   `dsh-opencode-free`) and free-router providers are always excluded; missing pricing/plan evidence
@@ -263,6 +263,9 @@ chars, `3.23%` of 72,200 source bytes). Latest run values are stored in
   model automatically or report `BLOCKED` if none remains. Changes are session-local, read-back
   verified, and audited to `<DSH_HOME>/kflow-runs/model-routing-audit.jsonl` plus
   `<DSH_HOME>/kflow-runs/model-routing-evidence.json`; bootstrap assignments are audited too.
+  Provider account privacy/region restrictions can still refuse an otherwise eligible free endpoint
+  (for example OpenCode Go requires opting in to training-data endpoints for its free models); on a
+  runtime refusal, switch to the next eligible policy model and record the provider error.
 - **Sole-Leader human interface:** only Leader (`kflow`) may call `ask_user_question` or display any
   human question/approval card; Host guards hide/refuse `ask_user_question` in every non-Leader
   preset and only `preset-kflow` mounts the ask-user tool. Non-Leader roles return a structured
