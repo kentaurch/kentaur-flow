@@ -17,6 +17,7 @@ import {
   revokeModelApprovalGrantSync,
 } from '../model-approval-ledger.js'
 import { createModelStreamGuard } from '../model-stream-guard.js'
+import { MODEL_BUDGET_LEDGER_FILENAME, setModelBudgetEntry } from '../model-budget.js'
 import { apply } from '../index.js'
 
 let root
@@ -25,6 +26,10 @@ beforeEach(async () => {
   previousRunsDir = process.env.DSH_KFLOW_RUNS_DIR
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'kflow-model-approval-'))
   process.env.DSH_KFLOW_RUNS_DIR = root
+  const env = { ...process.env, DSH_KFLOW_RUNS_DIR: root }
+  setModelBudgetEntry('vendor-x', 'pro-model', { remainingUsd: 100, totalUsd: 100, env })
+  setModelBudgetEntry('opencode-go', 'deepseek-v4.1-flash', { remainingUsd: 100, totalUsd: 100, env })
+  setModelBudgetEntry('opencode-go', 'hy4-flash', { remainingUsd: 100, totalUsd: 100, env })
 })
 afterEach(async () => {
   if (previousRunsDir === undefined) delete process.env.DSH_KFLOW_RUNS_DIR
@@ -47,6 +52,9 @@ function issueActive(binding = BINDING, overrides = {}) {
     reason: 'test exception reason',
     approvedBy: 'kflow',
     confirmations: 3,
+    taskTier: 'hard',
+    inputPricePerMillion: 0.5,
+    outputPricePerMillion: 0.5,
     env,
     ...overrides,
   })
@@ -74,9 +82,11 @@ describe('shared model approval ledger', () => {
       [{ confirmations: 2 }, /requires 3 consecutive/],
       [{ reason: '' }, /requires a reason/],
       [{ binding: { ...eligible, taskId: '' } }, /requires provider, model, role, sessionId and taskId/],
-      [{ binding: { ...eligible, provider: 'opencode-go', model: 'gemini-4-argon' } }, /unconditionally banned/],
+      [{ binding: { ...eligible, provider: 'opencode-go', model: 'gemini-4-argon' }, taskTier: 'normal' }, /hard-task BYOK exception/],
       [{ binding: { ...eligible, provider: 'opencode-zen-free', model: 'router-free' } }, /excluded from KFlow routing/],
       [{ binding: { ...eligible, provider: 'opencode-go', model: 'beam-contributor' } }, /owner-approved allowlisted/],
+      [{ binding: { ...eligible, provider: 'vendor-x', model: 'pro-model' }, taskTier: 'normal' }, /requires a hard-task BYOK exception/],
+      [{ binding: { ...eligible, provider: 'vendor-x', model: 'unpriced-model' } }, /unknown pricing|no remaining budget|unknown-pricing/],
     ]
     for (const [override, pattern] of rejects) {
       const binding = override.binding ?? eligible
@@ -85,18 +95,25 @@ describe('shared model approval ledger', () => {
         ...(override.approvedBy !== undefined ? { approvedBy: override.approvedBy } : {}),
         ...(override.confirmations !== undefined ? { confirmations: override.confirmations } : {}),
         ...(override.reason !== undefined ? { reason: override.reason } : {}),
+        ...(override.taskTier !== undefined ? { taskTier: override.taskTier } : {}),
+        taskTier: override.taskTier ?? 'hard',
+        inputPricePerMillion: 0.5,
+        outputPricePerMillion: 0.5,
       }
       assert.throws(() => issueModelApprovalGrantSync(binding, options), pattern)
     }
     assert.deepEqual(listModelApprovalGrants({ env }), [])
 
     const grant = issueModelApprovalGrantSync(eligible, {
-      reason: 'named exception', approvedBy: 'kflow', confirmations: 3, env,
+      reason: 'named exception', approvedBy: 'kflow', confirmations: 3, taskTier: 'hard',
+      inputPricePerMillion: 0.5, outputPricePerMillion: 0.5, env,
     })
     assert.equal(grant.status, 'issued')
     assert.equal(grant.approvedBy, 'kflow')
     assert.equal(grant.confirmations, 3)
     assert.equal(grant.policyTtlMinutes, 30)
+    assert.equal(grant.taskTier, 'hard')
+    assert.equal(grant.remainingBudgetUsd, 100)
     assert.equal(Date.parse(grant.expiresAt) - Date.parse(grant.issuedAt), 30 * 60_000)
     assert.equal(findValidModelApprovalSync(eligible, { env }), null, 'issued grant is not yet valid for verification')
     const badActivation = activateModelApprovalGrantSync(grant.id, { ...eligible, taskId: 'other-task' }, { env })
@@ -140,7 +157,8 @@ describe('shared model approval ledger', () => {
   it('refuses unactivated, revoked and expired grants and fails closed on a corrupt ledger', async () => {
     const env = ENV()
     const issued = issueModelApprovalGrantSync(BINDING, {
-      reason: 'never activated', approvedBy: 'kflow', confirmations: 3, env,
+      reason: 'never activated', approvedBy: 'kflow', confirmations: 3, taskTier: 'hard',
+      inputPricePerMillion: 0.5, outputPricePerMillion: 0.5, env,
     })
     const stream = { provider: BINDING.provider, model: BINDING.model, role: BINDING.role, sessionId: BINDING.sessionId }
     const notActivated = consumeModelApprovalForStreamSync(stream, { env })
@@ -207,18 +225,21 @@ describe('host llm/stream model guard', () => {
     assert.deepEqual(await readAudit(), [])
   })
 
-  it('refuses banned and excluded vendors unconditionally before any grant or session lookup', async () => {
-    const { guard, calls, next } = makeGuard()
-    const banned = [
+  it('refuses excluded vendors unconditionally and fails closed for western vendors without a grant', async () => {
+    const sessions = new Map([
+      ['sess-a', { header: { agentPreset: 'kflow' } }],
+    ])
+    const { guard, calls, next } = makeGuard(sessions)
+    const western = [
       ['anthropic', 'claude-haiku-5-5'],
       ['google', 'gemini-4-argon'],
       ['opencode-go', 'gpt-6-luna'],
       ['opencode-go', 'gemini-4-argon'],
     ]
-    for (const [provider, model] of banned) {
+    for (const [provider, model] of western) {
       assert.throws(
         () => guard({ provider, model, sessionId: 'sess-a' }, next),
-        (error) => error.code === 'MODEL_POLICY_BANNED' && /unconditionally banned/.test(error.message),
+        (error) => error.code === 'MODEL_POLICY_DENIED' && /not on the owner-approved allowlist|hard-task BYOK/.test(error.message),
       )
     }
     assert.throws(
@@ -290,7 +311,7 @@ describe('host llm/stream model guard', () => {
     assert.ok(audit.filter((record) => record.type === 'stream-refused').length >= 4)
   })
 
-  it('refuses expired, unactivated, revoked, banned and corrupt-ledger routes with next() never called', async () => {
+  it('refuses expired, unactivated, revoked and corrupt-ledger routes with next() never called', async () => {
     const sessions = new Map([
       ['sess-a', { header: { agentPreset: 'designer' } }],
       ['sess-expired', { header: { agentPreset: 'designer' } }],
@@ -299,7 +320,8 @@ describe('host llm/stream model guard', () => {
     const exact = { provider: 'vendor-x', model: 'pro-model', sessionId: 'sess-a' }
 
     const issued = issueModelApprovalGrantSync(BINDING, {
-      reason: 'not activated yet', approvedBy: 'kflow', confirmations: 3, env: ENV(),
+      reason: 'not activated yet', approvedBy: 'kflow', confirmations: 3, taskTier: 'hard',
+      inputPricePerMillion: 0.5, outputPricePerMillion: 0.5, env: ENV(),
     })
     assert.throws(() => guard(exact, next), /never activated/)
     assert.equal(activateModelApprovalGrantSync(issued.id, BINDING, { env: ENV() }).ok, true)
@@ -317,10 +339,10 @@ describe('host llm/stream model guard', () => {
       /expired/,
     )
 
-    // A banned route is refused even if a ledger record were somehow crafted for it.
+    // A western route without a matching grant fails closed.
     assert.throws(
       () => guard({ provider: 'opencode-go', model: 'gemini-4-argon', sessionId: 'sess-a' }, next),
-      (error) => error.code === 'MODEL_POLICY_BANNED',
+      (error) => error.code === 'MODEL_POLICY_DENIED',
     )
     assert.equal(calls.next, 0)
 
@@ -354,9 +376,10 @@ describe('dsh-session-bridge host guard registration', () => {
 
     const callListener = (options, next) => listeners[0].listener(options, next)
     assert.equal(callListener({ provider: 'opencode-go', model: 'deepseek-v4.1-flash', sessionId: 'sess-a' }, () => 'ALLOWLISTED'), 'ALLOWLISTED')
+    setModelBudgetEntry('vendor-x', 'pro-model', { remainingUsd: 100, totalUsd: 100, env: ENV() })
     assert.throws(
       () => callListener({ provider: 'opencode-go', model: 'gemini-4-argon', sessionId: 'sess-a' }, () => 'SHOULD-NOT-RUN'),
-      (error) => error.code === 'MODEL_POLICY_BANNED',
+      (error) => error.code === 'MODEL_POLICY_DENIED',
     )
     assert.throws(
       () => callListener({ provider: 'vendor-x', model: 'pro-model', sessionId: 'sess-a' }, () => 'SHOULD-NOT-RUN'),
@@ -371,5 +394,31 @@ describe('dsh-session-bridge host guard registration', () => {
       () => callListener({ provider: 'vendor-x', model: 'pro-model', sessionId: 'sess-missing' }, () => 'SHOULD-NOT-RUN'),
       (error) => error.code === 'MODEL_POLICY_DENIED',
     )
+  })
+})
+
+
+describe('budget-aware stream guard', () => {
+  it('blocks allowlisted paid models when budget is unknown, stale or below the hard floor', async () => {
+    const sessions = new Map([['sess-a', { header: { agentPreset: 'kflow' } }]])
+    const calls = { next: 0 }
+    const guard = createModelStreamGuard({
+      getService: (name) => name === 'sessions' ? { get: (id) => sessions.get(id) } : undefined,
+      env: ENV(),
+      log: () => {},
+    })
+    const next = () => { calls.next += 1; return 'STREAM' }
+    assert.equal(guard({ provider: 'opencode-go', model: 'deepseek-v4.1-flash', sessionId: 'sess-a' }, next), 'STREAM')
+    setModelBudgetEntry('opencode-go', 'deepseek-v4.1-flash', { remainingUsd: 50, totalUsd: 100, env: ENV() })
+    assert.throws(
+      () => guard({ provider: 'opencode-go', model: 'deepseek-v4.1-flash', sessionId: 'sess-a' }, next),
+      (error) => error.code === 'MODEL_POLICY_BUDGET' && /below hard minimum/.test(error.message),
+    )
+    await fs.writeFile(path.join(root, MODEL_BUDGET_LEDGER_FILENAME), '{broken', 'utf8')
+    assert.throws(
+      () => guard({ provider: 'opencode-go', model: 'deepseek-v4.1-flash', sessionId: 'sess-a' }, next),
+      (error) => error.code === 'MODEL_POLICY_BUDGET' && /budget ledger unavailable or corrupt/.test(error.message),
+    )
+    assert.equal(calls.next, 1)
   })
 })

@@ -64,17 +64,21 @@ defaults to `custodian`), `KENTAUR_FLOW_WORKSPACE` (workspace override).
 - Session startup order: Leader auto-detects and reviews the active workspace (never asks for a
   directory when the workspace is known), asks one confirmation, canonicalizes its own title to
   `(Harness Code) - (Project Code): Leader` where rename tools exist, asks auto vs manual
-  role-session provisioning, then selects only owner-approved allowlisted task-fit models
-  automatically with cited benchmark/provider-doc evidence (`opencode-go` `beam-contributor`,
-  `iceman-contributor-free`, `deepseek-v4.1-flash`, `hy4-flash`; stale aliases excluded;
-  Anthropic/Claude, Google/Gemini and OpenAI/ChatGPT/GPT banned; `opencode-zen-free` excluded;
-  every other route is approval-required and blocked; no human allowlisted-model-choice question).
-  One batch approval card approves creating role sessions only; allowlisted models are
-  automatic/audited where Host tooling exists. A non-allowlisted, non-banned route requires Leader
-  only + named `taskId`, three consecutive fresh UI cards (model/role/session/task/reason/cost
-  impact) each returning exact `Approve` (any abort fails closed), and a single-use 30-minute grant
-  in `model-approval-ledger.json` audited in `model-approval-audit.jsonl`, enforced by the Host
-  `llm/stream` guard; Coordinator cannot request or approve exceptions.
+  role-session provisioning, then selects only owner-approved eastern/open-weight allowlisted task-fit models
+  automatically with cited benchmark/provider-doc evidence and tier/budget/price checks
+  (`opencode-go` `beam-contributor`, `iceman-contributor-free`, `deepseek-v4.1-flash`, `hy4-flash`;
+  stale aliases excluded; western commercial vendors banned by default; `opencode-zen-free`
+  excluded; non-allowlisted/western routes require Leader hard-task triple approval; no human
+  allowlisted-model-choice question). Free-first; free normal/hard need benchmark score >=75/85;
+  normal >= $100 remaining per-model budget, hard-only $60-$99, < $60/unknown/stale/over-cap
+  blocked; caps normal $0.50/$1, hard $2/$5 per 1M, $1/task; discounts rank eligible only. One
+  batch approval card approves creating role sessions only; allowlisted models automatic/audited
+  where Host tooling exists. A western/non-allowlisted hard-task BYOK route requires Leader only +
+  `taskTier: hard` + named `taskId` + known prices + >= $60 budget, three consecutive fresh UI
+  cards each returning exact `Approve` (any abort fails closed), and a single-use 30-minute grant
+  in `model-approval-ledger.json` audited in `model-approval-audit.jsonl`; budgets in
+  `model-budget-ledger.json`; discovery proposals in `model-discovery-proposals.json`; Host
+  `llm/stream` guard enforced; Coordinator cannot request or approve exceptions.
   Each role session must be created/attached inside the resolved workspace (auto-created if
   missing, never Ungrouped), then verified for preset/cwd/permission/model/title/workspace
   membership before Leader asks the goal and approves a scan-informed brainstorm before

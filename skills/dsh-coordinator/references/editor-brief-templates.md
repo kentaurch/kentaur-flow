@@ -95,7 +95,7 @@ so Leader can decide or escalate a human-only decision in the Leader session.
 BLOCKED — model/route unavailable
 route:    <provider/model>   error: "<verbatim refusal, e.g. HTTP 403>"
 impact:   <which gate or check could not run>
-options:  1) substitute allowlisted task-fit <route> under Leader model policy (Leader/Coordinator applies; non-allowlisted route requires Leader-only triple approval + taskId)
+options:  1) substitute allowlisted tiered task-fit <route> under Leader model policy with budget/price check (Coordinator/Orchestrator applies; non-allowlisted/western hard-task requires Leader-only triple approval + taskId + >= $60 budget)
           2) defer that gate — recorded as residual
           3) escalate to Leader only if human-only scope/waiver decision needed
 Do not fabricate output for the blocked route.

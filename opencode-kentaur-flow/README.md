@@ -130,26 +130,30 @@ brainstorm options before G0/dispatch.
   actions outside `kentaur-leader`; non-Leader roles must return a structured `DECISION REQUEST`
   (context, exact question, options with `[RECOMMENDED]`, recommendation/why, evidence/rule IDs,
   impact) through Coordinator to Leader. Never tell another role to ask the human.
-- **Default-deny model policy:** hard rule for every role, subagent, default and harness route.
-  Only `opencode-go/beam-contributor`, `opencode-go/iceman-contributor-free` (free/$0),
-  `opencode-go/deepseek-v4.1-flash` ($0.15/$0.60 per 1M) and `opencode-go/hy4-flash`
-  ($0.07/$0.281 per 1M) run automatically; stale aliases `beam-free`/`longcat-2.5-free` are not
-  allowlisted. Anthropic/Claude, Google/Gemini and OpenAI/ChatGPT/GPT are unconditionally banned;
-  `opencode-zen-free` is excluded; every other route (for example `commandcode`,
-  `qwen-token-plan`) is approval-required and blocked by default. Leader decides task-fit routing;
-  Leader and Coordinator may apply allowlisted changes on root role sessions via the DSH bridge
-  `session_bridge_select_model` with `rationale` and cited benchmark/provider-doc
-  `benchmarkEvidence`; Coordinator can create only allowlisted sessions and cannot request or
-  approve exceptions. A non-allowlisted, non-banned route requires Leader only + named `taskId`,
-  three consecutive fresh UI cards (model/role/session/task/reason/cost impact) each returning
-  exact `Approve` (any abort fails closed), a single-use 30-minute grant in
-  `<DSH_HOME>/kflow-runs/model-approval-ledger.json` audited in `model-approval-audit.jsonl`, and
-  Host `llm/stream` guard enforcement. Allowlisted changes are session-local, read-back verified,
-  audited to `<DSH_HOME>/kflow-runs/model-routing-audit.jsonl` + `model-routing-evidence.json`, and
-  re-evaluated before tasks, on task changes, on failures/quota/403/context, and periodically.
-  This OpenCode server adapter does not expose model selection; use the DSH cross-harness bridge
-  when connected or report the limit honestly. One batch approval card in DSH bootstrap approves
-  session creation only; allowlisted models are informational/automatic.
+- **Tiered default-deny model policy:** hard rule for every role, subagent, default and harness
+  route. Auto allowlist only eastern/open-weight `opencode-go/beam-contributor`,
+  `iceman-contributor-free` (free/$0), `deepseek-v4.1-flash` ($0.15/$0.60 per 1M) and
+  `hy4-flash` ($0.07/$0.281 per 1M); stale aliases `beam-free`/`longcat-2.5-free` excluded.
+  Western commercial vendors (Anthropic/Claude, Google/Gemini, OpenAI/ChatGPT/GPT, Microsoft,
+  Mistral, xAI, Meta/Llama, Amazon, Cohere) are banned by default; `opencode-zen-free` excluded;
+  other routes require Leader hard-task triple approval. Free-first; free normal/hard need
+  benchmark score >=75/85; normal/easy paid routes need fresh remaining per-model budget >= $100;
+  $60-$99 is hard-only; < $60/unknown/stale/corrupt budget, unknown pricing, over-cap or over-$1
+  task cost is blocked; caps normal $0.50/$1, hard $2/$5 per 1M, per-task $1; discounts rank
+  eligible only. Coordinator/Orchestrator and Leader may apply allowlisted tiered changes via DSH
+  `session_bridge_select_model` with `taskTier`, rationale and cited benchmark evidence;
+  Coordinator can create only allowlisted sessions and cannot request/approve exceptions.
+  Non-allowlisted/western hard-task BYOK exceptions require Leader only + `taskTier: hard` +
+  `taskId` + known prices + >= $60 verified budget, three fresh UI cards (model/tier/vendor/role/
+  session/task/reason/cost/budget) each returning exact `Approve` (any abort fails closed),
+  single-use 30-minute grant in `<DSH_HOME>/kflow-runs/model-approval-ledger.json` audited in
+  `model-approval-audit.jsonl`, enforced by Host `llm/stream` guard. Allowlisted changes are
+  session-local, read-back verified, audited to `model-routing-audit.jsonl` +
+  `model-routing-evidence.json`; budget ledger/audit `model-budget-ledger.json` +
+  `model-budget-audit.jsonl`; discovery proposals `model-discovery-proposals.json`. This OpenCode
+  adapter exposes no model-selection tool; use DSH cross-harness bridge or report limit. One batch
+  approval card in DSH bootstrap approves session creation only; allowlisted models are
+  informational/automatic.
 - **Playwright targets:** Leader-only direct approval in DSH via
   `playwright_target_approve({ target, sessionId: <QA root session id> })` with no human card;
   approval is inherited by Tester and expires per TTL. This adapter does not provide that tool or

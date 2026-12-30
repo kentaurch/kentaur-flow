@@ -1,7 +1,7 @@
 {
-  "version": 2,
-  "updatedAt": "2026-12-29",
-  "hardRule": "Default deny: only explicitly owner-approved models in the allowlist may run automatically. Anthropic/Claude, Google/Gemini, and OpenAI/ChatGPT/GPT models are unconditionally banned. Any other non-allowlisted route requires Leader-only, host-enforced, per-model/role/task triple human approval and a single-use expiring grant.",
+  "version": 3,
+  "updatedAt": "2026-12-30",
+  "hardRule": "Default deny: only owner-approved eastern/open-weight models on the explicit allowlist run automatically. Free models are preferred. Active western commercial vendors are banned by default and may be used only for hard-task BYOK exceptions through Leader-only triple UI approval. Normal tasks require at least $100 remaining per-model budget; $60-$99 is hard-task-only; below $60, unknown, stale, over-cap or unknown-price routes are blocked. Discounts rank eligible models only.",
   "bannedVendors": [
     {
       "id": "anthropic",
@@ -28,6 +28,207 @@
         "chatgpt",
         "gpt"
       ]
+    },
+    {
+      "id": "microsoft",
+      "label": "Microsoft / Copilot / Phi",
+      "patterns": [
+        "microsoft",
+        "copilot",
+        "phi-"
+      ]
+    },
+    {
+      "id": "mistral",
+      "label": "Mistral",
+      "patterns": [
+        "mistral",
+        "mixtral",
+        "codestral"
+      ]
+    },
+    {
+      "id": "xai",
+      "label": "xAI / Grok",
+      "patterns": [
+        "xai",
+        "grok"
+      ]
+    },
+    {
+      "id": "meta",
+      "label": "Meta / Llama",
+      "patterns": [
+        "meta-llama",
+        "llama"
+      ]
+    },
+    {
+      "id": "amazon",
+      "label": "Amazon / Nova",
+      "patterns": [
+        "amazon",
+        "titan-"
+      ]
+    },
+    {
+      "id": "cohere",
+      "label": "Cohere",
+      "patterns": [
+        "cohere",
+        "command-r",
+        "command-a"
+      ]
+    },
+    {
+      "id": "ai21",
+      "label": "AI21",
+      "patterns": [
+        "ai21",
+        "jurassic"
+      ]
+    },
+    {
+      "id": "perplexity",
+      "label": "Perplexity",
+      "patterns": [
+        "perplexity",
+        "sonar"
+      ]
+    }
+  ],
+  "easternVendors": [
+    {
+      "id": "deepseek",
+      "label": "DeepSeek",
+      "patterns": [
+        "deepseek"
+      ]
+    },
+    {
+      "id": "qwen",
+      "label": "Alibaba Qwen",
+      "patterns": [
+        "qwen",
+        "alibaba",
+        "qwenlm",
+        "tongyi"
+      ]
+    },
+    {
+      "id": "zhipu",
+      "label": "Zhipu GLM",
+      "patterns": [
+        "zhipu",
+        "glm",
+        "chatglm",
+        "codegeex"
+      ]
+    },
+    {
+      "id": "moonshot",
+      "label": "Moonshot Kimi",
+      "patterns": [
+        "moonshot",
+        "kimi"
+      ]
+    },
+    {
+      "id": "minimax",
+      "label": "MiniMax",
+      "patterns": [
+        "minimax"
+      ]
+    },
+    {
+      "id": "xiaomi",
+      "label": "Xiaomi MiMo",
+      "patterns": [
+        "xiaomi",
+        "mimo"
+      ]
+    },
+    {
+      "id": "baidu",
+      "label": "Baidu ERNIE",
+      "patterns": [
+        "baidu",
+        "ernie"
+      ]
+    },
+    {
+      "id": "bytedance",
+      "label": "ByteDance Doubao",
+      "patterns": [
+        "bytedance",
+        "doubao",
+        "seed-"
+      ]
+    },
+    {
+      "id": "tencent",
+      "label": "Tencent Hunyuan",
+      "patterns": [
+        "tencent",
+        "hunyuan",
+        "hy3",
+        "hy4"
+      ]
+    },
+    {
+      "id": "stepfun",
+      "label": "StepFun",
+      "patterns": [
+        "stepfun",
+        "step-"
+      ]
+    },
+    {
+      "id": "baichuan",
+      "label": "Baichuan",
+      "patterns": [
+        "baichuan"
+      ]
+    },
+    {
+      "id": "yi",
+      "label": "01.AI Yi",
+      "patterns": [
+        "01-ai",
+        "yi-"
+      ]
+    },
+    {
+      "id": "internlm",
+      "label": "InternLM",
+      "patterns": [
+        "internlm",
+        "shanghai-ai-lab"
+      ]
+    },
+    {
+      "id": "openbmb",
+      "label": "OpenBMB MiniCPM",
+      "patterns": [
+        "openbmb",
+        "minicpm"
+      ]
+    },
+    {
+      "id": "sensetime",
+      "label": "SenseTime",
+      "patterns": [
+        "sensetime",
+        "sensenova"
+      ]
+    },
+    {
+      "id": "iflytek",
+      "label": "iFlytek Spark",
+      "patterns": [
+        "iflytek",
+        "spark-"
+      ]
     }
   ],
   "excludedProviders": {
@@ -43,7 +244,11 @@
       "outputPricePerMillion": 0,
       "ownerApproved": true,
       "sourceUrl": "https://opencode.ai/inference/go/v1/models",
-      "notes": "Verified zero-cost OpenCode Go contributor free endpoint."
+      "notes": "Verified zero-cost OpenCode Go contributor free endpoint.",
+      "billingClass": "free",
+      "budgetRequired": false,
+      "plan": null,
+      "vendor": "opencode-go-approved"
     },
     {
       "provider": "opencode-go",
@@ -54,7 +259,11 @@
       "outputPricePerMillion": 0,
       "ownerApproved": true,
       "sourceUrl": "https://opencode.ai/inference/go/v1/models",
-      "notes": "Verified zero-cost OpenCode Go contributor free endpoint."
+      "notes": "Verified zero-cost OpenCode Go contributor free endpoint.",
+      "billingClass": "free",
+      "budgetRequired": false,
+      "plan": null,
+      "vendor": "opencode-go-approved"
     },
     {
       "provider": "opencode-go",
@@ -65,7 +274,11 @@
       "outputPricePerMillion": 0.6,
       "ownerApproved": true,
       "sourceUrl": "https://opencode.ai/inference/go/v1/models",
-      "notes": "Owner-approved low-cost model ($0.15 input / $0.60 output per 1M tokens)."
+      "notes": "Owner-approved low-cost model ($0.15 input / $0.60 output per 1M tokens).",
+      "billingClass": "plan",
+      "budgetRequired": true,
+      "plan": "opencode-go",
+      "vendor": "opencode-go-approved"
     },
     {
       "provider": "opencode-go",
@@ -76,7 +289,11 @@
       "outputPricePerMillion": 0.281,
       "ownerApproved": true,
       "sourceUrl": "https://opencode.ai/inference/go/v1/models",
-      "notes": "Owner-approved low-cost model ($0.07 input / $0.281 output per 1M tokens)."
+      "notes": "Owner-approved low-cost model ($0.07 input / $0.281 output per 1M tokens).",
+      "billingClass": "plan",
+      "budgetRequired": true,
+      "plan": "opencode-go",
+      "vendor": "opencode-go-approved"
     }
   ],
   "approval": {
@@ -84,7 +301,99 @@
     "confirmations": 3,
     "ttlMinutes": 30,
     "singleUseActivation": true,
-    "audit": true
+    "audit": true,
+    "westernVendorException": "hard-task-byok-only"
+  },
+  "budgetRules": {
+    "currency": "USD",
+    "normalMinRemainingUsd": 100,
+    "hardMinRemainingUsd": 60,
+    "defaultTaskTier": "normal",
+    "unknownBalanceBlocked": true,
+    "staleBalanceBlocked": true,
+    "balanceSources": {
+      "preferred": [
+        "provider-api",
+        "provider-cli",
+        "browser-dashboard",
+        "owner-configured",
+        "manual"
+      ],
+      "staleAfterMinutes": {
+        "provider-api": 60,
+        "provider-cli": 120,
+        "browser-dashboard": 360,
+        "owner-configured": 43200,
+        "manual": 43200
+      },
+      "providerProbes": []
+    }
+  },
+  "priceCaps": {
+    "normal": {
+      "inputPerMillionUsd": 0.5,
+      "outputPerMillionUsd": 1
+    },
+    "hard": {
+      "inputPerMillionUsd": 2,
+      "outputPerMillionUsd": 5
+    },
+    "perTaskUsd": 1,
+    "unknownPricingBlocked": true,
+    "sampleTokens": {
+      "input": 100000,
+      "output": 20000
+    }
+  },
+  "taskTiers": {
+    "easy": {
+      "freeFirst": true,
+      "allowFree": true,
+      "freeBenchmarkMinScore": 0,
+      "allowPlan": true,
+      "allowByokException": false,
+      "minRemainingUsd": 100,
+      "priceCapTier": "normal"
+    },
+    "normal": {
+      "freeFirst": true,
+      "allowFree": true,
+      "freeBenchmarkMinScore": 75,
+      "allowPlan": true,
+      "allowByokException": false,
+      "minRemainingUsd": 100,
+      "priceCapTier": "normal"
+    },
+    "hard": {
+      "freeFirst": true,
+      "allowFree": true,
+      "freeBenchmarkMinScore": 85,
+      "allowPlan": true,
+      "allowByokException": true,
+      "minRemainingUsd": 60,
+      "priceCapTier": "hard"
+    }
+  },
+  "discountRules": {
+    "rankingOnly": true,
+    "canPromoteEligibility": false,
+    "maxRankingDiscountPercent": 50
+  },
+  "discovery": {
+    "enabled": true,
+    "intervalMinutes": 360,
+    "autoApplyPolicyChanges": false,
+    "proposalsRequireOwnerApproval": true,
+    "sources": [
+      {
+        "id": "openrouter-models",
+        "kind": "openrouter-models",
+        "url": "https://openrouter.ai/api/v1/models",
+        "trustedHost": "openrouter.ai",
+        "freeOnly": true,
+        "region": "eastern-open-weight"
+      }
+    ]
   },
   "benchmarkSources": [
     "artificialanalysis.ai",

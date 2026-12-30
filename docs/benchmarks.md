@@ -62,20 +62,23 @@ token/cost savings and comparisons against other harnesses remain `NOT VERIFIED`
 
 ## Model pricing and quality evidence policy
 
-No model scores or prices beyond the owner-approved allowlist policy are bundled. The default-deny
-allowlist in `capabilities/model-routing.json` permits automatic routing only to
-`opencode-go/beam-contributor`, `opencode-go/iceman-contributor-free` (free/$0),
-`opencode-go/deepseek-v4.1-flash` ($0.15/$0.60 per 1M), and `opencode-go/hy4-flash`
-($0.07/$0.281 per 1M); stale aliases `beam-free`/`longcat-2.5-free` are not allowlisted.
-Anthropic/Claude, Google/Gemini and OpenAI/ChatGPT/GPT are unconditionally banned;
-`opencode-zen-free` (`dsh-opencode-free`) is excluded. Every other non-banned route is
-approval-required and blocked by default: Leader (`kflow`) must obtain three consecutive fresh UI
-confirmations for one named model + role + session + task/run showing reason and cost/usage impact;
-any abort fails closed. Confirmation issues a single-use 30-minute grant in
-`kflow-runs/model-approval-ledger.json` (audit: `model-approval-audit.jsonl`), enforced by the Host
-`llm/stream` guard. Leader and Coordinator apply allowlisted session-local changes with
-`session_bridge_select_model` (required rationale and cited evidence from artificialanalysis.ai,
-arena.ai, openrouter.ai, benchlm.ai or provider docs; read-back; audit to
-`kflow-runs/model-routing-audit.jsonl` + `model-routing-evidence.json`); Coordinator cannot request
-or approve exceptions. Model benchmark/pricing claims in this repository are `NOT VERIFIED` unless
+No model scores or prices beyond the owner-approved allowlist policy are bundled. The tiered
+default-deny policy in `capabilities/model-routing.json` (v3) permits automatic routing only to
+owner-approved eastern/open-weight routes `opencode-go/beam-contributor`,
+`opencode-go/iceman-contributor-free` (free/$0), `opencode-go/deepseek-v4.1-flash`
+($0.15/$0.60 per 1M), and `opencode-go/hy4-flash` ($0.07/$0.281 per 1M); stale aliases are not
+allowlisted. Western commercial vendors (Anthropic/Claude, Google/Gemini, OpenAI/ChatGPT/GPT,
+Microsoft, Mistral, xAI, Meta/Llama, Amazon, Cohere, AI21, Perplexity) are banned by default;
+`opencode-zen-free` is excluded. Free models are preferred and need benchmark scores >=75/85 for
+normal/hard tasks; normal tasks require >= $100 remaining per-model budget, $60-$99 is hard-only,
+below $60 is blocked; price caps are normal $0.50/$1.00 and hard $2.00/$5.00 per 1M with a $1.00
+per-task ceiling; unknown/stale budget or pricing is blocked; discounts rank eligible models only.
+Coordinator (`orchestrator`) and Leader may select/switch allowlisted models within the tier,
+benchmark, budget and price-cap policy; Leader-only triple UI approval governs named western/non-
+eastern hard-task BYOK exceptions with a single-use 30-minute grant in `model-approval-ledger.json`
+(audit `model-approval-audit.jsonl`) enforced by the Host `llm/stream` guard. Budget evidence/audit
+uses `model-budget-ledger.json` + `model-budget-audit.jsonl`; automatic discovery uses
+`scripts/model-policy-refresh.mjs` / Host refresh and writes `model-discovery-snapshot.json` +
+`model-discovery-proposals.json` without auto-changing policy. Model benchmark/pricing claims in
+this repository are `NOT VERIFIED` unless rechecked live at decision time.
 rechecked live at decision time.

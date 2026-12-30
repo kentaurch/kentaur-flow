@@ -1,6 +1,6 @@
 {
   "name": "opencode-kentaur-flow",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "Kentaur Flow server plugin for OpenCode V2 and OpenCode Desktop: native token-saving Flow Graph, Keeper Agent project Markdown/JSON records, rulebook, QA evidence, session coordination, Deep Scan Editor (Standard Mode), Wide Scan Editor (PTC Mode), Pentester (Cybersecurity Mode), Trainer (Teaching Mode), Researcher, QA (Elephant) with Tester (Goldfish) subagent, Keeper Agent (Custodian Mode), skills and commands.",
   "license": "MIT",

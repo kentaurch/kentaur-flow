@@ -68,24 +68,29 @@ Prove the property the scope cares about (no cross-user read/write, no
 world-writable config, no cache under the wrong account). Report a denied probe
 verbatim; do not escalate it silently.
 
-## G4 — model routing and bounds
+## G4 — model routing, budget and bounds
 
 ```text
 $ grep -rnE 'model|provider|max_tokens|max_output|timeout|retry|backoff' <scoped config> | head -30
 $ grep -rnE 'premium|paid|\$[0-9]|add-?on' <scoped config> | head -20
 $ <agent/CLI config show> | sed -n '1,60p'
+$ cat <DSH_HOME>/kflow-runs/model-budget-ledger.json <DSH_HOME>/kflow-runs/model-discovery-proposals.json
 ```
 
-Confirm each role runs an owner-approved allowlisted route (`opencode-go/beam-contributor`,
-`opencode-go/iceman-contributor-free`, `opencode-go/deepseek-v4.1-flash`, `opencode-go/hy4-flash`),
-citations are present, and `model-routing-audit.jsonl` + `model-routing-evidence.json` record the
-decision. Banned vendors (Anthropic/Claude, Google/Gemini, OpenAI/ChatGPT/GPT) and excluded
-`opencode-zen-free` must never appear; any other non-allowlisted route needs a matching
-Leader-approved single-use grant in `model-approval-ledger.json` plus `model-approval-audit.jsonl`
-and was enforced by the Host `llm/stream` guard. Also verify caps and absence of unintended paid
-paths via the approval-gated exception flow. A blocked allowlisted route is re-evaluated and
-switched automatically to the next allowlisted task-fit model by Leader/Coordinator; if none
-remains, report the exact refusal (for example a regional `HTTP 403`), name what cannot be
+Confirm each role runs an owner-approved eastern/open-weight allowlisted route (`opencode-go`
+`beam-contributor`, `iceman-contributor-free`, `deepseek-v4.1-flash`, `hy4-flash`) or a matching
+Leader hard-task single-use grant; citations and `model-routing-audit.jsonl` +
+`model-routing-evidence.json` record decisions. Check `taskTier`, billing class, remaining
+per-model budget/freshness, price caps and task cost: free-first with benchmark score >=75/85 for
+free normal/hard; normal/easy paid needs >= $100 remaining, $60-$99 is hard-only, below $60 or
+unknown/stale budget/pricing blocked; caps normal $0.50/$1.00 and hard $2.00/$5.00 per 1M plus
+$1.00 per task; discounts rank eligible only. Western commercial vendors and excluded
+`opencode-zen-free` must never appear automatically; any non-allowlisted route needs a matching
+Leader hard-task triple-approved grant in `model-approval-ledger.json` and
+`model-approval-audit.jsonl`, enforced by Host `llm/stream`. Discovery proposals are evidence
+only and require owner approval. A blocked allowlisted route is re-evaluated and switched to the
+next eligible allowlisted task-fit model in the same tier by Coordinator/Leader; if none remains,
+report the exact refusal (for example regional `HTTP 403` or budget refusal), name what cannot be
 verified, and mark `BLOCKED`.
 
 ## G5 — health, tests, safety invariants, UI AI Studio & rulebook

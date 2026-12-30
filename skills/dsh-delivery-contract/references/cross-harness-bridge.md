@@ -67,59 +67,83 @@ unique Leader session (never a non-Leader card).
    falls back to `cwd`-only creation because DSH would show that session under Ungrouped; creation
    verifies membership and returns `workspaceId`, `workspacePath`, `workspaceTitle`,
    `workspaceCreated`.
-3. **Default-deny model selection policy** (hard rule across every role/subagent/default/harness
-   route; Leader decides allowlisted routing):
-   - **Only the explicit owner-approved allowlist runs automatically**: `opencode-go/beam-contributor`,
-     `opencode-go/iceman-contributor-free` (free/$0), `opencode-go/deepseek-v4.1-flash`
-     ($0.15/$0.60 per 1M) and `opencode-go/hy4-flash` ($0.07/$0.281 per 1M); stale aliases
-     `beam-free`/`longcat-2.5-free` are **not** allowlisted;
-   - **unconditionally banned vendors** (no approval can override): Anthropic/Claude,
-     Google/Gemini and OpenAI/ChatGPT/GPT;
+3. **Tiered default-deny model selection policy** (hard rule across every role/subagent/default/harness
+   route; Coordinator/Orchestrator decides task-tiered allowlisted routing during dispatch; Leader is
+   sole human exception approver):
+   - **Only the explicit owner-approved eastern/open-weight allowlist runs automatically**:
+     `opencode-go/beam-contributor`, `opencode-go/iceman-contributor-free` (free/$0),
+     `opencode-go/deepseek-v4.1-flash` ($0.15/$0.60 per 1M) and `opencode-go/hy4-flash`
+     ($0.07/$0.281 per 1M); stale aliases `beam-free`/`longcat-2.5-free` are **not** allowlisted;
+   - **Western commercial vendors** (Anthropic/Claude, Google/Gemini, OpenAI/ChatGPT/GPT,
+     Microsoft/Copilot/Phi, Mistral, xAI/Grok, Meta/Llama, Amazon/Nova, Cohere, AI21, Perplexity)
+     are **banned by default** for every automatic route; only a named hard-task BYOK exception may
+     run after Leader-only triple UI approval;
    - **excluded provider**: `opencode-zen-free` (`dsh-opencode-free`) is always refused;
-   - **every other non-banned route** (for example `commandcode`, `qwen-token-plan`, stale aliases)
-     is `approval-required` and blocked by default; subscription-tier bypasses, missing-pricing
-     allowances, price-cap heuristics and automatic expensive fallbacks are removed;
-   - never invent prices/scores/models/free endpoints; trusted citations:
-     artificialanalysis.ai, arena.ai, openrouter.ai, benchlm.ai and configured provider
-     documentation (`opencode.ai`, `commandcode.ai`, `qwen.ai`, `qwenlm.github.io`,
-     `platform.qwen.com`); valid new evidence updates
-     `<DSH_HOME>/kflow-runs/model-routing-evidence.json`;
-   - policy config: `capabilities/model-routing.json` (version 2: banned vendors, excluded
-     providers, allowlist with pricing, approval config, task profiles, trusted sources).
-4. **Leader and Coordinator may apply allowlisted model changes** on any root role session via
-   `session_bridge_select_model({ harness?, sessionId?, provider, model, reasoningEffort?,
-   taskProfile?, rationale, benchmarkEvidence?, taskId?, inputPricePerMillion?,
-   outputPricePerMillion?, sourceUrl?, qualityScore? })`; `rationale` and cited `benchmarkEvidence`
-   (or cached evidence for that `provider/model`) are required, validated, cached and auditable.
-   Coordinator may create sessions only with allowlisted models, may apply allowlisted changes, and
-   **cannot request or approve exceptions**. Other roles are refused and must return a structured
-   `DECISION REQUEST` to Leader. Allowlisted changes are validated against the live catalog,
-   applied session-locally, read back, and written to `<DSH_HOME>/kflow-runs/model-routing-audit.jsonl`
-   + `model-routing-evidence.json` (bootstrap assignments audited too); changes never alter global
-   defaults.
-5. **Leader-only triple-approved exceptions:** a non-allowlisted, non-banned route requires Leader
-   (`kflow`) to call `session_bridge_select_model` with the named `provider`, `model`, `rationale`,
-   and a named `taskId` identifying the task/run plus known pricing. The tool shows three
-   consecutive fresh UI confirmation cards naming model, role, session, task/run, reason and
-   cost/usage impact; every card must return exact `Approve`. Any No, cancel, timeout, custom text,
-   skipped card or unavailable UI aborts with no change and no grant. Success issues a single-use
-   30-minute grant (policy hard floors: approver `kflow`, confirmations >= 3) in
-   `<DSH_HOME>/kflow-runs/model-approval-ledger.json`, audited in `model-approval-audit.jsonl`,
-   activated only after selection read-back, and enforced by the synchronous Host `llm/stream`
-   waterfall guard. The first matching stream consumes activation; only follow-up streams for the
-   exact same session/role/provider-model binding pass until expiry; reuse for another
-   session/role/model/task is refused. Banned/excluded routes, ungated routes, missing live
-   session/role or ledger errors fail closed and are audited.
-6. `session_bridge_models({ harness })` lists selectable allowlisted models/effort values plus the
-   routing policy (banned vendors, exclusions, allowlist pricing, approval rules), task profiles and
-   cached cited evidence; banned, excluded and non-allowlisted models are hidden. Leader/Coordinator
-   re-evaluate before each task/phase, on task-category changes, on failures
-   (quota/HTTP 403/context/tool), and periodically; select the best allowlisted task-fit model and
-   switch between turns unless blocked. Reasoning defaults to `"default"` unless a supported level
-   is selected. If a model fails, switch to the next allowlisted task-fit model; a non-allowlisted
-   fallback requires the separate triple approval flow. If none remains, report `BLOCKED` with exact
-   errors.
-7. **Verify and quarantine current roster:** Immediately after automatic bootstrap or manual IDs,
+   - **every other non-allowlisted route** (for example `commandcode`, `qwen-token-plan`, stale
+     aliases) is `approval-required` and blocked by default; subscription-tier bypasses,
+     missing-pricing allowances, price-cap heuristics and automatic expensive fallbacks are removed;
+   - **free-first + task tiers**: easy prefers free; free models may serve normal/hard only with
+     benchmark score >= policy threshold (default 75 normal / 85 hard; pass `qualityScore` or cited
+     evidence `scores`); normal/easy paid routes need fresh remaining per-model budget >= **$100**;
+     **$60-$99** is hard-task-only; below **$60**, unknown/stale/corrupt budget, unknown pricing,
+     over-cap price or over-task-cost estimate is blocked;
+   - **price caps**: normal **$0.50/$1.00** per 1M input/output; hard **$2.00/$5.00** per 1M;
+     per-task estimated/actual ceiling **$1.00**; unknown pricing blocked; **discounts** (`discountPercent`)
+     rank eligible models only and never promote ineligible ones;
+   - never invent prices/balances/scores/models/free endpoints; trusted citations:
+     artificialanalysis.ai, arena.ai, openrouter.ai, benchlm.ai and configured provider documentation
+     (`opencode.ai`, `commandcode.ai`, `qwen.ai`, `qwenlm.github.io`, `platform.qwen.com`); valid new
+     evidence updates `<DSH_HOME>/kflow-runs/model-routing-evidence.json`;
+   - policy config: `capabilities/model-routing.json` v3 (banned/eastern vendors, excluded providers,
+     allowlist billing classes/pricing, budgetRules, priceCaps, taskTiers, discountRules, discovery,
+     approval config, task profiles, trusted sources).
+4. **Coordinator/Orchestrator and Leader may apply allowlisted tiered model changes** on any root
+   role session via `session_bridge_select_model({ harness?, sessionId?, provider, model, taskTier?,
+   reasoningEffort?, taskProfile?, rationale, benchmarkEvidence?, qualityScore?,
+   estimatedTaskCostUsd?, discountPercent?, taskId?, inputPricePerMillion?, outputPricePerMillion?,
+   sourceUrl? })`; `rationale`, cited `benchmarkEvidence` (or cached evidence for that
+   `provider/model`) and the task-tier/budget/price checks are required. Coordinator may create
+   sessions only with allowlisted models, may select/switch allowlisted models during dispatch, and
+   **cannot request or approve non-allowlisted exceptions**. Other roles are refused and return a
+   structured `DECISION REQUEST` to Leader. Allowlisted changes are validated against the live
+   catalog, applied session-locally, read back, and written to
+   `<DSH_HOME>/kflow-runs/model-routing-audit.jsonl` + `model-routing-evidence.json` (bootstrap
+   assignments audited too); changes never alter global defaults.
+5. **Leader-only triple-approved hard-task BYOK exceptions:** a non-allowlisted route (western
+   commercial or other non-eastern/eastern route) requires Leader (`kflow`) to call
+   `session_bridge_select_model` with `taskTier: "hard"`, named `provider`, `model`, `rationale`,
+   named `taskId`, known `inputPricePerMillion`/`outputPricePerMillion` and verified remaining
+   per-model budget >= $60. Normal/easy tiers cannot request exceptions. The tool validates price
+   caps and per-task ceiling then shows three consecutive fresh UI confirmation cards naming model,
+   task tier, vendor scope, role, session, task/run, reason, cost/usage impact and budget/price
+   check; every card must return exact `Approve`. Any No, cancel, timeout, custom text, skipped
+   card or unavailable UI aborts with no change and no grant. Success issues a single-use 30-minute
+   grant (approver `kflow`, >=3 confirmations) in `<DSH_HOME>/kflow-runs/model-approval-ledger.json`,
+   audited in `model-approval-audit.jsonl`, activated only after selection read-back, and enforced
+   by the synchronous Host `llm/stream` waterfall guard. The first matching stream consumes
+   activation; only follow-up streams for the exact same session/role/provider-model binding pass
+   until expiry; reuse elsewhere is refused. Excluded/invalid routes, ungated routes, missing live
+   session/role, budget/price failure or ledger errors fail closed and are audited.
+6. **Budget and automatic discovery evidence:** budget ledger/audit live in
+   `<DSH_HOME>/kflow-runs/model-budget-ledger.json` + `model-budget-audit.jsonl`. Balance source is
+   provider API/CLI first when configured/verified, then authenticated browser dashboard or
+   owner-configured/manual values; never invent endpoints or store credentials in git. Unknown,
+   stale or corrupt budget fails closed. `scripts/model-policy-refresh.mjs` and the Host periodic
+   monitor refresh live-catalog observation and free eastern/open-weight candidates from OpenRouter
+   (after checking the pinned public-apis catalog) into `model-discovery-snapshot.json`,
+   `model-discovery-proposals.json` and `model-discovery-audit.jsonl`; they never auto-apply policy
+   or allowlist changes, which require owner/Leader approval.
+7. `session_bridge_models({ harness })` lists selectable allowlisted models/effort values with
+   billing class and budget status plus full policy (banned/eastern vendors, exclusions, allowlist
+   pricing, budget/price rules, task tiers, discount rule, discovery status, approval rules), task
+   profiles and cached cited evidence; banned, excluded and non-allowlisted models are hidden.
+   Coordinator/Leader re-evaluate before each task/phase, on task-tier/category changes, failures
+   (quota/HTTP 403/context/tool), budget/benchmark changes, and periodically; select/switch the best
+   eligible allowlisted task-fit model within the task tier. Reasoning defaults to `"default"`
+   unless a supported level is selected. If a model fails, switch to the next eligible allowlisted
+   task-fit model in the same tier; a non-allowlisted fallback requires the separate Leader
+   hard-task triple approval flow. If none remains, report `BLOCKED` with exact errors.
+8. **Verify and quarantine current roster:** Immediately after automatic bootstrap or manual IDs,
    Leader calls `session_bridge_verify_roles({ cwd, projectCode, roles: [{ agentPreset, sessionId,
    provider, model, reasoningEffort?, expectedPermission }] })`. It checks agent preset, matching
    cwd, read-only boundary for read-only roles, approved provider/model/effort, exact naming title
@@ -136,10 +160,10 @@ unique Leader session (never a non-Leader card).
    under `DSH_KFLOW_RUNS_DIR`); the result includes `audit.recorded`, `audit.path` and `audit.error`.
    Leader must cite the audit path/status, workspace IDs and quarantined/missing roles in G0 evidence
    and the LOCKED SCOPE.
-8. Only after role setup verifies does Leader ask the goal/task and run scan-informed brainstorming
+9. Only after role setup verifies does Leader ask the goal/task and run scan-informed brainstorming
    (options with recommendation, why and trade-offs); human approves the brainstorm plan before G0
    lock and Coordinator dispatch.
-9. **Only Leader may call `ask_user_question` or display any human question/approval card.** Host
+10. **Only Leader may call `ask_user_question` or display any human question/approval card.** Host
    guards hide/refuse it in non-Leader presets. Non-Leader roles return structured `DECISION REQUEST`
    messages (context, exact question, options with `[RECOMMENDED]`, recommendation/why,
    evidence/rule IDs, impact) through Coordinator; Leader decides from locked scope/rulebook/policy/

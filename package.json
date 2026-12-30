@@ -1,6 +1,6 @@
 {
   "name": "dsh-kentaur-flow",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "private": true,
   "description": "Kentaur Flow: cross-harness evidence-first multi-role pipeline with native token-saving code-graph engine, Leader, Coordinator, Designer, Deep Scan Editor (Standard Mode), Wide Scan Editor (PTC Mode), Pentester (Cybersecurity Mode), QA (EGM Mode Elephant) with Tester (Goldfish) subagent, Researcher (shared internet with Leader), Keeper Agent (Custodian Mode, project Markdown KB), Trainer (Teaching Mode), pinned public-apis catalog lookup with mandatory network-check rule, cross-harness session bridge and portable harness packages; full native plugin for DeepSeek Harness.",
   "license": "MIT",
@@ -60,7 +60,8 @@
     "check:cordis": "node scripts/build-cordis-patch.mjs --check",
     "check": "node scripts/build-cordis-patch.mjs --check && node scripts/generate-opencode-skills.mjs --check && node scripts/lint.mjs && node scripts/typecheck.mjs",
     "benchmark": "node scripts/benchmark-flow-graph.mjs",
-    "verify:harnesses": "node scripts/verify-harness-matrix.mjs"
+    "verify:harnesses": "node scripts/verify-harness-matrix.mjs",
+    "discover:models": "node scripts/model-policy-refresh.mjs"
   },
   "dsh": {
     "bundle": {

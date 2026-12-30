@@ -20,6 +20,7 @@ import path from 'node:path'
 
 import { resolveKflowRunsRoot } from './role-audit.js'
 import { approvalPolicyFor, classifyModelRoute, loadModelRoutingPolicy } from './model-policy.js'
+import { evaluateTaskModelPolicy, resolveTaskTier } from './model-budget.js'
 import { redactSecrets } from '../opencode-kentaur-flow/src/secret-patterns.js'
 
 export const MODEL_APPROVAL_LEDGER_FILENAME = 'model-approval-ledger.json'
@@ -161,6 +162,11 @@ export function issueModelApprovalGrantSync(bindingInput, {
   reason = '',
   approvedBy = 'kflow',
   confirmations = 0,
+  taskTier = undefined,
+  inputPricePerMillion = undefined,
+  outputPricePerMillion = undefined,
+  estimatedTaskCostUsd = undefined,
+  qualityScore = undefined,
   env = process.env,
   fsImpl = fs,
   policy = loadModelRoutingPolicy(),
@@ -182,6 +188,23 @@ export function issueModelApprovalGrantSync(bindingInput, {
   if (routeClassification.status !== 'approval-required') {
     throw new Error(`model exception grant cannot be issued for ${binding.provider}/${binding.model}: ${routeClassification.policyReason}`)
   }
+  const tier = resolveTaskTier(taskTier ?? bindingInput?.taskTier, policy)
+  if (tier === null) throw new Error('model exception grant requires a valid taskTier (easy, normal or hard)')
+  if (routeClassification.hardOnly && tier !== 'hard') {
+    throw new Error(`${binding.provider}/${binding.model} is western/non-eastern and requires a hard-task BYOK exception; taskTier must be hard (got ${tier})`)
+  }
+  const eligibility = evaluateTaskModelPolicy({
+    provider: binding.provider,
+    model: binding.model,
+    taskTier: tier,
+    inputPricePerMillion,
+    outputPricePerMillion,
+    estimatedTaskCostUsd,
+    qualityScore,
+  }, { policy, env, fsImpl, now })
+  if (!eligibility.ok) {
+    throw new Error(`model exception refused by budget/pricing policy for ${binding.provider}/${binding.model}: ${eligibility.reason}`)
+  }
   const cleanReason = typeof reason === 'string' ? reason.trim() : ''
   if (cleanReason === '') throw new Error('model exception grant requires a reason')
   const ledger = readLedger(env, fsImpl)
@@ -192,6 +215,14 @@ export function issueModelApprovalGrantSync(bindingInput, {
     id: `mg-${randomUUID()}`,
     status: 'issued',
     ...binding,
+    taskTier: tier,
+    pricing: {
+      inputPerMillionUsd: eligibility.budget?.pricing?.inputPerMillionUsd ?? null,
+      outputPerMillionUsd: eligibility.budget?.pricing?.outputPerMillionUsd ?? null,
+      estimatedTaskCostUsd: eligibility.budget?.estimatedTaskCostUsd ?? null,
+    },
+    remainingBudgetUsd: eligibility.budget?.remainingUsd ?? null,
+    budgetSource: eligibility.budget?.budgetSource ?? null,
     reason: cleanReason.slice(0, 2000),
     approvedBy,
     confirmations: Number(confirmations),
@@ -214,6 +245,10 @@ export function issueModelApprovalGrantSync(bindingInput, {
     role: grant.role,
     sessionId: grant.sessionId,
     taskId: grant.taskId,
+    taskTier: grant.taskTier,
+    pricing: grant.pricing,
+    remainingBudgetUsd: grant.remainingBudgetUsd,
+    budgetSource: grant.budgetSource,
     reason: grant.reason,
     approvedBy: grant.approvedBy,
     confirmations: grant.confirmations,

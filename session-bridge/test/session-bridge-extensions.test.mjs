@@ -23,6 +23,7 @@ import {
   redactSecrets,
 } from '../tools.js'
 import { listModelApprovalGrants } from '../model-approval-ledger.js'
+import { setModelBudgetEntry } from '../model-budget.js'
 
 const SELF_EXEC = { signal: new AbortController().signal, agent: { id: 'sess-self', session: { id: 'sess-self' }, ctx: {} } }
 const MOCK_SECRET = ['sk', 'bridgeextensionsecret1234567890'].join('-')
@@ -39,6 +40,13 @@ beforeEach(async () => {
   previousAuditDir = process.env.DSH_KFLOW_RUNS_DIR
   auditRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'kflow-bridge-audit-'))
   process.env.DSH_KFLOW_RUNS_DIR = auditRoot
+  const budgetEnv = { ...process.env, DSH_KFLOW_RUNS_DIR: auditRoot }
+  for (const [provider, model] of [
+    ['opencode-go', 'deepseek-v4.1-flash'], ['opencode-go', 'hy4-flash'], ['opencode-go', 'extra-model'],
+    ['vendor-a', 'model-x'], ['vendor-a', 'model-y'],
+  ]) {
+    setModelBudgetEntry(provider, model, { remainingUsd: 100, totalUsd: 100, env: budgetEnv })
+  }
 })
 afterEach(async () => {
   if (previousAuditDir === undefined) delete process.env.DSH_KFLOW_RUNS_DIR
@@ -652,16 +660,22 @@ describe('session_bridge_models and session_bridge_select_model', () => {
     assert.equal(result.defaultReasoningEffort, 'max')
     assert.equal(result.groups.length, 1)
     assert.equal(result.groups[0].id, 'opencode-go')
-    assert.equal(result.groups[0].paidPlanProvider, false)
-    assert.equal(result.groups[0].plan, null)
+    assert.equal(result.groups[0].paidPlanProvider, true)
+    assert.equal(result.groups[0].plan, 'owner-approved-plan')
     assert.deepEqual(result.groups[0].models.map((model) => model.id), ['deepseek-v4.1-flash', 'hy4-flash', 'beam-contributor'])
     assert.equal(result.groups[0].models[0].freeHint, false)
     assert.equal(result.groups[0].models[0].tier, 'low-cost')
+    assert.equal(result.groups[0].models[0].billingClass, 'plan')
     assert.equal(result.groups[0].models[0].ownerApproved, true)
+    assert.equal(result.groups[0].models[0].budgetStatus, 'normal-eligible')
+    assert.equal(result.groups[0].models[0].remainingBudgetUsd, 100)
     assert.equal(result.groups[0].models[1].freeHint, false)
     assert.equal(result.groups[0].models[1].tier, 'low-cost')
+    assert.equal(result.groups[0].models[1].budgetStatus, 'normal-eligible')
     assert.equal(result.groups[0].models[2].freeHint, true)
     assert.equal(result.groups[0].models[2].tier, 'free')
+    assert.equal(result.groups[0].models[2].billingClass, 'free')
+    assert.equal(result.groups[0].models[2].budgetStatus, 'free')
     assert.deepEqual(result.groups[0].models[0].reasoningEfforts, ['max', 'high'])
     assert.equal(result.groups[0].models[0].defaultReasoningEffort, 'max')
     assert.deepEqual(result.groups[0].models[1].reasoningEfforts, [])
@@ -669,7 +683,12 @@ describe('session_bridge_models and session_bridge_select_model', () => {
     assert.deepEqual(result.failures, [{ id: 'broken', name: 'Broken Provider', message: 'HTTP 403' }])
     assert.equal(result.routingPolicy.costCapUsdPerMillionInputOrOutput, undefined)
     assert.equal(result.routingPolicy.paidSubscriptionProviders, undefined)
+    assert.equal(result.routingPolicy.version, 3)
     assert.equal(result.routingPolicy.defaultDeny, true)
+    assert.equal(result.routingPolicy.budgetRules.normalMinRemainingUsd, 100)
+    assert.equal(result.routingPolicy.budgetRules.hardMinRemainingUsd, 60)
+    assert.equal(result.routingPolicy.priceCaps.normal.inputPerMillionUsd, 0.5)
+    assert.equal(result.routingPolicy.priceCaps.perTaskUsd, 1)
     assert.equal(result.routingPolicy.approval.confirmations, 3)
     assert.equal(result.routingPolicy.approval.approverPreset, 'kflow')
     assert.match(result.routingPolicy.excludedProviders['opencode-zen-free'], /Free-router/)
@@ -677,6 +696,7 @@ describe('session_bridge_models and session_bridge_select_model', () => {
     assert.ok(result.routingPolicy.benchmarkSources.includes('artificialanalysis.ai'))
     assert.ok(result.routingPolicy.providerDocSources.includes('opencode.ai'))
     assert.deepEqual(result.cachedEvidence, [])
+    assert.equal(result.discovery.autoApplyPolicyChanges, false)
     assert.equal(calls.modelCatalog.length, 1)
     await assert.rejects(
       tools.session_bridge_models.execute({}, { signal: new AbortController().signal }),
@@ -817,7 +837,7 @@ describe('session_bridge_models and session_bridge_select_model', () => {
       [{ provider: 'opencode-go', model: 'deepseek-v4.1-flash', rationale: 'fit' }, /benchmarkEvidence/],
       [{ provider: 'opencode-go', model: 'beam-contributor', rationale: 'fit', taskProfile: 'nonexistent-profile', benchmarkEvidence: [EVIDENCE] }, /unknown taskProfile/],
       [{ provider: 'opencode-zen-free', model: 'router-free', isFree: true, rationale: 'fit', benchmarkEvidence: [EVIDENCE] }, /excluded from KFlow routing/],
-      [{ provider: 'opencode-go', model: 'gemini-4-argon', rationale: 'fit', benchmarkEvidence: [EVIDENCE] }, /unconditionally banned/],
+      [{ provider: 'opencode-go', model: 'gemini-4-argon', rationale: 'fit', benchmarkEvidence: [EVIDENCE] }, /taskId is required/],
       [{ provider: 'opencode-go', model: 'beam-contributor', rationale: 'fit', benchmarkEvidence: [{ sourceUrl: 'https://untrusted.example/model', summary: 'bad' }] }, /not a trusted benchmark source/],
       [{ provider: 'opencode-go', model: 'beam-contributor', rationale: `leak ${MOCK_SECRET}`, benchmarkEvidence: [EVIDENCE] }, /secret-shaped/],
       [{ provider: 'opencode-go', model: 'beam-contributor', rationale: 'fit', benchmarkEvidence: [{ sourceUrl: 'https://openrouter.ai/models/x', summary: `token ${MOCK_SECRET}` }] }, /secret-shaped/],
@@ -922,10 +942,11 @@ describe('session_bridge_models and session_bridge_select_model', () => {
     const result = await tools.session_bridge_select_model.execute({
       provider: 'opencode-go',
       model: 'extra-model',
+      taskTier: 'hard',
       rationale: 'Leader needs a non-allowlisted model for one named task',
       benchmarkEvidence: [EVIDENCE],
-      inputPricePerMillion: 3,
-      outputPricePerMillion: 15,
+      inputPricePerMillion: 1,
+      outputPricePerMillion: 4,
       taskId: 'run-leader-1',
     }, execFor('sess-self', 'kflow'))
     assert.equal(result.modelApproval.required, true)
@@ -936,7 +957,7 @@ describe('session_bridge_models and session_bridge_select_model', () => {
     assert.match(result.modelApproval.grantId, /^mg-/)
     assert.equal(result.policyStatus, 'approval-required')
     assert.equal(result.tier, 'exception')
-    assert.match(result.modelApproval.costImpact, /input \$3 \/ 1M tokens, output \$15 \/ 1M tokens/)
+    assert.match(result.modelApproval.costImpact, /input \$1 \/ 1M tokens, output \$4 \/ 1M tokens/)
     assert.equal(questions.calls.length, 3)
     for (const [index, request] of questions.calls.entries()) {
       assert.equal(request.agent.id, 'sess-self')
@@ -946,8 +967,8 @@ describe('session_bridge_models and session_bridge_select_model', () => {
       assert.match(request.questions[0].question, /Role: kflow/)
       assert.match(request.questions[0].question, /Task\/run: run-leader-1/)
       assert.match(request.questions[0].question, /Reason: Leader needs a non-allowlisted model for one named task/)
-      assert.match(request.questions[0].question, /Cost\/usage impact: input \$3 \/ 1M tokens, output \$15 \/ 1M tokens/)
-      assert.match(request.questions[0].question, /single-use exception bound to this named model, role, session and task\/run for 30 minutes/)
+      assert.match(request.questions[0].question, /Cost\/usage impact: input \$1 \/ 1M tokens, output \$4 \/ 1M tokens/)
+      assert.match(request.questions[0].question, /single-use exception bound to this named model, task tier, role, session and task\/run for 30 minutes/)
       assert.deepEqual(request.questions[0].options.map((option) => option.label), ['Approve', 'No'])
     }
     assert.equal(calls.modelSelect.length, 1)
@@ -981,8 +1002,11 @@ describe('session_bridge_models and session_bridge_select_model', () => {
     const baseArgs = {
       provider: 'opencode-go',
       model: 'extra-model',
+      taskTier: 'hard',
       rationale: 'one named exception',
       benchmarkEvidence: [EVIDENCE],
+      inputPricePerMillion: 1,
+      outputPricePerMillion: 4,
       taskId: 'run-abort-1',
     }
     const scenarios = [
@@ -1064,7 +1088,7 @@ describe('session_bridge_models and session_bridge_select_model', () => {
       tools.session_bridge_select_model.execute({
         provider: 'opencode-go', model: 'gemini-4-argon', rationale: 'banned attempt', benchmarkEvidence: [EVIDENCE], taskId: 'run-banned',
       }, leader),
-      (error) => error instanceof ToolInputError && /unconditionally banned/.test(error.message),
+      (error) => error instanceof ToolInputError && /hard-task BYOK exception/.test(error.message),
     )
     await assert.rejects(
       tools.session_bridge_select_model.execute({
@@ -1101,8 +1125,11 @@ describe('session_bridge_models and session_bridge_select_model', () => {
         sessionId: 'opd-target',
         provider: 'vendor-a',
         model: 'model-x',
+        taskTier: 'hard',
         rationale: 'approved exception then host rejects',
         benchmarkEvidence: [EVIDENCE],
+        inputPricePerMillion: 1,
+        outputPricePerMillion: 4,
         taskId: 'task-fail-1',
       }, execFor('sess-self', 'kflow')),
       (error) => error instanceof ToolInputError && /host apply rejected/.test(error.message),
@@ -1650,7 +1677,7 @@ describe('cross-harness bridge, naming and model governance', () => {
     assert.equal(questions.calls.length, 0, 'Coordinator is refused before any approval prompt')
 
     const leaderSelected = await tools.session_bridge_select_model.execute({
-      harness: 'opencode', sessionId: 'opd-target', provider: 'vendor-a', model: 'model-x', reasoningEffort: 'high',
+      harness: 'opencode', sessionId: 'opd-target', provider: 'vendor-a', model: 'model-x', reasoningEffort: 'high', taskTier: 'hard',
       rationale: 'Leader requests a named exception for deep editor work',
       benchmarkEvidence: [{
         sourceUrl: 'https://opencode.ai/docs/',

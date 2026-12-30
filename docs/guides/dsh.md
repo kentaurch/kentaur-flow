@@ -66,19 +66,28 @@ New KFlow conversations call `kflow_preflight` and `kflow_workspace_context` aut
 and confirm the detected workspace, canonicalize the Leader session title to
 `(Harness Code) - (Project Code): Leader` (for example `DSH - KE01: Leader`), and choose automatic
 role-session provisioning or manual session IDs. One batch approval card in automatic mode approves
-**creating role sessions only**; Leader selects only owner-approved allowlisted task-fit models
-automatically with cited benchmark/provider-doc evidence (`opencode-go` `beam-contributor`,
-`iceman-contributor-free`, `deepseek-v4.1-flash`, `hy4-flash`; Anthropic/Claude, Google/Gemini and
-OpenAI/ChatGPT/GPT unconditionally banned; `opencode-zen-free` excluded; every other route
-default-denied) and applies/audits them without asking human model-choice questions. A
-non-allowlisted exception requires Leader-only triple human confirmation (three fresh cards with
-reason and cost/usage impact, named model + role + session + `taskId`, single-use 30-minute grant in
-`model-approval-ledger.json`, audited in `model-approval-audit.jsonl`, enforced by the Host
-`llm/stream` guard). DSH role sessions are created via `workspaceId` inside the resolved workspace
-(auto-created when missing), and verification repairs valid ungrouped current-roster sessions by
-attaching them to the matching workspace; nothing falls back to Ungrouped. Each verification writes
-a durable audit record under `kflow-runs/role-verification-audit.jsonl`; allowlisted model decisions
-are audited under `kflow-runs/model-routing-audit.jsonl` + `model-routing-evidence.json`. Then KFlow
+**creating role sessions only**; Leader selects only owner-approved eastern/open-weight allowlisted
+task-fit models automatically with cited benchmark/provider-doc evidence (`opencode-go`
+`beam-contributor`, `iceman-contributor-free`, `deepseek-v4.1-flash`, `hy4-flash`; western
+commercial vendors including Anthropic/Claude, Google/Gemini, OpenAI/ChatGPT/GPT, Microsoft, Mistral
+and xAI banned by default for automatic use; `opencode-zen-free` excluded; every other route
+default-denied). Free models are preferred; task tiers enforce benchmark thresholds (75/85 for free
+normal/hard), remaining per-model budget ($100 normal, $60-$99 hard-only, below $60 blocked),
+price caps ($0.50/$1 normal, $2/$5 hard per 1M; $1 per task) and ranking-only discounts; unknown or
+stale budget/pricing is blocked. Coordinator (`orchestrator`) and Leader may select/switch
+allowlisted models during dispatch within that tier/budget/price policy; Coordinator cannot request
+or approve exceptions. A non-allowlisted/western hard-task BYOK exception requires Leader-only
+triple human confirmation (three fresh cards with task tier, reason, cost/usage impact, budget/price
+check, named model + role + session + `taskId`, known pricing and >= $60 verified budget), a
+single-use 30-minute grant in `model-approval-ledger.json`, audited in
+`model-approval-audit.jsonl`, and Host `llm/stream` guard enforcement. DSH role sessions are created
+via `workspaceId` inside the resolved workspace (auto-created when missing), and verification
+repairs valid ungrouped current-roster sessions by attaching them to the matching workspace; nothing
+falls back to Ungrouped. Each verification writes a durable audit record under
+`kflow-runs/role-verification-audit.jsonl`; allowlisted model decisions are audited under
+`kflow-runs/model-routing-audit.jsonl` + `model-routing-evidence.json`; budget ledger/audit under
+`model-budget-ledger.json` + `model-budget-audit.jsonl`; discovery proposals under
+`model-discovery-snapshot.json` / `model-discovery-proposals.json` (never auto-applied). Then KFlow
 asks the goal and runs the approved scan-informed brainstorm before G0 and Coordinator dispatch.
 
 Only Leader (`kflow`) is the human interface: only Leader may call `ask_user_question` or display
@@ -115,13 +124,17 @@ Leader session; Playwright target approval is Leader-only direct approval with n
   or paste secrets. If the catalog is unavailable or has no match, record the exact error and
   report the external data need `BLOCKED`. Local file/edit/local-shell/todo/image/Playwright tools
   do not require this check.
-- **Default-deny model routing:** `capabilities/model-routing.json`, `session_bridge_models`,
-  `session_bridge_select_model` (Leader/Coordinator apply allowlisted routes with cited evidence,
-  read-back and audit), Leader-only triple UI approval for non-allowlisted exceptions, shared
-  `model-approval-ledger.json` + `model-approval-audit.jsonl`, Host `llm/stream` stream guard, and
-  `model-routing-audit.jsonl`/`model-routing-evidence.json`. Banned Anthropic/Claude,
-  Google/Gemini and OpenAI/ChatGPT/GPT routes are always refused; `opencode-zen-free` is excluded;
-  Coordinator cannot request or approve exceptions.
+- **Tiered default-deny model routing:** `capabilities/model-routing.json` v3, `session_bridge_models`,
+  `session_bridge_select_model` (Coordinator/Leader apply allowlisted eastern/open-weight routes
+  with tier/budget/benchmark/price checks, cited evidence, read-back and audit), Leader-only triple
+  UI approval for hard-task BYOK exceptions, shared `model-approval-ledger.json` +
+  `model-approval-audit.jsonl`, Host `llm/stream` stream guard with budget/price checks, and
+  `model-routing-audit.jsonl`/`model-routing-evidence.json`. Budget state/audit lives in
+  `model-budget-ledger.json` + `model-budget-audit.jsonl`; automatic discovery evidence/proposals
+  live in `model-discovery-snapshot.json`, `model-discovery-proposals.json` and
+  `model-discovery-audit.jsonl` (`scripts/model-policy-refresh.mjs`, never auto-applied). Western
+  commercial vendors are banned by default; `opencode-zen-free` is excluded; Coordinator cannot
+  request or approve exceptions.
 - **Keyless web search fallback:** when built-in DeepSeek/Command Code search providers fail
   with balance or credit errors, the bundle mounts `dsh-kflow-web-search` (`kflow-public-search`)
   and the profile can pin `web.searchProvider: kflow-public-search` while keeping

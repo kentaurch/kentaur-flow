@@ -1,3 +1,29 @@
+function qualityScoreFromEvidence({ qualityScore, evidenceEntries = [], cached = null }) {
+  if (qualityScore !== undefined && qualityScore !== null && qualityScore !== '') {
+    const n = Number(qualityScore)
+    if (Number.isFinite(n)) return n
+  }
+  const sources = [
+    ...(Array.isArray(evidenceEntries) ? evidenceEntries : []),
+    ...(Array.isArray(cached?.sources) ? cached.sources : []),
+  ]
+  const scores = []
+  for (const entry of sources) {
+    if (entry?.scores && typeof entry.scores === 'object') {
+      for (const value of Object.values(entry.scores)) {
+        const n = Number(value)
+        if (Number.isFinite(n)) scores.push(n)
+      }
+    }
+  }
+  if (scores.length > 0) return scores.reduce((sum, value) => sum + value, 0) / scores.length
+  if (cached?.scores && typeof cached.scores === 'object') {
+    const values = Object.values(cached.scores).map(Number).filter(Number.isFinite)
+    if (values.length > 0) return values.reduce((sum, value) => sum + value, 0) / values.length
+  }
+  return null
+}
+
 /** Require three consecutive fresh Leader UI confirmations for one named model exception. */
 async function requestTripleModelApproval(context, exec, {
   provider,
@@ -5,8 +31,11 @@ async function requestTripleModelApproval(context, exec, {
   role,
   sessionId,
   taskId,
+  taskTier,
   reason,
   costImpact,
+  budget,
+  classification,
   policy,
   env,
 }) {
@@ -16,9 +45,12 @@ async function requestTripleModelApproval(context, exec, {
     `Role: ${role}`,
     `Target session: ${sessionId}`,
     `Task/run: ${taskId}`,
+    `Task tier: ${taskTier}`,
+    `Vendor scope: ${classification?.westernVendor ? 'western commercial BYOK' : classification?.easternVendor ? 'eastern/open-weight exception' : 'non-eastern BYOK exception'}`,
     `Reason: ${reason}`,
     `Cost/usage impact: ${costImpact}`,
-    `Scope: single-use exception bound to this named model, role, session and task/run for ${approval.ttlMinutes} minutes; no global default, allowlist or policy change.`,
+    `Budget/price check: ${budget?.reason ?? 'not verified'}`,
+    `Scope: single-use exception bound to this named model, task tier, role, session and task/run for ${approval.ttlMinutes} minutes; no global default, allowlist or policy change.`,
     `Approval authority: Leader (${approval.approverPreset}) only; any No, cancel, timeout, custom text, skipped card or non-exact answer aborts with no model change.`,
   ]
   context.appendModelApprovalAudit({
@@ -28,8 +60,12 @@ async function requestTripleModelApproval(context, exec, {
     role,
     sessionId,
     taskId,
+    taskTier,
     reason,
     costImpact,
+    budgetStatus: budget?.status ?? null,
+    remainingBudgetUsd: budget?.remainingUsd ?? null,
+    priceCaps: budget?.caps ?? null,
     confirmationsRequired: approval.confirmations,
     ttlMinutes: approval.ttlMinutes,
   }, { env })
@@ -142,7 +178,9 @@ export function createDiscoveryTools(context) {
     createExternalAdapters,
     deps,
     dshAdapter,
+    evaluateModelBudget,
     evaluateModelCandidate,
+    evaluateTaskModelPolicy,
     evidenceKeyFor,
     externalAdapters,
     extractEvidenceRecord,
@@ -157,6 +195,7 @@ export function createDiscoveryTools(context) {
     loadModelRoutingPolicy,
     log,
     modelFreeHint,
+    modelBudgetStatus,
     modelUsageCostImpact,
     normalizeBenchmarkEvidence,
     normalizeCwd,
@@ -172,6 +211,7 @@ export function createDiscoveryTools(context) {
     projectionValues,
     providerPolicyFor,
     randomUUID,
+    readModelDiscoveryState,
     readModelRoutingEvidence,
     readModelSelection,
     redactSecrets,
@@ -180,6 +220,7 @@ export function createDiscoveryTools(context) {
     renderRow,
     requireNonEmptyString,
     resolveAgentRecord,
+    resolveTaskTier,
     resolveAncestorForQuestion,
     resolveProjectCode,
     resolveSelectableAgent,
@@ -513,11 +554,15 @@ export function createDiscoveryTools(context) {
           if (!classification.ok) {
             if (classification.status === 'approval-required') {
               throw new ToolInputError(
-                `model route ${provider}/${model} is not on the owner-approved allowlist; Coordinator cannot create or approve non-allowlisted model exceptions. ` +
-                  'Create the session with an allowlisted model and have Leader use session_bridge_select_model with triple human approval if an exception is truly required; no session was created.',
+                `model route ${provider}/${model} is not on the owner-approved allowlist (${classification.policyReason}); Coordinator cannot create or approve non-allowlisted model exceptions. ` +
+                  'Create the session with an allowlisted model and have Leader use session_bridge_select_model with triple human approval for a hard-task BYOK exception if truly required; no session was created.',
               )
             }
             throw new ToolInputError(`model policy refused ${provider}/${model}: ${classification.policyReason}; no session was created`)
+          }
+          const budgetCheck = evaluateModelBudget({ provider, model, taskTier: 'hard' }, { policy: routePolicy, env: deps?.env ?? process.env })
+          if (!budgetCheck.ok) {
+            throw new ToolInputError(`model route ${provider}/${model} refused by budget/price policy: ${budgetCheck.reason}; no session was created`)
           }
           await validateModelSelection(provider, model, reasoningEffort, adapter, exec.signal)
         }
@@ -728,10 +773,10 @@ export function createDiscoveryTools(context) {
     {
       name: 'session_bridge_models',
       description:
-        'List selectable owner-approved allowlisted AI models grouped by provider with reasoning effort ids for a harness, plus the default-deny KFlow routing policy ' +
-        '(hard banned vendors, excluded providers, explicit allowlist with pricing, Leader-only triple-approval exception rules, task profiles and benchmark sources) and cached cited evidence. ' +
+        'List selectable owner-approved allowlisted eastern/open-weight AI models grouped by provider with reasoning effort ids for a harness, plus the default-deny tiered KFlow policy ' +
+        '(western banned vendors, excluded providers, explicit allowlist with pricing/billing class, remaining budget status, task tiers, price caps, discount rules, Leader-only hard-task triple-approval exception rules, task profiles and benchmark sources) and cached cited evidence. ' +
         'Banned, excluded and non-allowlisted models are omitted from the selectable catalog. Optional harness defaults to dsh. ' +
-        'Leader uses this catalog plus live benchmark research to choose the best allowlisted model per task/session; any non-allowlisted exception requires session_bridge_select_model with three fresh human confirmations.',
+        'Coordinator/Orchestrator uses this catalog plus benchmark/budget evidence to choose/switch the best allowlisted model per task; non-allowlisted/western hard-task exceptions require Leader-only triple approval via session_bridge_select_model.',
       parameters: {
         type: 'object',
         properties: {
@@ -770,9 +815,13 @@ export function createDiscoveryTools(context) {
                         defaultReasoningEffort: { oneOf: [{ type: 'string' }, { type: 'null' }] },
                         freeHint: { type: 'boolean' },
                         tier: { type: 'string' },
+                        billingClass: { type: 'string' },
                         ownerApproved: { type: 'boolean' },
+                        remainingBudgetUsd: { oneOf: [{ type: 'number' }, { type: 'null' }] },
+                        budgetStatus: { type: 'string' },
+                        budgetSource: { oneOf: [{ type: 'string' }, { type: 'null' }] },
                       },
-                      required: ['id', 'name', 'reasoningEfforts', 'defaultReasoningEffort', 'freeHint', 'tier', 'ownerApproved'],
+                      required: ['id', 'name', 'reasoningEfforts', 'defaultReasoningEffort', 'freeHint', 'tier', 'billingClass', 'ownerApproved', 'remainingBudgetUsd', 'budgetStatus', 'budgetSource'],
                       additionalProperties: false,
                     },
                   },
@@ -811,20 +860,34 @@ export function createDiscoveryTools(context) {
                 additionalProperties: false,
               },
             },
+            discovery: {
+              type: 'object',
+              properties: {
+                checkedAt: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                freeCandidateCount: { type: 'integer' },
+                budgetWarningCount: { type: 'integer' },
+                autoApplyPolicyChanges: { type: 'boolean' },
+              },
+              required: ['checkedAt', 'freeCandidateCount', 'budgetWarningCount', 'autoApplyPolicyChanges'],
+              additionalProperties: false,
+            },
           },
-          required: ['defaultProvider', 'defaultModel', 'defaultReasoningEffort', 'groups', 'failures', 'routingPolicy', 'cachedEvidence'],
+          required: ['defaultProvider', 'defaultModel', 'defaultReasoningEffort', 'groups', 'failures', 'routingPolicy', 'cachedEvidence', 'discovery'],
           additionalProperties: false,
         },
         render(_args, value) {
+          const budget = value.routingPolicy?.budgetRules ?? {}
+          const caps = value.routingPolicy?.priceCaps ?? {}
           const lines = [
             `Default: ${value.defaultProvider === null ? '(not allowlisted — blocked until an allowlisted model is selected)' : `${value.defaultProvider}/${value.defaultModel}${value.defaultReasoningEffort ? `:${value.defaultReasoningEffort}` : ''}`}`,
-            `Policy: default-deny allowlist only; banned vendors: ${(value.routingPolicy?.bannedVendors ?? []).map((vendor) => vendor.label).join(', ') || 'configured'}; excluded providers: ${Object.keys(value.routingPolicy?.excludedProviders ?? {}).join(', ') || 'none'}; non-allowlisted routes require Leader-only triple human approval (${value.routingPolicy?.approval?.confirmations ?? 3} confirmations, TTL ${value.routingPolicy?.approval?.ttlMinutes ?? 30}m, single-use).`,
+            `Policy: default-deny; free-first; eastern/open-weight allowlist only; western commercial banned by default (Leader-only triple-approval hard-task BYOK exception only); excluded providers: ${Object.keys(value.routingPolicy?.excludedProviders ?? {}).join(', ') || 'none'}; budgets: normal >= $${budget.normalMinRemainingUsd ?? 100}, hard >= $${budget.hardMinRemainingUsd ?? 60} remaining per model; price caps normal $${caps.normal?.inputPerMillionUsd ?? 0.5}/$${caps.normal?.outputPerMillionUsd ?? 1}/1M, hard $${caps.hard?.inputPerMillionUsd ?? 2}/$${caps.hard?.outputPerMillionUsd ?? 5}/1M, per-task <= $${caps.perTaskUsd ?? 1}; discounts rank eligible models only; unknown/stale budget or pricing blocked.`,
           ]
           for (const group of value.groups) {
             lines.push(`${group.name} (${group.id}) [owner-approved allowlist]:`)
             for (const model of group.models) {
               const efforts = model.reasoningEfforts.length > 0 ? ` [efforts: ${model.reasoningEfforts.join(', ')}${model.defaultReasoningEffort ? `; default ${model.defaultReasoningEffort}` : ''}]` : ''
-              lines.push(`- ${group.id}/${model.id} — ${model.name} [${model.tier}${model.freeHint ? ', zero-cost' : ''}]${efforts}`)
+              const remaining = model.remainingBudgetUsd === null ? 'n/a' : `$${model.remainingBudgetUsd}`
+              lines.push(`- ${group.id}/${model.id} — ${model.name} [${model.tier}/${model.billingClass}${model.freeHint ? ', zero-cost' : ''}] budget=${remaining} status=${model.budgetStatus}${model.budgetSource ? ` source=${model.budgetSource}` : ''}${efforts}`)
             }
           }
           for (const failure of value.failures) lines.push(`! ${failure.id}: ${failure.message}`)
@@ -848,6 +911,12 @@ export function createDiscoveryTools(context) {
         }
         const policy = loadModelRoutingPolicy()
         const env = deps?.env ?? process.env
+        let discoveryState = { snapshot: null, proposals: null }
+        try {
+          discoveryState = readModelDiscoveryState({ env })
+        } catch {
+          discoveryState = { snapshot: null, proposals: null }
+        }
         let cachedEvidence = []
         try {
           const stale = await readModelRoutingEvidence({ env, limit: 20 })
@@ -878,6 +947,7 @@ export function createDiscoveryTools(context) {
             const modelId = String(model.id)
             const classification = classifyModelRoute({ provider: providerId, model: modelId }, { policy })
             if (!classification.ok) continue
+            const budgetInfo = modelBudgetStatus(providerId, modelId, { policy, env })
             models.push({
               id: modelId,
               name: String(model.name ?? modelId),
@@ -887,7 +957,11 @@ export function createDiscoveryTools(context) {
                 : typeof model.defaultReasoningEffort === 'string' ? model.defaultReasoningEffort : null,
               freeHint: modelFreeHint(providerId, modelId, policy),
               tier: classification.tier,
+              billingClass: classification.billingClass ?? (classification.tier === 'free' ? 'free' : 'plan'),
               ownerApproved: true,
+              remainingBudgetUsd: budgetInfo.remainingUsd,
+              budgetStatus: budgetInfo.status,
+              budgetSource: budgetInfo.source,
             })
           }
           if (models.length === 0) continue
@@ -896,8 +970,8 @@ export function createDiscoveryTools(context) {
             name: String(group.name ?? providerId),
             excluded: providerInfo.excluded === true,
             excludedReason: providerInfo.excluded ? providerInfo.exclusionReason : null,
-            paidPlanProvider: false,
-            plan: null,
+            paidPlanProvider: models.some((model) => model.billingClass === 'plan'),
+            plan: models.some((model) => model.billingClass === 'plan') ? 'owner-approved-plan' : null,
             models,
           })
         }
@@ -915,6 +989,12 @@ export function createDiscoveryTools(context) {
           })),
           routingPolicy: routingPolicySummary(policy),
           cachedEvidence,
+          discovery: {
+            checkedAt: typeof discoveryState.snapshot?.checkedAt === 'string' ? discoveryState.snapshot.checkedAt : null,
+            freeCandidateCount: Array.isArray(discoveryState.proposals?.addFreeModels) ? discoveryState.proposals.addFreeModels.length : 0,
+            budgetWarningCount: Array.isArray(discoveryState.proposals?.budgetWarnings) ? discoveryState.proposals.budgetWarnings.length : 0,
+            autoApplyPolicyChanges: false,
+          },
         }
       },
     },
@@ -924,13 +1004,14 @@ export function createDiscoveryTools(context) {
       name: 'session_bridge_select_model',
       description:
         'Change an AI model and optional reasoning effort for any root role session (or self) on a harness. ' +
-        'Leader (kflow) and Coordinator (orchestrator) may apply owner-approved allowlisted models directly with no human prompt. ' +
-        'Anthropic/Claude, Google/Gemini and OpenAI/ChatGPT/GPT vendors are unconditionally banned; excluded providers are refused; ' +
-        'every non-allowlisted route is default-denied and requires Leader-only three consecutive fresh UI confirmations for one named model + target role + task/run, ' +
+        'Coordinator (orchestrator) may select/switch owner-approved allowlisted eastern/open-weight models during task dispatch within the easy/normal/hard tier, budget, benchmark and price-cap policy; Leader may do the same. ' +
+        'Free models are preferred; free models need a passing benchmark score for normal/hard tasks; normal tasks require >= $100 remaining per-model budget; $60-$99 is hard-task-only; below $60, unknown/stale budget, unknown pricing or over-cap price is blocked; discounts rank eligible models only. ' +
+        'Western commercial vendors (Anthropic/Claude, Google/Gemini, OpenAI/ChatGPT, Microsoft, Mistral, xAI, Meta/Llama, Amazon, Cohere, AI21, Perplexity) are banned by default; excluded providers are refused. ' +
+        'Every non-allowlisted route is default-denied and requires Leader-only three consecutive fresh UI confirmations for one named hard-task BYOK exception + target role + task/run, ' +
         'followed by a single-use expiring approval grant stored in the shared ledger and enforced by the Host llm/stream guard. ' +
-        'Coordinator cannot approve or create exceptions. All changes are session-local (never global default), validated against the live catalog and allowlist, ' +
+        'Coordinator cannot approve or create exceptions. All changes are session-local (never global default), validated against the live catalog and policy, ' +
         'verified by model-selection read-back, and recorded in the model-routing audit ledger with rationale and cited benchmark evidence. ' +
-        'Use session_bridge_models first for valid allowlisted ids.',
+        'Use session_bridge_models first for valid allowlisted ids and current budget status.',
       parameters: {
         type: 'object',
         properties: {
@@ -940,8 +1021,9 @@ export function createDiscoveryTools(context) {
           model: { type: 'string', minLength: 1, description: 'Model id under the provider.' },
           reasoningEffort: { type: 'string', description: 'Optional supported reasoning effort id for that model.' },
           taskProfile: { type: 'string', description: 'Optional task profile id from session_bridge_models.routingPolicy.taskProfiles (defaults from target role).' },
+          taskTier: { type: 'string', enum: ['easy', 'normal', 'hard'], description: 'Task difficulty tier (defaults to policy defaultTaskTier=normal). Determines budget floor and price caps; western/non-eastern exceptions require hard.' },
           taskId: { type: 'string', description: 'Task/run identifier; required for a non-allowlisted exception and bound single-use into the approval grant.' },
-          rationale: { type: 'string', minLength: 1, description: 'Required Leader rationale for this model assignment (task fit, reason, and why any exception is needed).' },
+          rationale: { type: 'string', minLength: 1, description: 'Required rationale for this model assignment (task fit, benchmark, budget, and why any exception is needed).' },
           benchmarkEvidence: {
             type: 'array',
             maxItems: 8,
@@ -951,7 +1033,9 @@ export function createDiscoveryTools(context) {
           inputPricePerMillion: { type: 'number', description: 'Optional known input price per 1M tokens (shown in exception cost impact/audit; does not alter allowlist policy).' },
           outputPricePerMillion: { type: 'number', description: 'Optional known output price per 1M tokens (shown in exception cost impact/audit; does not alter allowlist policy).' },
           sourceUrl: { type: 'string', description: 'Optional pricing/benchmark source URL.' },
-          qualityScore: { type: 'number', description: 'Optional task-fit quality score from cited benchmark evidence.' },
+          qualityScore: { type: 'number', description: 'Optional task-fit quality score from cited benchmark evidence; inferred from benchmark scores when omitted.' },
+          estimatedTaskCostUsd: { type: 'number', description: 'Optional estimated/actual task cost in USD; default sample uses policy priceCaps.sampleTokens and must stay within priceCaps.perTaskUsd.' },
+          discountPercent: { type: 'number', description: 'Optional temporary discount percent used for ranking eligible models only; discounts never promote ineligible models.' },
         },
         required: ['provider', 'model', 'rationale'],
         additionalProperties: false,
@@ -971,9 +1055,23 @@ export function createDiscoveryTools(context) {
             previousModel: { oneOf: [{ type: 'string' }, { type: 'null' }] },
             previousReasoningEffort: { oneOf: [{ type: 'string' }, { type: 'null' }] },
             tier: { type: 'string' },
+            billingClass: { type: 'string' },
             policyStatus: { type: 'string' },
             policyReason: { type: 'string' },
             taskProfile: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+            taskTier: { type: 'string' },
+            budget: {
+              type: 'object',
+              properties: {
+                status: { type: 'string' },
+                remainingUsd: { oneOf: [{ type: 'number' }, { type: 'null' }] },
+                requiredMinUsd: { oneOf: [{ type: 'number' }, { type: 'null' }] },
+                source: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                estimatedTaskCostUsd: { oneOf: [{ type: 'number' }, { type: 'null' }] },
+              },
+              required: ['status', 'remainingUsd', 'requiredMinUsd', 'source', 'estimatedTaskCostUsd'],
+              additionalProperties: false,
+            },
             modelApproval: {
               type: 'object',
               properties: {
@@ -1006,8 +1104,8 @@ export function createDiscoveryTools(context) {
           },
           required: [
             'harness', 'harnessCode', 'sessionId', 'actor', 'provider', 'model', 'reasoningEffort',
-            'previousProvider', 'previousModel', 'previousReasoningEffort', 'tier', 'policyStatus', 'policyReason',
-            'taskProfile', 'modelApproval', 'rationale', 'localOnly', 'audit',
+            'previousProvider', 'previousModel', 'previousReasoningEffort', 'tier', 'billingClass', 'policyStatus', 'policyReason',
+            'taskProfile', 'taskTier', 'budget', 'modelApproval', 'rationale', 'localOnly', 'audit',
           ],
           additionalProperties: false,
         },
@@ -1022,7 +1120,7 @@ export function createDiscoveryTools(context) {
               `${value.harnessCode} session ${value.sessionId} model set by ${value.actor} to ${value.provider}/${value.model}` +
               `${value.reasoningEffort === null ? ' (default effort)' : `:${value.reasoningEffort}`} ` +
               `(previous ${value.previousProvider ?? '?'}/${value.previousModel ?? '?'}${value.previousReasoningEffort ? `:${value.previousReasoningEffort}` : ''}); ` +
-              `tier=${value.tier} status=${value.policyStatus} (${value.policyReason}); taskProfile=${value.taskProfile ?? 'unspecified'}; localOnly=${value.localOnly}; ` +
+              `tier=${value.tier}/${value.billingClass} status=${value.policyStatus} (${value.policyReason}); taskTier=${value.taskTier}; budget=${value.budget.status} remaining=${value.budget.remainingUsd ?? 'n/a'} source=${value.budget.source ?? 'none'}; taskProfile=${value.taskProfile ?? 'unspecified'}; localOnly=${value.localOnly}; ` +
               `${approvalText}; verified by read-back; ${auditText}.`,
           }]
         },
@@ -1063,6 +1161,27 @@ export function createDiscoveryTools(context) {
           : presetOfAgent(exec.agent) ?? null
         const policy = loadModelRoutingPolicy()
         const env = deps?.env ?? process.env
+        const rawTaskTier = args?.taskTier === undefined || args?.taskTier === null || String(args.taskTier).trim() === ''
+          ? null
+          : String(args.taskTier).trim().toLowerCase()
+        const taskTier = resolveTaskTier(rawTaskTier ?? undefined, policy)
+        if (taskTier === null) {
+          throw new ToolInputError(`unknown taskTier ${JSON.stringify(args?.taskTier)}; use easy, normal or hard. No model was changed.`)
+        }
+        let estimatedTaskCostUsd
+        if (args?.estimatedTaskCostUsd !== undefined && args?.estimatedTaskCostUsd !== null) {
+          estimatedTaskCostUsd = Number(args.estimatedTaskCostUsd)
+          if (!Number.isFinite(estimatedTaskCostUsd) || estimatedTaskCostUsd < 0) {
+            throw new ToolInputError('estimatedTaskCostUsd must be a non-negative number; no model was changed')
+          }
+        }
+        let discountPercent = 0
+        if (args?.discountPercent !== undefined && args?.discountPercent !== null) {
+          discountPercent = Number(args.discountPercent)
+          if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) {
+            throw new ToolInputError('discountPercent must be between 0 and 100; no model was changed')
+          }
+        }
         let evidenceEntries
         try {
           evidenceEntries = normalizeBenchmarkEvidence(args?.benchmarkEvidence, { policy })
@@ -1089,6 +1208,7 @@ export function createDiscoveryTools(context) {
               `(allowed hosts: ${(policy.benchmarkSources ?? []).concat(policy.providerDocSources ?? []).join(', ')}); no model was changed`,
           )
         }
+        const qualityScore = qualityScoreFromEvidence({ qualityScore: args?.qualityScore, evidenceEntries: effectiveEvidence, cached })
         const classification = classifyModelRoute({
           provider,
           model,
@@ -1096,7 +1216,7 @@ export function createDiscoveryTools(context) {
           inputPricePerMillion: args?.inputPricePerMillion,
           outputPricePerMillion: args?.outputPricePerMillion,
           sourceUrl: args?.sourceUrl ?? effectiveEvidence[0]?.sourceUrl ?? cached?.sources?.[0]?.sourceUrl,
-          qualityScore: args?.qualityScore,
+          qualityScore,
         }, { policy })
         if (classification.status === 'banned' || classification.status === 'excluded' || classification.status === 'invalid') {
           throw new ToolInputError(`model policy refused ${provider}/${model}: ${classification.policyReason}`)
@@ -1134,6 +1254,24 @@ export function createDiscoveryTools(context) {
         } catch (error) {
           throw error instanceof ToolInputError ? error : new ToolInputError(renderHarnessError(error, adapter.label))
         }
+        const eligibility = evaluateTaskModelPolicy({
+          provider,
+          model,
+          taskTier,
+          reasoningEffort,
+          inputPricePerMillion: args?.inputPricePerMillion,
+          outputPricePerMillion: args?.outputPricePerMillion,
+          estimatedTaskCostUsd,
+          qualityScore,
+          sourceUrl: args?.sourceUrl ?? effectiveEvidence[0]?.sourceUrl ?? cached?.sources?.[0]?.sourceUrl,
+        }, { policy, env })
+        if (!eligibility.ok) {
+          throw new ToolInputError(`model policy refused ${provider}/${model} for ${taskTier}: ${eligibility.reason}; no model was changed`)
+        }
+        const finalClassification = eligibility.classification ?? classification
+        if ((finalClassification.status === 'approval-required') !== requiresApproval) {
+          throw new ToolInputError(`model policy classification changed during validation for ${provider}/${model}; no model was changed`)
+        }
         let applied
         let modelApproval = {
           required: false,
@@ -1162,8 +1300,11 @@ export function createDiscoveryTools(context) {
             role: targetPreset,
             sessionId: targetId,
             taskId,
+            taskTier,
             reason: rationale,
             costImpact,
+            budget: eligibility.budget,
+            classification: finalClassification,
             policy,
             env,
           })
@@ -1179,6 +1320,11 @@ export function createDiscoveryTools(context) {
               reason: rationale,
               approvedBy: actorPreset,
               confirmations: approvalPolicyFor(policy).confirmations,
+              taskTier,
+              inputPricePerMillion: args?.inputPricePerMillion,
+              outputPricePerMillion: args?.outputPricePerMillion,
+              estimatedTaskCostUsd,
+              qualityScore,
               env,
               policy,
             })
@@ -1223,9 +1369,16 @@ export function createDiscoveryTools(context) {
             throw new ToolInputError(renderHarnessError(error, adapter.label))
           }
         }
-        const policyReason = classification.ok
-          ? classification.policyReason
-          : `Leader triple-approved single-use exception; ${classification.policyReason}`
+        const budgetSnapshot = {
+          status: eligibility.budget?.status ?? 'unknown',
+          remainingUsd: eligibility.budget?.remainingUsd ?? null,
+          requiredMinUsd: eligibility.budget?.requiredMinUsd ?? null,
+          source: eligibility.budget?.budgetSource ?? null,
+          estimatedTaskCostUsd: eligibility.budget?.estimatedTaskCostUsd ?? null,
+        }
+        const policyReason = finalClassification.ok
+          ? `${finalClassification.policyReason}; ${eligibility.budget?.reason ?? ''}`.trim()
+          : `Leader triple-approved single-use hard-task exception; ${finalClassification.policyReason}`
         const auditRecord = {
           at: new Date().toISOString(),
           type: 'model-selection',
@@ -1243,10 +1396,15 @@ export function createDiscoveryTools(context) {
             model: applied.selected.model,
             reasoningEffort: applied.selected.reasoningEffort ?? null,
           },
-          tier: classification.tier,
-          policyStatus: classification.policyStatus,
+          tier: finalClassification.tier,
+          billingClass: finalClassification.billingClass ?? (finalClassification.tier === 'free' ? 'free' : 'plan'),
+          policyStatus: finalClassification.policyStatus,
           policyReason,
           taskProfile,
+          taskTier,
+          budget: budgetSnapshot,
+          qualityScore,
+          discountPercent,
           taskId: taskId ?? null,
           modelApproval,
           rationale,
@@ -1271,10 +1429,13 @@ export function createDiscoveryTools(context) {
           previousProvider: applied.previous?.provider ?? null,
           previousModel: applied.previous?.model ?? null,
           previousReasoningEffort: applied.previous?.reasoningEffort ?? null,
-          tier: classification.tier,
-          policyStatus: classification.policyStatus,
+          tier: finalClassification.tier,
+          billingClass: finalClassification.billingClass ?? (finalClassification.tier === 'free' ? 'free' : 'plan'),
+          policyStatus: finalClassification.policyStatus,
           policyReason,
           taskProfile,
+          taskTier,
+          budget: budgetSnapshot,
           modelApproval,
           rationale,
           localOnly: true,

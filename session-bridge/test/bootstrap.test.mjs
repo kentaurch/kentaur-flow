@@ -5,6 +5,7 @@ import path from 'node:path'
 import { afterEach, describe, it } from 'node:test'
 
 import { createToolDefinitions } from '../tools.js'
+import { setModelBudgetEntry } from '../model-budget.js'
 
 const tempDirs = []
 afterEach(async () => {
@@ -126,6 +127,8 @@ function makeBootstrapHarness({ answer, leaderCwd, preset = 'kflow' } = {}) {
     model: { current: () => ({ provider: 'opencode-go', model: 'deepseek-v4.1-flash' }) },
   })
   const auditRoot = path.join(leaderCwd, '.kflow-runs-test')
+  setModelBudgetEntry('opencode-go', 'deepseek-v4.1-flash', { remainingUsd: 100, totalUsd: 100, env: { ...process.env, DSH_KFLOW_RUNS_DIR: auditRoot } })
+  setModelBudgetEntry('opencode-go', 'hy4-flash', { remainingUsd: 100, totalUsd: 100, env: { ...process.env, DSH_KFLOW_RUNS_DIR: auditRoot } })
   const deps = {
     sessionController,
     agentPresets: { composedPreset: (ctx) => ctx?.__preset },
@@ -179,7 +182,7 @@ describe('session_bridge_bootstrap_roles', () => {
     })
     const result = await h.create({
       mode: 'ask',
-      roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-go', model: 'beam-contributor', sourceUrl: 'https://artificialanalysis.ai/' }] }],
+      roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-go', model: 'beam-contributor', qualityScore: 80, sourceUrl: 'https://artificialanalysis.ai/' }] }],
     }, h.execFor())
     assert.equal(result.mode, 'manual')
     assert.equal(result.approved, false)
@@ -274,7 +277,7 @@ describe('session_bridge_bootstrap_roles', () => {
     const h = makeBootstrapHarness({ leaderCwd: cwd })
     const result = await h.create({
       mode: 'automatic',
-      roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-go', model: 'beam-contributor', sourceUrl: 'https://artificialanalysis.ai/' }] }],
+      roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-go', model: 'beam-contributor', qualityScore: 80, sourceUrl: 'https://artificialanalysis.ai/' }] }],
     }, h.execFor())
     assert.equal(result.projectCode, 'KE01')
     assert.equal(result.projectCodeSource, 'inferred')
@@ -315,7 +318,7 @@ describe('session_bridge_bootstrap_roles', () => {
     )
     await assert.rejects(
       h.create({ mode: 'automatic', roles: [{ agentPreset: 'egm', modelCandidates: [{ provider: 'opencode-go', model: 'gemini-4-argon' }] }] }, h.execFor()),
-      /unconditionally banned/,
+      /banned by default|hard-task BYOK exception/,
     )
     await assert.rejects(
       h.create({ mode: 'automatic', roles: [{ agentPreset: 'egm', modelCandidates: [{ provider: 'opencode-zen-free', model: 'router-free' }] }] }, h.execFor()),
@@ -334,7 +337,7 @@ describe('session_bridge_bootstrap_roles', () => {
       },
     })
     await assert.rejects(
-      rejecting.create({ mode: 'automatic', roles: [{ agentPreset: 'egm', modelCandidates: [{ provider: 'opencode-go', model: 'beam-contributor', sourceUrl: 'https://artificialanalysis.ai/' }] }] }, rejecting.execFor()),
+      rejecting.create({ mode: 'automatic', roles: [{ agentPreset: 'egm', modelCandidates: [{ provider: 'opencode-go', model: 'beam-contributor', qualityScore: 80, sourceUrl: 'https://artificialanalysis.ai/' }] }] }, rejecting.execFor()),
       /did not select exact "Approve"/,
     )
     assert.equal(rejecting.created.length, 0)
@@ -353,7 +356,7 @@ describe('session_bridge_bootstrap_roles', () => {
         modelCandidates: [
           { provider: 'opencode-zen-free', model: 'router-free', sourceUrl: 'https://opencode.ai/docs/' },
           { provider: 'other', model: 'other-free', sourceUrl: 'https://artificialanalysis.ai/' },
-          { provider: 'opencode-go', model: 'beam-contributor', sourceUrl: 'https://opencode.ai/docs/models/' },
+          { provider: 'opencode-go', model: 'beam-contributor', qualityScore: 80, sourceUrl: 'https://opencode.ai/docs/models/' },
         ],
       }],
     }, h.execFor())
@@ -367,7 +370,7 @@ describe('session_bridge_bootstrap_roles', () => {
     await assert.rejects(
       missingEvidence.create({
         mode: 'automatic',
-        roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-go', model: 'beam-contributor' }] }],
+        roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-go', model: 'beam-contributor', qualityScore: 80 }] }],
       }, missingEvidence.execFor()),
       /requires cited benchmarkEvidence or a trusted sourceUrl/,
     )
@@ -377,7 +380,7 @@ describe('session_bridge_bootstrap_roles', () => {
     await assert.rejects(
       untrustedEvidence.create({
         mode: 'automatic',
-        roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-go', model: 'beam-contributor', sourceUrl: 'https://untrusted.example/model' }] }],
+        roles: [{ agentPreset: 'orchestrator', modelCandidates: [{ provider: 'opencode-go', model: 'beam-contributor', qualityScore: 80, sourceUrl: 'https://untrusted.example/model' }] }],
       }, untrustedEvidence.execFor()),
       /not a trusted benchmark source/,
     )

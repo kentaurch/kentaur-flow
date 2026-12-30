@@ -3,18 +3,22 @@
 Companion to `gates-a-intake-and-isolation.md`. Same rules: grade only from
 observable state, paste verbatim (redacted) output, never invent a result.
 
-## G4 — Model routing and execution bounds
+## G4 — Model routing, budget and execution bounds
 
 **Pass criteria.** Every role/subagent/default/harness route uses an owner-approved
-allowlisted model (`opencode-go/beam-contributor`, `opencode-go/iceman-contributor-free`,
-`opencode-go/deepseek-v4.1-flash`, `opencode-go/hy4-flash`) with cited benchmark/provider-doc
-evidence recorded in the model-routing audit/evidence files, or holds a matching single-use
-Leader-approved exception grant from `model-approval-ledger.json` (triple fresh UI approval,
-named model + role + session + task/run, audited in `model-approval-audit.jsonl`, enforced by the
-Host `llm/stream` guard). Token/context caps, timeouts, retries and backoff are set to the approved
-values; no unintended paid tier, add-on, or route drift exists. A blocked allowlisted route is
-re-evaluated and switched automatically to the next allowlisted task-fit model by
-Leader/Coordinator, or reported `BLOCKED` if none.
+eastern/open-weight allowlisted model (`opencode-go` `beam-contributor`,
+`iceman-contributor-free`, `deepseek-v4.1-flash`, `hy4-flash`) with cited benchmark/provider-doc
+evidence in the routing audit/evidence files, or holds a matching single-use Leader-approved
+hard-task BYOK exception grant from `model-approval-ledger.json` (three fresh UI approvals, hard
+task tier, named model + role + session + task/run, known prices, >= $60 budget, audited in
+`model-approval-audit.jsonl`, enforced by the Host `llm/stream` guard). Task tier, budget and price
+rules pass: free-first and free normal/hard benchmark score >=75/85; normal/easy paid remaining
+per-model budget >= $100; $60-$99 hard-only; below $60, unknown/stale budget, unknown pricing,
+over-cap or over-$1 task cost blocked; caps normal $0.50/$1.00, hard $2.00/$5.00 per 1M; discounts
+rank eligible only. Token/context caps, timeouts, retries and backoff are set to approved values;
+no unintended paid tier, add-on or route drift exists. A blocked allowlisted route is
+re-evaluated and switched to the next eligible allowlisted task-fit model in the same tier by
+Coordinator/Leader, or reported `BLOCKED` if none.
 
 **Evidence.**
 
@@ -22,17 +26,18 @@ Leader/Coordinator, or reported `BLOCKED` if none.
 $ <model config dump, e.g. grep -rn 'model\|provider\|max_tokens\|timeout\|retry\|backoff' <scoped config files>
 $ <CLI/agent config show> | sed -n '1,80p'      # route list per role/task
 $ grep -rn 'claude\|gemini\|gpt-\|opencode-zen-free\|commandcode\|qwen-token-plan' <scoped config> | head -20
-$ cat <DSH_HOME>/kflow-runs/model-routing-audit.jsonl <DSH_HOME>/kflow-runs/model-approval-ledger.json
+$ cat <DSH_HOME>/kflow-runs/model-routing-audit.jsonl <DSH_HOME>/kflow-runs/model-budget-ledger.json <DSH_HOME>/kflow-runs/model-approval-ledger.json
 ```
 
-**FAIL if** a banned vendor (Anthropic/Claude, Google/Gemini, OpenAI/ChatGPT/GPT) or excluded
-provider (`opencode-zen-free`) is active anywhere in scope, a non-allowlisted model lacks a valid
-matching Leader approval grant, model-routing evidence/audit is missing, a cap is missing so a run
-can consume unbounded context, or a paid/add-on route was enabled outside policy. **BLOCKED if** the
-route is unavailable (for example a regional `HTTP 403`, revoked key, provider outage): report the
-exact refusal and switch to the next allowlisted task-fit model; a non-allowlisted fallback requires
-Leader-only triple approval. Only when no allowlisted model remains, mark `BLOCKED`. Never simulate
-the missing model's output, and never grade a dependent gate on a substitution's word alone.
+**FAIL if** a banned western commercial vendor, excluded provider (`opencode-zen-free`), or
+non-allowlisted route is active without a valid Leader hard-task grant, budget/price/benchmark
+evidence is missing or stale, or a cap is missing so a run can consume unbounded context/cost, or an
+unapproved paid route was enabled. **BLOCKED if** the route is unavailable (for example regional
+HTTP 403, revoked key, provider outage, budget below floor, stale budget): report the exact refusal
+and switch to the next eligible allowlisted task-fit model in the same tier; a non-allowlisted
+fallback requires Leader-only hard-task triple approval. Only when no eligible allowlisted model
+remains, mark `BLOCKED`. Never simulate the missing model's output, and never grade a dependent
+gate on a substitution's word alone.
 
 ## G5 — Service health, tests, and safety invariants
 

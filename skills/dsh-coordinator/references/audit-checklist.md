@@ -28,13 +28,13 @@ said so" is never a status.
 - Cross-user probes still denied; service units still run as the scoped user.
 - No cross-host bleed: no writes to another host or shared mount outside scope.
 
-### G4 — model routing and bounds
-- Leader-selected task-fit route per role/task is on the owner-approved allowlist (`opencode-go/beam-contributor`, `iceman-contributor-free`, `deepseek-v4.1-flash`, `hy4-flash`); banned Anthropic/Claude, Google/Gemini, OpenAI/ChatGPT/GPT and excluded `opencode-zen-free` never selected.
-- Non-allowlisted route has a valid matching Leader-only triple-approved single-use grant in `model-approval-ledger.json` (named model + role + session + task/run, audited in `model-approval-audit.jsonl`, Host `llm/stream` guard enforced); otherwise denied by default.
-- Evidence: rationale, benchmark/provider-doc citations and `model-routing-audit.jsonl` + `model-routing-evidence.json` present.
-- Caps present: max output/context, timeout, retry/backoff.
-- No out-of-policy paid tier or unexpected cost drift; subscription/cap bypasses and missing-pricing allowances removed.
-- Blocked allowlisted route re-evaluated and switched automatically by Leader/Coordinator to next allowlisted task-fit model, or reported verbatim (`HTTP 403`, revoked key) as `BLOCKED`; never simulated, never auto-fallback to a non-allowlisted model.
+### G4 — model routing, budget and bounds
+- Task tier, route and billing class match policy: auto allowlist only `opencode-go` `beam-contributor`, `iceman-contributor-free`, `deepseek-v4.1-flash`, `hy4-flash` (eastern/open-weight); western commercial vendors banned by default; `opencode-zen-free` excluded.
+- Free-first: free normal/hard need benchmark score >=75/85; normal/easy paid remaining per-model budget >= $100; $60-$99 hard-only; below $60/unknown/stale/corrupt budget, unknown pricing, over-cap or over-$1 task cost blocked; caps normal $0.50/$1.00, hard $2.00/$5.00 per 1M; discounts rank eligible only.
+- Non-allowlisted/western route has a valid matching Leader-only hard-task triple-approved single-use grant in `model-approval-ledger.json` (taskTier hard, known prices, >= $60 budget, model + role + session + task/run, audited in `model-approval-audit.jsonl`, Host `llm/stream` guard enforced); otherwise denied by default.
+- Evidence: rationale, benchmark/provider-doc citations, `model-routing-audit.jsonl` + `model-routing-evidence.json`, `model-budget-ledger.json` + `model-budget-audit.jsonl`, and discovery proposals `model-discovery-proposals.json` (never auto-applied) present.
+- Caps present: max output/context, timeout, retry/backoff, price/task ceilings; no out-of-policy paid tier or unexpected cost drift; subscription/cap bypasses and missing-pricing allowances removed.
+- Blocked allowlisted route re-evaluated and switched by Coordinator/Leader to next eligible allowlisted task-fit model in same tier, or reported verbatim as `BLOCKED`; never simulated, never auto-fallback to non-allowlisted.
 
 ### G5 — health, tests, safety invariants
 - Service active; restart count not climbing; health endpoint 200 with a body.

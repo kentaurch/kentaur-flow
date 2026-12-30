@@ -35,6 +35,7 @@ describe('default-deny Leader model policy', () => {
       assert.equal(result.ok, true, `${provider}/${model} should be allowlisted`)
       assert.equal(result.status, 'allowed')
       assert.equal(result.tier, tier)
+      assert.equal(result.billingClass, tier === 'free' ? 'free' : 'plan')
       assert.equal(isAllowlistedModel(provider, model, policy), true)
       assert.ok(findAllowlistEntry(provider, model, policy))
     }
@@ -46,7 +47,7 @@ describe('default-deny Leader model policy', () => {
     assert.equal(modelFreeHint('other', 'something-free', policy), false, 'free suffix never implies allowed')
   })
 
-  it('unconditionally bans Anthropic/Claude, Google/Gemini and OpenAI/ChatGPT/GPT models', () => {
+  it('bans western commercial vendors by default and allows only hard-task BYOK approval exceptions', () => {
     const policy = loadModelRoutingPolicy()
     const banned = [
       ['anthropic', 'claude-haiku-5-5', 'anthropic'],
@@ -56,22 +57,32 @@ describe('default-deny Leader model policy', () => {
       ['openai', 'gpt-6-luna', 'openai'],
       ['opencode-go', 'gpt-5.6-luna', 'openai'],
       ['azure', 'chatgpt-4o', 'openai'],
+      ['microsoft', 'phi-4', 'microsoft'],
+      ['mistral', 'mistral-large', 'mistral'],
+      ['xai', 'grok-4', 'xai'],
+      ['meta', 'llama-4', 'meta'],
+      ['amazon', 'nova-pro', 'amazon'],
     ]
     for (const [provider, model, vendorId] of banned) {
       const vendor = bannedVendorFor(provider, model, policy)
       assert.equal(vendor?.id, vendorId, `${provider}/${model} should match ${vendorId}`)
       const result = classifyModelRoute({ provider, model }, { policy })
       assert.equal(result.ok, false)
-      assert.equal(result.status, 'banned')
-      assert.equal(result.requiresApproval, false)
-      assert.match(result.policyReason, /unconditionally banned/)
+      assert.equal(result.status, 'approval-required')
+      assert.equal(result.requiresApproval, true)
+      assert.equal(result.westernVendor, true)
+      assert.equal(result.hardOnly, true)
+      assert.match(result.policyReason, /western commercial vendor/)
+      assert.match(result.policyReason, /banned by default/)
       assert.equal(isBannedModel(provider, model, policy), true)
     }
     const custom = {
       ...policy,
       allowlist: [{ ...policy.allowlist[0], provider: 'anthropic', model: 'claude-haiku-5-5' }],
     }
-    assert.equal(classifyModelRoute({ provider: 'anthropic', model: 'claude-haiku-5-5' }, { policy: custom }).status, 'banned', 'ban wins over allowlist')
+    const customResult = classifyModelRoute({ provider: 'anthropic', model: 'claude-haiku-5-5' }, { policy: custom })
+    assert.equal(customResult.status, 'approval-required', 'western ban still wins over allowlist for automatic use')
+    assert.equal(customResult.hardOnly, true)
   })
 
   it('hard-refuses excluded providers and requires approval for every other unknown route', () => {
@@ -88,6 +99,10 @@ describe('default-deny Leader model policy', () => {
       assert.equal(result.requiresApproval, true)
       assert.equal(providerPolicyFor(provider, policy).excluded, false)
     }
+    const easternUnknown = classifyModelRoute({ provider: 'qwen-token-plan', model: 'qwen3.8-max' }, { policy })
+    assert.equal(easternUnknown.hardOnly, false)
+    const westernUnknown = classifyModelRoute({ provider: 'vendor-x', model: 'new-model' }, { policy })
+    assert.equal(westernUnknown.hardOnly, true)
     const unknown = classifyModelRoute({
       provider: 'vendor-x',
       model: 'new-model',
@@ -144,12 +159,22 @@ describe('default-deny Leader model policy', () => {
   it('exposes hard approval policy floors, cost impact, task profiles and trusted evidence sources', () => {
     const policy = loadModelRoutingPolicy()
     const approval = approvalPolicyFor({ ...policy, approval: { approverPreset: 'orchestrator', confirmations: 1, ttlMinutes: 0 } })
-    assert.deepEqual(approval, { approverPreset: 'kflow', confirmations: 3, ttlMinutes: 30, singleUseActivation: true, audit: true })
+    assert.deepEqual(approval, { approverPreset: 'kflow', confirmations: 3, ttlMinutes: 30, singleUseActivation: true, audit: true, westernVendorException: 'hard-task-byok-only' })
     const summary = routingPolicySummary(policy)
+    assert.equal(summary.version, 3)
     assert.equal(summary.defaultDeny, true)
     assert.equal(summary.approval.confirmations, 3)
     assert.equal(summary.approval.approverPreset, 'kflow')
     assert.equal(summary.allowlist.length, 4)
+    assert.equal(summary.budgetRules.normalMinRemainingUsd, 100)
+    assert.equal(summary.budgetRules.hardMinRemainingUsd, 60)
+    assert.equal(summary.priceCaps.normal.inputPerMillionUsd, 0.5)
+    assert.equal(summary.priceCaps.normal.outputPerMillionUsd, 1)
+    assert.equal(summary.priceCaps.hard.inputPerMillionUsd, 2)
+    assert.equal(summary.priceCaps.hard.outputPerMillionUsd, 5)
+    assert.equal(summary.priceCaps.perTaskUsd, 1)
+    assert.equal(summary.taskTiers.normal.freeBenchmarkMinScore, 75)
+    assert.equal(summary.discountRules.canPromoteEligibility, false)
     assert.equal(summary.paidSubscriptionProviders, undefined)
     assert.equal(summary.costCapUsdPerMillionInputOrOutput, undefined)
     assert.match(modelUsageCostImpact({ provider: 'opencode-go', model: 'deepseek-v4.1-flash' }, { policy }), /input \$0\.15 \/ 1M tokens, output \$0\.6 \/ 1M tokens/)

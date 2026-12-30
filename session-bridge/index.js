@@ -36,6 +36,8 @@
 
 import { createToolDefinitions } from './tools.js'
 import { createModelStreamGuard } from './model-stream-guard.js'
+import { loadModelRoutingPolicy } from './model-policy.js'
+import { refreshModelDiscovery } from './model-discovery.js'
 
 /** Loader entry id and package name. */
 export const name = 'dsh-session-bridge'
@@ -79,6 +81,53 @@ export function apply(ctx, _config) {
   })
   if (typeof ctx.on === 'function') {
     ctx.on('llm/stream', (options, next) => guard(options, next), { global: true, prepend: true })
+  }
+
+  const policyForDiscovery = loadModelRoutingPolicy()
+  if (policyForDiscovery.discovery.enabled && typeof ctx.effect === 'function') {
+    const intervalMs = Math.max(15, policyForDiscovery.discovery.intervalMinutes) * 60_000
+    const initialMs = Math.max(1000, Number(process.env.KFLOW_MODEL_DISCOVERY_INITIAL_MS) || 60_000)
+    ctx.effect(() => {
+      let disposed = false
+      const timers = new Set()
+      const schedule = (fn, ms) => {
+        const timer = setTimeout(() => {
+          timers.delete(timer)
+          if (!disposed) fn()
+        }, ms)
+        timer.unref?.()
+        timers.add(timer)
+        return timer
+      }
+      const run = async () => {
+        if (disposed) return
+        let catalog = null
+        try {
+          if (typeof ctx.sessionController?.modelCatalog === 'function') catalog = await ctx.sessionController.modelCatalog()
+        } catch {
+          catalog = null
+        }
+        try {
+          const result = await refreshModelDiscovery({
+            catalog,
+            network: true,
+            policy: loadModelRoutingPolicy(),
+            env: process.env,
+            fetchImpl: globalThis.fetch,
+          })
+          log(`model discovery refreshed: observed=${result.snapshot.observedModels.length} freeCandidates=${result.proposals.addFreeModels.length} budgetWarnings=${result.proposals.budgetWarnings.length}`)
+        } catch (error) {
+          log(`model discovery refresh failed closed: ${error instanceof Error ? error.message : String(error)}`)
+        }
+        if (!disposed) schedule(() => run(), intervalMs)
+      }
+      schedule(() => run(), initialMs)
+      return () => {
+        disposed = true
+        for (const timer of timers) clearTimeout(timer)
+        timers.clear()
+      }
+    }, `${name}: automatic model discovery`)
   }
 
   log(

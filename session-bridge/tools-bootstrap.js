@@ -3,6 +3,7 @@
 import { isAbsolute } from 'node:path'
 
 import { chooseModelCandidate, loadModelRoutingPolicy } from './model-policy.js'
+import { evaluateTaskModelPolicy, resolveTaskTier } from './model-budget.js'
 import { inferProjectCode, resolveProjectCode, roleTitleForPreset, buildRoleSessionTitle } from './naming.js'
 import { ROLE_LABELS, ToolInputError, requireNonEmptyString } from './tool-shared.js'
 
@@ -65,6 +66,7 @@ export function createBootstrapTools(context) {
           cwd: { type: 'string', description: 'Optional absolute project/workspace directory; must be the Leader current workspace or inside it.' },
           projectCode: { type: 'string', description: 'Optional project code such as KT/KS; otherwise resolved from workspace .kentaur-flow.json.' },
           mode: { type: 'string', enum: ['ask', 'automatic', 'manual'], description: 'Provisioning mode; default ask shows the human UI choice.' },
+          taskTier: { type: 'string', enum: ['easy', 'normal', 'hard'], description: 'Task difficulty tier used to evaluate automatic role model candidates; defaults to policy defaultTaskTier (normal).' },
           roles: {
             type: 'array',
             items: {
@@ -249,6 +251,9 @@ export function createBootstrapTools(context) {
         }
         const normalizedRoles = args.roles.map(normalizeRoleCandidate)
         const policy = loadModelRoutingPolicy()
+        const env = deps?.env ?? process.env
+        const taskTier = resolveTaskTier(args?.taskTier, policy)
+        if (taskTier === null) throw new ToolInputError(`unknown taskTier ${JSON.stringify(args?.taskTier)}; use easy, normal or hard`)
         const seen = new Set()
         const selections = []
         for (const { agentPreset, candidates } of normalizedRoles) {
@@ -263,7 +268,26 @@ export function createBootstrapTools(context) {
           } catch (error) {
             throw new ToolInputError(error instanceof Error ? error.message : String(error))
           }
-          const selected = choice.selected.candidate
+          let picked = null
+          let lastTierReason = null
+          for (const item of choice.allowed) {
+            const eligibility = evaluateTaskModelPolicy({
+              ...item.candidate,
+              taskTier,
+              inputPricePerMillion: item.candidate.inputPricePerMillion,
+              outputPricePerMillion: item.candidate.outputPricePerMillion,
+            }, { policy, env })
+            if (eligibility.ok) {
+              picked = { ...item, eligibility }
+              break
+            }
+            lastTierReason = eligibility.reason
+          }
+          if (!picked) {
+            throw new ToolInputError(`role ${agentPreset}: no allowlisted candidate satisfies the ${taskTier} tier/budget/price policy: ${lastTierReason ?? 'no eligible candidate'}; no sessions were created.`)
+          }
+          const selected = picked.candidate
+          const selectedEligibility = picked.eligibility
           try {
             await validateModelSelection(selected.provider, selected.model, selected.reasoningEffort ?? undefined, adapter, exec.signal)
           } catch (error) {
@@ -291,19 +315,28 @@ export function createBootstrapTools(context) {
             agentPreset,
             title,
             selected,
-            tier: choice.selected.tier,
-            policyReason: choice.selected.reason,
+            tier: picked.tier,
+            billingClass: selected.billingClass ?? (picked.tier === 'free' ? 'free' : 'plan'),
+            policyReason: `${picked.reason}; ${selectedEligibility.budget?.reason ?? ''}`.trim(),
             rationale: typeof selected.rationale === 'string' && selected.rationale.trim() !== ''
               ? selected.rationale.trim()
-              : `Leader automatic policy selection for ${agentPreset}: ${choice.selected.reason}`,
+              : `Leader automatic policy selection for ${agentPreset}: ${picked.reason}`,
             evidenceEntries,
             taskProfile: taskProfileForPreset(agentPreset, policy)?.id ?? null,
+            taskTier,
+            budget: {
+              status: selectedEligibility.budget?.status ?? 'unknown',
+              remainingUsd: selectedEligibility.budget?.remainingUsd ?? null,
+              requiredMinUsd: selectedEligibility.budget?.requiredMinUsd ?? null,
+              source: selectedEligibility.budget?.budgetSource ?? null,
+              estimatedTaskCostUsd: selectedEligibility.budget?.estimatedTaskCostUsd ?? null,
+            },
           })
         }
         const promptLines = [
           'Approve creating these role sessions under the Leader workspace?',
           '',
-          'Model assignments below are owner-approved allowlisted models selected automatically and are informational; no separate model approval is required for allowlisted routes. Non-allowlisted models are never auto-selected and require Leader-only triple human approval via session_bridge_select_model.',
+          'Model assignments below are owner-approved eastern/open-weight allowlisted models selected automatically under the tiered budget/benchmark/price policy and are informational; no separate model approval is required for allowlisted routes. Non-allowlisted and western commercial models are never auto-selected and require Leader-only triple human approval for hard-task BYOK only via session_bridge_select_model.',
           '',
           `Harness: ${adapter.label} (${adapter.code})`,
           `Workspace: ${cwd}`,
@@ -311,9 +344,9 @@ export function createBootstrapTools(context) {
           `Leader session title: ${leaderTitle}`,
           'Role sessions will be attached to the resolved target workspace (created automatically if missing), never Ungrouped.',
           '',
-          ...selections.map((item) => `- ${item.agentPreset} → ${item.title}: ${item.selected.provider}/${item.selected.model}${item.selected.reasoningEffort ? `:${item.selected.reasoningEffort}` : ''} [${item.tier}] — ${item.policyReason}${item.selected.sourceUrl ? ` (${item.selected.sourceUrl})` : ''}`),
+          ...selections.map((item) => `- ${item.agentPreset} → ${item.title}: ${item.selected.provider}/${item.selected.model}${item.selected.reasoningEffort ? `:${item.selected.reasoningEffort}` : ''} [${item.tier}/${item.billingClass}, taskTier=${item.taskTier}] budget=${item.budget.remainingUsd ?? 'n/a'}/${item.budget.status} — ${item.policyReason}${item.selected.sourceUrl ? ` (${item.selected.sourceUrl})` : ''}`),
           '',
-          'Routing policy: default-deny owner-approved allowlist only; banned vendors (Anthropic/Claude, Google/Gemini, OpenAI/ChatGPT/GPT), excluded providers and non-allowlisted routes are refused. Only free and low-cost allowlisted models are auto-selected; exceptions require Leader-only triple human approval via session_bridge_select_model. No global default model changes; selections are session-local; every assignment is audited with its cited evidence.',
+          'Routing policy: default-deny owner-approved allowlist only; eastern/open-weight models are automatic, western commercial vendors are banned by default, excluded providers and non-allowlisted routes are refused for automatic selection. Free models are preferred; normal tasks require >= $100 remaining per-model budget, hard tasks >= $60, and price caps/benchmark rules apply. Discounts rank eligible models only. Exceptions require Leader-only triple human approval for a hard-task BYOK route via session_bridge_select_model. No global default model changes; selections are session-local; every assignment is audited with its cited evidence and budget check.',
         ]
         const approval = await askHumanQuestion(exec, {
           id: 'bootstrap-roster-approval',
@@ -330,7 +363,6 @@ export function createBootstrapTools(context) {
 
         const sessions = []
         const modelAudit = { recorded: true, path: null, evidencePath: null, errors: [] }
-        const env = deps?.env ?? process.env
         let workspace = { workspaceId: null, workspacePath: null, workspaceTitle: null, workspaceCreated: false }
         for (const selection of selections) {
           let created
@@ -393,8 +425,11 @@ export function createBootstrapTools(context) {
                 reasoningEffort: applied?.selected?.reasoningEffort ?? selection.selected.reasoningEffort ?? null,
               },
               tier: selection.tier,
+              billingClass: selection.billingClass,
               policyReason: selection.policyReason,
               taskProfile: selection.taskProfile,
+              taskTier: selection.taskTier,
+              budget: selection.budget,
               rationale: selection.rationale,
               benchmarkEvidence: selection.evidenceEntries,
               localOnly: true,
@@ -435,7 +470,7 @@ export function createBootstrapTools(context) {
           ...workspace,
           sessions,
           modelAudit,
-          instructions: `Leader session title is ${JSON.stringify(leaderTitle)} and all created role sessions are attached to workspace ${workspace.workspaceId ?? cwd}. Leader selected and applied the initial allowlisted models automatically under the default-deny owner-approved allowlist and cited evidence; no separate human model approval was required for those allowlisted routes, and no non-allowlisted model was auto-selected. Model-routing audit recorded=${modelAudit.recorded}${modelAudit.path ? ` path=${modelAudit.path}` : ''}${modelAudit.evidencePath ? ` evidence=${modelAudit.evidencePath}` : ''}${modelAudit.errors.length ? ` errors=${modelAudit.errors.join('; ')}` : ''}. Immediately call session_bridge_verify_roles with this cwd, projectCode and the roster (sessionId, agentPreset, provider, model, reasoningEffort, expectedPermission). It verifies preset, cwd, permission, model, title and workspace grouping and quarantines current-roster mismatches (rename to "." plus archive where supported). Ask the human for replacements for quarantined/missing role sessions only, record the roster/models/pricing evidence and model-routing audit path in the Leader ledger, and re-evaluate models per task with session_bridge_select_model as needed (non-allowlisted routes require three fresh Leader UI confirmations per named model/role/task and a single-use expiring grant). For read-only roles, have each session call kflow_preflight. Models remain session-local and never change global defaults.`,
+          instructions: `Leader session title is ${JSON.stringify(leaderTitle)} and all created role sessions are attached to workspace ${workspace.workspaceId ?? cwd}. Leader selected and applied the initial allowlisted models automatically under the default-deny eastern/open-weight allowlist, tier budget, price caps and cited benchmark evidence; no separate human model approval was required for those allowlisted routes, and no non-allowlisted model was auto-selected. Model-routing audit recorded=${modelAudit.recorded}${modelAudit.path ? ` path=${modelAudit.path}` : ''}${modelAudit.evidencePath ? ` evidence=${modelAudit.evidencePath}` : ''}${modelAudit.errors.length ? ` errors=${modelAudit.errors.join('; ')}` : ''}. Immediately call session_bridge_verify_roles with this cwd, projectCode and the roster (sessionId, agentPreset, provider, model, reasoningEffort, expectedPermission). It verifies preset, cwd, permission, model, title and workspace grouping and quarantines current-roster mismatches (rename to "." plus archive where supported). Ask the human for replacements for quarantined/missing role sessions only, record the roster/models/pricing evidence and model-routing audit path in the Leader ledger, and re-evaluate models per task with session_bridge_select_model as needed (non-allowlisted routes require three fresh Leader UI confirmations per named model/role/task and a single-use expiring grant). For read-only roles, have each session call kflow_preflight. Models remain session-local and never change global defaults.`,
         }
       },
     },

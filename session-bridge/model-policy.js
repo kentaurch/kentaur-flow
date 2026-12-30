@@ -1,19 +1,18 @@
 /**
- * Default-deny model routing policy for Kentaur Flow.
+ * Default-deny tiered model routing policy for Kentaur Flow.
  *
- * Hard rule:
- *   1. Anthropic/Claude, Google/Gemini and OpenAI/ChatGPT/GPT vendors are
- *      unconditionally banned for every role, subagent, default and harness route.
- *   2. Excluded providers (the opencode-zen-free router) are refused.
- *   3. Only models on the explicit owner-approved allowlist run automatically.
- *   4. Every other non-banned, non-excluded route (for example commandcode or
- *      qwen-token-plan) is approval-required and requires Leader-only,
- *      host-enforced triple human approval plus a single-use expiring grant
- *      bound to the session, role, named provider/model and task/run.
- *
- * Subscription "covered" flags, price-cap guesses and free-suffix heuristics are
- * intentionally not part of the policy: an unlisted model never becomes allowed
- * automatically.
+ * Hard rules:
+ *   1. Only explicit owner-approved allowlisted models run automatically.
+ *   2. Automatic models must be eastern/open-weight or explicitly allowlisted
+ *      free/plan routes; western commercial vendors are banned for automatic use.
+ *   3. Western commercial or unknown non-allowlisted routes require Leader-only
+ *      triple human approval for a named hard-task BYOK exception plus a
+ *      single-use expiring grant.
+ *   4. Excluded providers (opencode-zen-free) are always refused.
+ *   5. Budget/price evaluation is enforced separately by model-budget.js:
+ *      free first; normal tasks need >= $100 remaining per-model budget;
+ *      $60-$99 is hard-only; below $60, stale/unknown budget, unknown pricing
+ *      or over-cap pricing is blocked. Discounts only rank eligible models.
  */
 
 import { readFileSync } from 'node:fs'
@@ -23,46 +22,123 @@ const ROUTING_POLICY_URL = new URL('../capabilities/model-routing.json', import.
 
 const DEFAULT_ALLOWLIST = Object.freeze([
   Object.freeze({
-    provider: 'opencode-go', model: 'beam-contributor', name: 'Beam Contributor', tier: 'free',
+    provider: 'opencode-go', model: 'beam-contributor', name: 'Beam Contributor', tier: 'free', billingClass: 'free',
+    budgetRequired: false, plan: null, vendor: 'opencode-go-approved',
     inputPricePerMillion: 0, outputPricePerMillion: 0, ownerApproved: true,
     sourceUrl: 'https://opencode.ai/inference/go/v1/models', notes: 'Verified zero-cost OpenCode Go contributor free endpoint.',
   }),
   Object.freeze({
-    provider: 'opencode-go', model: 'iceman-contributor-free', name: 'Iceman Contributor Free', tier: 'free',
+    provider: 'opencode-go', model: 'iceman-contributor-free', name: 'Iceman Contributor Free', tier: 'free', billingClass: 'free',
+    budgetRequired: false, plan: null, vendor: 'opencode-go-approved',
     inputPricePerMillion: 0, outputPricePerMillion: 0, ownerApproved: true,
     sourceUrl: 'https://opencode.ai/inference/go/v1/models', notes: 'Verified zero-cost OpenCode Go contributor free endpoint.',
   }),
   Object.freeze({
-    provider: 'opencode-go', model: 'deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash', tier: 'low-cost',
+    provider: 'opencode-go', model: 'deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash', tier: 'low-cost', billingClass: 'plan',
+    budgetRequired: true, plan: 'opencode-go', vendor: 'deepseek',
     inputPricePerMillion: 0.15, outputPricePerMillion: 0.6, ownerApproved: true,
     sourceUrl: 'https://opencode.ai/inference/go/v1/models', notes: 'Owner-approved low-cost model ($0.15 input / $0.60 output per 1M tokens).',
   }),
   Object.freeze({
-    provider: 'opencode-go', model: 'hy4-flash', name: 'Hy4 flash', tier: 'low-cost',
+    provider: 'opencode-go', model: 'hy4-flash', name: 'Hy4 flash', tier: 'low-cost', billingClass: 'plan',
+    budgetRequired: true, plan: 'opencode-go', vendor: 'tencent',
     inputPricePerMillion: 0.07, outputPricePerMillion: 0.281, ownerApproved: true,
     sourceUrl: 'https://opencode.ai/inference/go/v1/models', notes: 'Owner-approved low-cost model ($0.07 input / $0.281 output per 1M tokens).',
   }),
 ])
 
-export const DEFAULT_MODEL_ROUTING_POLICY = Object.freeze({
-  version: 2,
-  hardRule: 'Default deny: only explicitly owner-approved allowlisted models run automatically; banned vendors are unconditionally refused; every other route requires Leader-only triple human approval.',
-  bannedVendors: Object.freeze([
-    Object.freeze({ id: 'anthropic', label: 'Anthropic / Claude', patterns: Object.freeze(['anthropic', 'claude']) }),
-    Object.freeze({ id: 'google', label: 'Google / Gemini', patterns: Object.freeze(['google', 'gemini', 'gemma']) }),
-    Object.freeze({ id: 'openai', label: 'OpenAI / ChatGPT / GPT', patterns: Object.freeze(['openai', 'chatgpt', 'gpt']) }),
+const DEFAULT_BANNED_VENDORS = Object.freeze([
+  Object.freeze({ id: 'anthropic', label: 'Anthropic / Claude', patterns: Object.freeze(['anthropic', 'claude']) }),
+  Object.freeze({ id: 'google', label: 'Google / Gemini', patterns: Object.freeze(['google', 'gemini', 'gemma']) }),
+  Object.freeze({ id: 'openai', label: 'OpenAI / ChatGPT / GPT', patterns: Object.freeze(['openai', 'chatgpt', 'gpt']) }),
+  Object.freeze({ id: 'microsoft', label: 'Microsoft / Copilot / Phi', patterns: Object.freeze(['microsoft', 'copilot', 'phi-']) }),
+  Object.freeze({ id: 'mistral', label: 'Mistral', patterns: Object.freeze(['mistral', 'mixtral', 'codestral']) }),
+  Object.freeze({ id: 'xai', label: 'xAI / Grok', patterns: Object.freeze(['xai', 'grok']) }),
+  Object.freeze({ id: 'meta', label: 'Meta / Llama', patterns: Object.freeze(['meta-llama', 'llama']) }),
+  Object.freeze({ id: 'amazon', label: 'Amazon / Nova', patterns: Object.freeze(['amazon', 'titan-']) }),
+  Object.freeze({ id: 'cohere', label: 'Cohere', patterns: Object.freeze(['cohere', 'command-r', 'command-a']) }),
+  Object.freeze({ id: 'ai21', label: 'AI21', patterns: Object.freeze(['ai21', 'jurassic']) }),
+  Object.freeze({ id: 'perplexity', label: 'Perplexity', patterns: Object.freeze(['perplexity', 'sonar']) }),
+])
+
+const DEFAULT_EASTERN_VENDORS = Object.freeze([
+  Object.freeze({ id: 'deepseek', label: 'DeepSeek', patterns: Object.freeze(['deepseek']) }),
+  Object.freeze({ id: 'qwen', label: 'Alibaba Qwen', patterns: Object.freeze(['qwen', 'alibaba', 'qwenlm', 'tongyi']) }),
+  Object.freeze({ id: 'zhipu', label: 'Zhipu GLM', patterns: Object.freeze(['zhipu', 'glm', 'chatglm', 'codegeex']) }),
+  Object.freeze({ id: 'moonshot', label: 'Moonshot Kimi', patterns: Object.freeze(['moonshot', 'kimi']) }),
+  Object.freeze({ id: 'minimax', label: 'MiniMax', patterns: Object.freeze(['minimax']) }),
+  Object.freeze({ id: 'xiaomi', label: 'Xiaomi MiMo', patterns: Object.freeze(['xiaomi', 'mimo']) }),
+  Object.freeze({ id: 'baidu', label: 'Baidu ERNIE', patterns: Object.freeze(['baidu', 'ernie']) }),
+  Object.freeze({ id: 'bytedance', label: 'ByteDance Doubao', patterns: Object.freeze(['bytedance', 'doubao', 'seed-']) }),
+  Object.freeze({ id: 'tencent', label: 'Tencent Hunyuan', patterns: Object.freeze(['tencent', 'hunyuan', 'hy3', 'hy4']) }),
+  Object.freeze({ id: 'stepfun', label: 'StepFun', patterns: Object.freeze(['stepfun', 'step-']) }),
+  Object.freeze({ id: 'baichuan', label: 'Baichuan', patterns: Object.freeze(['baichuan']) }),
+  Object.freeze({ id: 'yi', label: '01.AI Yi', patterns: Object.freeze(['01-ai', 'yi-']) }),
+  Object.freeze({ id: 'internlm', label: 'InternLM', patterns: Object.freeze(['internlm', 'shanghai-ai-lab']) }),
+  Object.freeze({ id: 'openbmb', label: 'OpenBMB MiniCPM', patterns: Object.freeze(['openbmb', 'minicpm']) }),
+  Object.freeze({ id: 'sensetime', label: 'SenseTime', patterns: Object.freeze(['sensetime', 'sensenova']) }),
+  Object.freeze({ id: 'iflytek', label: 'iFlytek Spark', patterns: Object.freeze(['iflytek', 'spark-']) }),
+])
+
+const DEFAULT_BUDGET_RULES = Object.freeze({
+  currency: 'USD',
+  normalMinRemainingUsd: 100,
+  hardMinRemainingUsd: 60,
+  defaultTaskTier: 'normal',
+  unknownBalanceBlocked: true,
+  staleBalanceBlocked: true,
+  balanceSources: Object.freeze({
+    preferred: Object.freeze(['provider-api', 'provider-cli', 'browser-dashboard', 'owner-configured', 'manual']),
+    staleAfterMinutes: Object.freeze({ 'provider-api': 60, 'provider-cli': 120, 'browser-dashboard': 360, 'owner-configured': 43200, manual: 43200 }),
+    providerProbes: Object.freeze([]),
+  }),
+})
+
+const DEFAULT_PRICE_CAPS = Object.freeze({
+  normal: Object.freeze({ inputPerMillionUsd: 0.5, outputPerMillionUsd: 1.0 }),
+  hard: Object.freeze({ inputPerMillionUsd: 2.0, outputPerMillionUsd: 5.0 }),
+  perTaskUsd: 1.0,
+  unknownPricingBlocked: true,
+  sampleTokens: Object.freeze({ input: 100000, output: 20000 }),
+})
+
+const DEFAULT_TASK_TIERS = Object.freeze({
+  easy: Object.freeze({ freeFirst: true, allowFree: true, freeBenchmarkMinScore: 0, allowPlan: true, allowByokException: false, minRemainingUsd: 100, priceCapTier: 'normal' }),
+  normal: Object.freeze({ freeFirst: true, allowFree: true, freeBenchmarkMinScore: 75, allowPlan: true, allowByokException: false, minRemainingUsd: 100, priceCapTier: 'normal' }),
+  hard: Object.freeze({ freeFirst: true, allowFree: true, freeBenchmarkMinScore: 85, allowPlan: true, allowByokException: true, minRemainingUsd: 60, priceCapTier: 'hard' }),
+})
+
+const DEFAULT_DISCOVERY = Object.freeze({
+  enabled: true,
+  intervalMinutes: 360,
+  autoApplyPolicyChanges: false,
+  proposalsRequireOwnerApproval: true,
+  sources: Object.freeze([
+    Object.freeze({
+      id: 'openrouter-models', kind: 'openrouter-models', url: 'https://openrouter.ai/api/v1/models',
+      trustedHost: 'openrouter.ai', freeOnly: true, region: 'eastern-open-weight',
+    }),
   ]),
+})
+
+export const DEFAULT_MODEL_ROUTING_POLICY = Object.freeze({
+  version: 3,
+  hardRule: 'Default deny: only owner-approved eastern/open-weight models on the explicit allowlist run automatically. Western commercial vendors are banned by default and allowed only for hard-task BYOK exceptions via Leader-only triple approval. Free models are preferred; normal tasks require >= $100 remaining per-model budget, $60-$99 is hard-only, below $60/unknown/stale/over-cap/unknown-price is blocked. Discounts rank eligible models only.',
+  bannedVendors: DEFAULT_BANNED_VENDORS,
+  easternVendors: DEFAULT_EASTERN_VENDORS,
   excludedProviders: Object.freeze({
     'opencode-zen-free': 'Free-router provider (dsh-opencode-free) is excluded from KFlow routing; use an owner-approved allowlisted route instead.',
   }),
   allowlist: DEFAULT_ALLOWLIST,
   approval: Object.freeze({
-    approverPreset: 'kflow',
-    confirmations: 3,
-    ttlMinutes: 30,
-    singleUseActivation: true,
-    audit: true,
+    approverPreset: 'kflow', confirmations: 3, ttlMinutes: 30,
+    singleUseActivation: true, audit: true, westernVendorException: 'hard-task-byok-only',
   }),
+  budgetRules: DEFAULT_BUDGET_RULES,
+  priceCaps: DEFAULT_PRICE_CAPS,
+  taskTiers: DEFAULT_TASK_TIERS,
+  discountRules: Object.freeze({ rankingOnly: true, canPromoteEligibility: false, maxRankingDiscountPercent: 50 }),
+  discovery: DEFAULT_DISCOVERY,
   benchmarkSources: Object.freeze(['artificialanalysis.ai', 'arena.ai', 'openrouter.ai', 'benchlm.ai']),
   providerDocSources: Object.freeze(['opencode.ai', 'commandcode.ai', 'qwen.ai', 'qwenlm.github.io', 'platform.qwen.com']),
   taskProfiles: Object.freeze({}),
@@ -80,10 +156,17 @@ function priceNumber(value) {
 
 function normalizeTier(entry) {
   if (text(entry?.tier).toLowerCase() === 'free') return 'free'
+  if (text(entry?.billingClass).toLowerCase() === 'free') return 'free'
   const input = priceNumber(entry?.inputPricePerMillion)
   const output = priceNumber(entry?.outputPricePerMillion)
   if (input === 0 && output === 0) return 'free'
   return 'low-cost'
+}
+
+function normalizeBillingClass(entry, tier) {
+  const raw = text(entry?.billingClass).toLowerCase()
+  if (['free', 'plan', 'byok'].includes(raw)) return raw
+  return tier === 'free' ? 'free' : 'plan'
 }
 
 function normalizeAllowlistEntry(entry) {
@@ -92,11 +175,17 @@ function normalizeAllowlistEntry(entry) {
   const model = text(entry.model)
   if (provider === '' || model === '') return null
   if (entry.ownerApproved !== true) return null
+  const tier = normalizeTier(entry)
+  const billingClass = normalizeBillingClass(entry, tier)
   return {
     provider,
     model,
     name: text(entry.name) || model,
-    tier: normalizeTier(entry),
+    tier,
+    billingClass,
+    budgetRequired: entry.budgetRequired === undefined ? billingClass !== 'free' : entry.budgetRequired === true,
+    plan: text(entry.plan) || null,
+    vendor: text(entry.vendor) || null,
     inputPricePerMillion: priceNumber(entry.inputPricePerMillion),
     outputPricePerMillion: priceNumber(entry.outputPricePerMillion),
     ownerApproved: true,
@@ -105,7 +194,7 @@ function normalizeAllowlistEntry(entry) {
   }
 }
 
-function normalizeBannedVendor(entry) {
+function normalizeVendor(entry) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null
   const id = text(entry.id)
   const patterns = (Array.isArray(entry.patterns) ? entry.patterns : [])
@@ -126,6 +215,107 @@ function normalizeApproval(approval) {
     ttlMinutes,
     singleUseActivation: true,
     audit: true,
+    westernVendorException: 'hard-task-byok-only',
+  }
+}
+
+function numberOr(value, fallback, { min = 0 } = {}) {
+  const n = Number(value)
+  return Number.isFinite(n) && n >= min ? n : fallback
+}
+
+function plainObject(value) {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+}
+
+function normalizeBudgetRules(input) {
+  const raw = plainObject(input)
+  const sources = plainObject(raw.balanceSources)
+  const staleRaw = plainObject(sources.staleAfterMinutes)
+  return {
+    currency: 'USD',
+    normalMinRemainingUsd: numberOr(raw.normalMinRemainingUsd, 100, { min: 0 }),
+    hardMinRemainingUsd: numberOr(raw.hardMinRemainingUsd, 60, { min: 0 }),
+    defaultTaskTier: ['easy', 'normal', 'hard'].includes(text(raw.defaultTaskTier)) ? text(raw.defaultTaskTier) : 'normal',
+    unknownBalanceBlocked: true,
+    staleBalanceBlocked: true,
+    balanceSources: {
+      preferred: (Array.isArray(sources.preferred) ? sources.preferred : DEFAULT_BUDGET_RULES.balanceSources.preferred)
+        .map((item) => text(item)).filter(Boolean),
+      staleAfterMinutes: {
+        'provider-api': numberOr(staleRaw['provider-api'], 60, { min: 1 }),
+        'provider-cli': numberOr(staleRaw['provider-cli'], 120, { min: 1 }),
+        'browser-dashboard': numberOr(staleRaw['browser-dashboard'], 360, { min: 1 }),
+        'owner-configured': numberOr(staleRaw['owner-configured'], 43200, { min: 1 }),
+        manual: numberOr(staleRaw.manual, 43200, { min: 1 }),
+      },
+      providerProbes: (Array.isArray(sources.providerProbes) ? sources.providerProbes : [])
+        .filter((probe) => probe && typeof probe === 'object' && !Array.isArray(probe)),
+    },
+  }
+}
+
+function normalizePriceCaps(input) {
+  const raw = plainObject(input)
+  const normal = plainObject(raw.normal)
+  const hard = plainObject(raw.hard)
+  const sample = plainObject(raw.sampleTokens)
+  return {
+    normal: {
+      inputPerMillionUsd: numberOr(normal.inputPerMillionUsd, 0.5, { min: 0 }),
+      outputPerMillionUsd: numberOr(normal.outputPerMillionUsd, 1.0, { min: 0 }),
+    },
+    hard: {
+      inputPerMillionUsd: numberOr(hard.inputPerMillionUsd, 2.0, { min: 0 }),
+      outputPerMillionUsd: numberOr(hard.outputPerMillionUsd, 5.0, { min: 0 }),
+    },
+    perTaskUsd: numberOr(raw.perTaskUsd, 1.0, { min: 0 }),
+    unknownPricingBlocked: true,
+    sampleTokens: {
+      input: Math.floor(numberOr(sample.input, 100000, { min: 1 })),
+      output: Math.floor(numberOr(sample.output, 20000, { min: 1 })),
+    },
+  }
+}
+
+function normalizeTaskTiers(input) {
+  const raw = plainObject(input)
+  const out = {}
+  for (const tier of ['easy', 'normal', 'hard']) {
+    const base = DEFAULT_TASK_TIERS[tier]
+    const entry = plainObject(raw[tier])
+    out[tier] = {
+      freeFirst: entry.freeFirst !== false,
+      allowFree: entry.allowFree !== false,
+      freeBenchmarkMinScore: numberOr(entry.freeBenchmarkMinScore, base.freeBenchmarkMinScore, { min: 0 }),
+      allowPlan: entry.allowPlan !== false,
+      allowByokException: tier === 'hard' ? entry.allowByokException !== false : false,
+      minRemainingUsd: numberOr(entry.minRemainingUsd, base.minRemainingUsd, { min: 0 }),
+      priceCapTier: text(entry.priceCapTier) === 'hard' ? 'hard' : 'normal',
+    }
+  }
+  return out
+}
+
+function normalizeDiscovery(input) {
+  const raw = plainObject(input)
+  const sources = (Array.isArray(raw.sources) ? raw.sources : DEFAULT_DISCOVERY.sources)
+    .filter((source) => source && typeof source === 'object' && !Array.isArray(source))
+    .map((source) => ({
+      id: text(source.id) || 'source',
+      kind: text(source.kind) || 'json',
+      url: text(source.url),
+      trustedHost: text(source.trustedHost) || null,
+      freeOnly: source.freeOnly !== false,
+      region: text(source.region) || 'eastern-open-weight',
+    }))
+    .filter((source) => source.url !== '')
+  return {
+    enabled: raw.enabled !== false,
+    intervalMinutes: Math.floor(numberOr(raw.intervalMinutes, 360, { min: 15 })),
+    autoApplyPolicyChanges: false,
+    proposalsRequireOwnerApproval: true,
+    sources,
   }
 }
 
@@ -136,21 +326,32 @@ export function normalizeModelRoutingPolicy(policy) {
     ? { ...base.excludedProviders }
     : { ...DEFAULT_MODEL_ROUTING_POLICY.excludedProviders }
   const bannedVendors = (Array.isArray(base.bannedVendors) ? base.bannedVendors : DEFAULT_MODEL_ROUTING_POLICY.bannedVendors)
-    .map(normalizeBannedVendor)
-    .filter(Boolean)
+    .map(normalizeVendor).filter(Boolean)
+  const easternVendors = (Array.isArray(base.easternVendors) ? base.easternVendors : DEFAULT_MODEL_ROUTING_POLICY.easternVendors)
+    .map(normalizeVendor).filter(Boolean)
   const allowlist = (Array.isArray(base.allowlist) ? base.allowlist : DEFAULT_MODEL_ROUTING_POLICY.allowlist)
-    .map(normalizeAllowlistEntry)
-    .filter(Boolean)
+    .map(normalizeAllowlistEntry).filter(Boolean)
+  const discountRaw = plainObject(base.discountRules)
   return {
-    version: Number.isFinite(Number(base.version)) ? Number(base.version) : 2,
+    version: 3,
     hardRule: text(base.hardRule) || DEFAULT_MODEL_ROUTING_POLICY.hardRule,
-    bannedVendors: bannedVendors.length > 0 ? bannedVendors : DEFAULT_MODEL_ROUTING_POLICY.bannedVendors.map(normalizeBannedVendor),
+    bannedVendors: bannedVendors.length > 0 ? bannedVendors : DEFAULT_MODEL_ROUTING_POLICY.bannedVendors.map(normalizeVendor),
+    easternVendors: easternVendors.length > 0 ? easternVendors : DEFAULT_MODEL_ROUTING_POLICY.easternVendors.map(normalizeVendor),
     excludedProviders,
     allowlist,
     approval: normalizeApproval(base.approval),
+    budgetRules: normalizeBudgetRules(base.budgetRules),
+    priceCaps: normalizePriceCaps(base.priceCaps),
+    taskTiers: normalizeTaskTiers(base.taskTiers),
+    discountRules: {
+      rankingOnly: true,
+      canPromoteEligibility: false,
+      maxRankingDiscountPercent: numberOr(discountRaw.maxRankingDiscountPercent, 50, { min: 0 }),
+    },
+    discovery: normalizeDiscovery(base.discovery),
     benchmarkSources: Array.isArray(base.benchmarkSources) ? base.benchmarkSources.map(text).filter(Boolean) : [...DEFAULT_MODEL_ROUTING_POLICY.benchmarkSources],
     providerDocSources: Array.isArray(base.providerDocSources) ? base.providerDocSources.map(text).filter(Boolean) : [...DEFAULT_MODEL_ROUTING_POLICY.providerDocSources],
-    taskProfiles: base.taskProfiles && typeof base.taskProfiles === 'object' && !Array.isArray(base.taskProfiles) ? base.taskProfiles : {},
+    taskProfiles: plainObject(base.taskProfiles),
   }
 }
 
@@ -207,20 +408,33 @@ export function isExcludedProvider(provider, policy = loadModelRoutingPolicy()) 
   return providerPolicyFor(provider, policy).excluded === true
 }
 
-/** Return the hard-banned vendor entry matching provider/model, if any. */
-export function bannedVendorFor(provider, model, policy = loadModelRoutingPolicy()) {
-  const normalizedPolicy = normalizeModelRoutingPolicy(policy)
+function matchVendor(provider, model, vendors) {
   const haystack = `${text(provider)}/${text(model)}`.toLowerCase()
-  for (const vendor of normalizedPolicy.bannedVendors) {
+  if (haystack === '/') return null
+  for (const vendor of vendors) {
     for (const pattern of vendor.patterns) {
-      if (haystack.includes(pattern.toLowerCase())) return vendor
+      if (pattern !== '' && haystack.includes(pattern.toLowerCase())) return vendor
     }
   }
   return null
 }
 
+/** Western commercial vendor match (banned for automatic use; hard-task BYOK exception only). */
+export function bannedVendorFor(provider, model, policy = loadModelRoutingPolicy()) {
+  return matchVendor(provider, model, normalizeModelRoutingPolicy(policy).bannedVendors)
+}
+
 export function isBannedModel(provider, model, policy = loadModelRoutingPolicy()) {
   return bannedVendorFor(provider, model, policy) !== null
+}
+
+/** Eastern/open-weight vendor match used for automatic eligibility and discovery. */
+export function easternVendorFor(provider, model, policy = loadModelRoutingPolicy()) {
+  return matchVendor(provider, model, normalizeModelRoutingPolicy(policy).easternVendors)
+}
+
+export function isEasternModel(provider, model, policy = loadModelRoutingPolicy()) {
+  return easternVendorFor(provider, model, policy) !== null
 }
 
 /** Find an exact owner-approved allowlist entry (provider + model). */
@@ -242,7 +456,7 @@ export function modelFreeHint(provider, model, policy = loadModelRoutingPolicy()
   return entry !== null && entry.tier === 'free'
 }
 
-/** Classify one route against the default-deny policy. */
+/** Classify one route against the default-deny tiered policy. */
 export function classifyModelRoute(input = {}, options = {}) {
   const policy = normalizeModelRoutingPolicy(options?.policy)
   const provider = text(input.provider ?? input.providerID)
@@ -253,52 +467,58 @@ export function classifyModelRoute(input = {}, options = {}) {
     reasoningEffort: text(input.reasoningEffort) || null,
     inputPricePerMillion: priceNumber(input.inputPricePerMillion ?? input.pricePerMillionInput ?? input.pricing?.input),
     outputPricePerMillion: priceNumber(input.outputPricePerMillion ?? input.pricePerMillionOutput ?? input.pricing?.output),
-    qualityScore: Number.isFinite(Number(input.qualityScore)) ? Number(input.qualityScore) : null,
+    qualityScore: input.qualityScore !== undefined && input.qualityScore !== null && input.qualityScore !== '' && Number.isFinite(Number(input.qualityScore)) ? Number(input.qualityScore) : null,
     sourceUrl: text(input.sourceUrl) || null,
     notes: text(input.notes).slice(0, 500) || null,
   }
   if (provider === '' || model === '') {
     return {
-      ok: false,
-      status: 'invalid',
-      policyStatus: 'invalid',
-      requiresApproval: false,
-      tier: null,
-      policyReason: 'provider and model are required',
-      candidate: null,
-      allowlistEntry: null,
-      bannedVendor: null,
-    }
-  }
-  const bannedVendor = bannedVendorFor(provider, model, policy)
-  if (bannedVendor !== null) {
-    return {
-      ok: false,
-      status: 'banned',
-      policyStatus: 'banned',
-      requiresApproval: false,
-      tier: null,
-      policyReason: `${provider}/${model} is unconditionally banned (${bannedVendor.label}); hard-blocked for every role, subagent, default and harness route`,
-      candidate: baseCandidate,
-      allowlistEntry: null,
-      bannedVendor,
+      ok: false, status: 'invalid', policyStatus: 'invalid', requiresApproval: false,
+      tier: null, billingClass: null, westernVendor: false, hardOnly: false,
+      policyReason: 'provider and model are required', candidate: null, allowlistEntry: null,
+      bannedVendor: null, easternVendor: null,
     }
   }
   const providerInfo = providerPolicyFor(provider, policy)
   if (providerInfo.excluded) {
     return {
-      ok: false,
-      status: 'excluded',
-      policyStatus: 'excluded',
-      requiresApproval: false,
-      tier: null,
+      ok: false, status: 'excluded', policyStatus: 'excluded', requiresApproval: false,
+      tier: null, billingClass: null, westernVendor: false, hardOnly: true,
       policyReason: `provider ${provider} is excluded from KFlow routing: ${providerInfo.exclusionReason}`,
-      candidate: baseCandidate,
-      allowlistEntry: null,
-      bannedVendor: null,
+      candidate: baseCandidate, allowlistEntry: null, bannedVendor: null, easternVendor: null,
     }
   }
+  const bannedVendor = bannedVendorFor(provider, model, policy)
+  const easternVendor = easternVendorFor(provider, model, policy)
   const entry = findAllowlistEntry(provider, model, policy)
+
+  if (bannedVendor !== null) {
+    return {
+      ok: false,
+      status: 'approval-required',
+      policyStatus: 'approval-required',
+      requiresApproval: true,
+      tier: entry?.tier ?? 'exception',
+      billingClass: 'byok',
+      westernVendor: true,
+      hardOnly: true,
+      policyReason: `${provider}/${model} matches western commercial vendor ${bannedVendor.label}; banned by default and allowed only as a named hard-task BYOK exception after Leader-only triple human approval`,
+      candidate: {
+        ...baseCandidate,
+        provider,
+        model,
+        name: entry?.name ?? text(input.name) ?? model,
+        tier: entry?.tier ?? 'exception',
+        billingClass: 'byok',
+        inputPricePerMillion: entry?.inputPricePerMillion ?? baseCandidate.inputPricePerMillion,
+        outputPricePerMillion: entry?.outputPricePerMillion ?? baseCandidate.outputPricePerMillion,
+      },
+      allowlistEntry: null,
+      bannedVendor,
+      easternVendor: null,
+    }
+  }
+
   if (entry !== null) {
     const candidate = {
       ...baseCandidate,
@@ -306,32 +526,46 @@ export function classifyModelRoute(input = {}, options = {}) {
       model: entry.model,
       name: entry.name,
       tier: entry.tier,
+      billingClass: entry.billingClass,
       inputPricePerMillion: entry.inputPricePerMillion,
       outputPricePerMillion: entry.outputPricePerMillion,
       ownerApproved: true,
     }
+    const label = entry.billingClass === 'free' || entry.tier === 'free' ? 'free' : 'low-cost'
     return {
       ok: true,
       status: 'allowed',
       policyStatus: 'allowed',
       requiresApproval: false,
       tier: entry.tier,
-      policyReason: `owner-approved allowlisted ${entry.tier} model (${formatPrice(entry.inputPricePerMillion)} input / ${formatPrice(entry.outputPricePerMillion)} output per 1M tokens)`,
+      billingClass: entry.billingClass,
+      westernVendor: false,
+      hardOnly: false,
+      policyReason: `owner-approved allowlisted ${label} model (${formatPrice(entry.inputPricePerMillion)} input / ${formatPrice(entry.outputPricePerMillion)} output per 1M tokens)`,
       candidate,
       allowlistEntry: entry,
       bannedVendor: null,
+      easternVendor,
     }
   }
+
+  const hardOnly = easternVendor === null
   return {
     ok: false,
     status: 'approval-required',
     policyStatus: 'approval-required',
     requiresApproval: true,
     tier: 'exception',
-    policyReason: `${provider}/${model} is not on the owner-approved allowlist; blocked by default and requires Leader-only triple human approval for a single-use expiring exception`,
-    candidate: { ...baseCandidate, provider, model },
+    billingClass: 'byok',
+    westernVendor: false,
+    hardOnly,
+    policyReason: hardOnly
+      ? `${provider}/${model} is not on the owner-approved allowlist and is not eastern/open-weight; blocked for automatic use and allowed only as a named hard-task BYOK exception after Leader-only triple human approval`
+      : `${provider}/${model} is not on the owner-approved allowlist; blocked by default and requires Leader-only triple human approval for a single-use expiring exception`,
+    candidate: { ...baseCandidate, provider, model, billingClass: 'byok' },
     allowlistEntry: null,
     bannedVendor: null,
+    easternVendor,
   }
 }
 
@@ -347,10 +581,10 @@ export function modelUsageCostImpact(input = {}, options = {}) {
   const inputPrice = entry ? entry.inputPricePerMillion : priceNumber(input.inputPricePerMillion)
   const outputPrice = entry ? entry.outputPricePerMillion : priceNumber(input.outputPricePerMillion)
   if (inputPrice === null || outputPrice === null) {
-    return 'pricing is NOT verified in policy or request; assume potentially expensive provider billing and no automatic cost cap for this exception'
+    return 'pricing is NOT verified in policy or request; unknown pricing is blocked by the hard model policy'
   }
-  const sampleInputTokens = 100000
-  const sampleOutputTokens = 20000
+  const sampleInputTokens = policy.priceCaps.sampleTokens.input
+  const sampleOutputTokens = policy.priceCaps.sampleTokens.output
   const sampleCost = (sampleInputTokens / 1_000_000) * inputPrice + (sampleOutputTokens / 1_000_000) * outputPrice
   return `input $${inputPrice} / 1M tokens, output $${outputPrice} / 1M tokens; example 100k input + 20k output ≈ $${Number(sampleCost.toFixed(6))}`
 }
@@ -383,12 +617,22 @@ export function routingPolicySummary(policy = loadModelRoutingPolicy()) {
     hardRule: normalized.hardRule,
     defaultDeny: true,
     bannedVendors: normalized.bannedVendors,
+    easternVendors: normalized.easternVendors,
     excludedProviders: normalized.excludedProviders,
     allowlist: normalized.allowlist,
     approval: normalized.approval,
+    budgetRules: normalized.budgetRules,
+    priceCaps: normalized.priceCaps,
+    taskTiers: normalized.taskTiers,
+    discountRules: normalized.discountRules,
+    discovery: normalized.discovery,
     ranking: {
       automaticOrder: ['free', 'low-cost'],
-      nonAllowlisted: 'Leader-only triple human approval exception (single-use, expiring, session+role+model+task bound)',
+      freeFirst: true,
+      normalMinRemainingUsd: normalized.budgetRules.normalMinRemainingUsd,
+      hardMinRemainingUsd: normalized.budgetRules.hardMinRemainingUsd,
+      discountPolicy: 'ranking-only; discounts never promote an ineligible model',
+      nonAllowlisted: 'Leader-only triple human approval exception (western/non-eastern hard-task BYOK only; single-use, expiring, session+role+model+task bound)',
     },
     benchmarkSources: normalized.benchmarkSources,
     providerDocSources: normalized.providerDocSources,
@@ -398,7 +642,7 @@ export function routingPolicySummary(policy = loadModelRoutingPolicy()) {
 
 /**
  * Classify one candidate for automatic selection. Allowlisted models are ok;
- * banned/excluded/invalid routes are refused; non-allowlisted routes are
+ * excluded/invalid routes are refused; non-allowlisted and western routes are
  * refused for automatic use with `requiresApproval: true`.
  */
 export function evaluateModelCandidate(input = {}, options = {}) {
@@ -408,6 +652,7 @@ export function evaluateModelCandidate(input = {}, options = {}) {
     return {
       ok: true,
       tier: classification.tier,
+      billingClass: classification.billingClass,
       candidate: { ...classification.candidate, qualityScore: classification.candidate?.qualityScore ?? null },
       reason: classification.policyReason,
       policyStatus: classification.policyStatus,
@@ -417,27 +662,38 @@ export function evaluateModelCandidate(input = {}, options = {}) {
   return {
     ok: false,
     tier: classification.tier,
+    billingClass: classification.billingClass,
     candidate: classification.candidate,
     reason: classification.policyReason,
     policyStatus: classification.policyStatus,
     classification: classification.status,
     requiresApproval: classification.requiresApproval === true,
     bannedVendor: classification.bannedVendor,
+    easternVendor: classification.easternVendor,
+    westernVendor: classification.westernVendor === true,
+    hardOnly: classification.hardOnly === true,
   }
 }
 
 const TIER_RANK = Object.freeze({ free: 0, 'low-cost': 1 })
 
-function candidateCost(candidate) {
-  const input = Number(candidate?.inputPricePerMillion ?? 0)
-  const output = Number(candidate?.outputPricePerMillion ?? 0)
-  return (Number.isFinite(input) ? input : 0) + (Number.isFinite(output) ? output : 0)
+function discountFactor(candidate, policy) {
+  const discount = Number(candidate?.discountPercent ?? 0)
+  if (!Number.isFinite(discount) || discount <= 0) return 1
+  const capped = Math.min(discount, policy.discountRules.maxRankingDiscountPercent)
+  return 1 - capped / 100
 }
 
-function compareRanked(a, b) {
+function candidateCost(candidate, policy) {
+  const input = Number(candidate?.inputPricePerMillion ?? 0)
+  const output = Number(candidate?.outputPricePerMillion ?? 0)
+  return ((Number.isFinite(input) ? input : 0) + (Number.isFinite(output) ? output : 0)) * discountFactor(candidate, policy)
+}
+
+function compareRanked(a, b, policy) {
   const tierDiff = (TIER_RANK[a.tier] ?? 9) - (TIER_RANK[b.tier] ?? 9)
   if (tierDiff !== 0) return tierDiff
-  const costDiff = candidateCost(a.candidate) - candidateCost(b.candidate)
+  const costDiff = candidateCost(a.candidate, policy) - candidateCost(b.candidate, policy)
   if (costDiff !== 0) return costDiff
   const qDiff = (b.candidate.qualityScore ?? -Infinity) - (a.candidate.qualityScore ?? -Infinity)
   if (qDiff !== 0 && Number.isFinite(qDiff)) return qDiff
@@ -446,14 +702,15 @@ function compareRanked(a, b) {
 
 /** Evaluate/rank candidates; only allowlisted models can be allowed. */
 export function evaluateModelCandidates(list = [], options = {}) {
+  const policy = normalizeModelRoutingPolicy(options?.policy)
   const allowed = []
   const refused = []
   for (const [index, input] of (Array.isArray(list) ? list : []).entries()) {
-    const result = evaluateModelCandidate(input, options)
+    const result = evaluateModelCandidate(input, { policy })
     if (result.ok) allowed.push({ ...result, index })
     else refused.push({ ...result, index, input })
   }
-  allowed.sort(compareRanked)
+  allowed.sort((a, b) => compareRanked(a, b, policy))
   return { allowed, refused }
 }
 

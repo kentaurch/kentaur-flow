@@ -43,8 +43,8 @@ function normalizeRoleEntry(entry, index) {
   if ((provider === null) !== (model === null)) throw new ToolInputError(`roles[${index}]: provider and model must be provided together`)
   if (provider !== null) {
     const classification = classifyModelRoute({ provider, model }, { policy: loadModelRoutingPolicy() })
-    if (classification.status === 'banned') {
-      throw new ToolInputError(`roles[${index}] model route ${provider}/${model} is unconditionally banned: ${classification.policyReason}`)
+    if (classification.status === 'invalid') {
+      throw new ToolInputError(`roles[${index}] model route ${provider}/${model} is invalid: ${classification.policyReason}`)
     }
     if (classification.status === 'excluded') {
       throw new ToolInputError(`roles[${index}].provider ${provider} is excluded from KFlow routing; select an eligible allowlisted model or a Leader-approved exception before verification`)
@@ -350,8 +350,8 @@ export function createVerifyTools(context) {
           if (typeof row.provider === 'string' && typeof row.model === 'string') {
             const actualPolicy = loadModelRoutingPolicy()
             const actualClassification = classifyModelRoute({ provider: row.provider, model: row.model }, { policy: actualPolicy })
-            if (actualClassification.status === 'banned') {
-              mismatches.push(`model policy violation: ${row.provider}/${row.model} is banned (${actualClassification.bannedVendor?.label ?? 'banned vendor'})`)
+            if (actualClassification.status === 'invalid') {
+              mismatches.push(`model policy violation: ${row.provider}/${row.model} is invalid (${actualClassification.policyReason})`)
             } else if (actualClassification.status === 'excluded') {
               mismatches.push(`provider policy violation: ${row.provider} is excluded from KFlow routing`)
             } else if (actualClassification.status === 'approval-required') {
