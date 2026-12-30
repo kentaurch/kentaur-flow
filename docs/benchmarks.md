@@ -14,7 +14,9 @@ node scripts/verify-harness-matrix.mjs
 
 Outputs:
 
-- Dashboard: [`docs/assets/charts/harness-comparison.svg`](assets/charts/harness-comparison.svg)
+- Dashboard (transparent light): [`docs/assets/charts/harness-comparison-light.svg`](assets/charts/harness-comparison-light.svg)
+- Dashboard (transparent dark): [`docs/assets/charts/harness-comparison-dark.svg`](assets/charts/harness-comparison-dark.svg)
+- Legacy neutral alias: [`docs/assets/charts/harness-comparison.svg`](assets/charts/harness-comparison.svg)
 - Machine-readable data: [`docs/data/harness-comparison.json`](data/harness-comparison.json)
 
 The script executes local checks only and records `VERIFIED` only for checks that actually ran in

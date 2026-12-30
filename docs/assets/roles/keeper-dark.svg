@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96" role="img" aria-label="Keeper Agent character mark" color="#F5F5F5"><title>Keeper Agent character mark</title><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M16 66 C18 51 33 43 51 43 C67 43 79 51 84 66 Z"/>
+      <path d="M14 66 H84"/>
+      <path d="M81 61 C88 57 92 61 90 66 C88 70 82 69 78 67"/>
+      <circle cx="86" cy="62" r="1.6" fill="currentColor" stroke="none"/>
+      <path d="M24 66 L22 79 M39 66 L39 79 M58 66 L58 79 M75 66 L79 79"/>
+      <path d="M15 63 L8 68" opacity="0.75"/>
+      <path d="M33 34 C39 29 45 29 49 33 C53 29 59 29 65 34 L65 43 C59 39 53 39 49 43 C45 39 39 39 33 43 Z"/>
+      <path d="M49 33 V43"/>
+      <path d="M37 33 V40 M42 31 V39 M56 31 V39 M61 33 V40" opacity="0.55"/>
+      <circle cx="72" cy="74" r="3"/>
+      <path d="M72 77 V85 M72 82 H77 M72 85 H76" opacity="0.75"/>
+
+</g></svg>

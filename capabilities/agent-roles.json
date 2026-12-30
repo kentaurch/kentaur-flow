@@ -1,0 +1,379 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "description": "Authoritative role, preset/mode, original character mark and boundary metadata for README visuals and the interactive dashboard.",
+  "roles": [
+    {
+      "id": "leader",
+      "name": "Leader",
+      "preset": "kflow",
+      "mode": "KFlow Mode",
+      "character": "Owl Captain",
+      "artId": "leader",
+      "category": "leadership",
+      "alwaysActive": true,
+      "subagents": "Never",
+      "internet": "Allowed (shared only with Researcher)",
+      "boundary": "Read-only project tools + internet; durable ledger; sole human interface; only role allowed to request Leader-only triple-approved hard-task exceptions.",
+      "focus": "Preflight, workspace context, locked scope, brainstorming gate, role verification, evidence audit and final PASS / FAIL / BLOCKED verdict.",
+      "responsibilities": [
+        "Call kflow_preflight and kflow_workspace_context, confirm scope, and canonicalize the Leader title with read-back verification.",
+        "Run auto or manual role-session provisioning, verify role boundaries and quarantine mismatches.",
+        "Ask the human for workspace/goal approval and act as the sole human interface.",
+        "Brainstorm after role verification, dispatch through Coordinator, audit evidence and finalize PASS / FAIL / BLOCKED.",
+        "Request hard-task BYOK model exceptions only as the unique Leader with three fresh exact Approve cards."
+      ],
+      "permissions": [
+        "Read-only project tools",
+        "Internet, web search/fetch and browser",
+        "Durable run ledger",
+        "Sole human question and approval cards",
+        "Leader-only model exception requests",
+        "Playwright target approval for QA/Tester sessions"
+      ],
+      "denied": [
+        "Project code writes",
+        "Direct implementation edits",
+        "Self-approval of model exceptions"
+      ],
+      "relationships": "Talks to the human owner; exchanges evidence and decisions with Coordinator over the 13-tool session bridge; verifies role sessions before G0.",
+      "cardSummary": "Read-only + internet; ledger; sole human interface; final PASS/FAIL/BLOCKED verdict."
+    },
+    {
+      "id": "coordinator",
+      "name": "Coordinator",
+      "preset": "orchestrator",
+      "mode": "Orchestrator Mode",
+      "character": "Octopus Relay",
+      "artId": "coordinator",
+      "category": "leadership",
+      "alwaysActive": true,
+      "subagents": "Never",
+      "internet": "Denied",
+      "boundary": "Read-only coordination: session creation/naming, assignments, evidence checks and allowlisted model application only; cannot request/approve exceptions or show human cards.",
+      "focus": "Route work to the right role in the right order, enforce one writer per scope, collect evidence and report a verified summary to Leader.",
+      "responsibilities": [
+        "Confirm active sessions, presets, boundaries and assignments.",
+        "Assign Designer (conditional UI), Editor(s), Pentester (conditional), QA/EGM, Researcher, Keeper and Trainer in the required order.",
+        "Enforce role contracts, one writer per file scope and subagent rules.",
+        "Route non-Leader decisions as structured DECISION REQUEST items to Leader.",
+        "Select or switch allowlisted models during dispatch for root sessions and self."
+      ],
+      "permissions": [
+        "Read-only coordination",
+        "Create and name role sessions",
+        "Select allowlisted models for root sessions",
+        "Inspect role evidence and reports"
+      ],
+      "denied": [
+        "Project code writes",
+        "Internet",
+        "Requesting or approving model exceptions",
+        "Human question or approval cards"
+      ],
+      "relationships": "Reports to Leader; dispatches Designer, Editors, Pentester, QA/EGM, Researcher, Keeper and Trainer over the session bridge.",
+      "cardSummary": "Read-only dispatch, session naming, evidence checks and allowlisted model selection."
+    },
+    {
+      "id": "designer",
+      "name": "Designer",
+      "preset": "designer",
+      "mode": "Designer Mode",
+      "character": "Fox Atelier",
+      "artId": "designer",
+      "category": "design",
+      "alwaysActive": false,
+      "subagents": "2+ parts",
+      "internet": "Denied",
+      "boundary": "Conditional read-only UI/layout specialist; Kentaur AI Studio evidence is mandatory and there is no fallback.",
+      "focus": "Website and app UI/layout design, visual hierarchy, responsive structure and AI Studio-backed design evidence.",
+      "responsibilities": [
+        "Activate only for website/app UI or layout scope; mark internal automation, MCP, backend or non-UI work N/A.",
+        "Run designer_preflight and collect Kentaur AI Studio targets and screenshots.",
+        "Inspect designs with read_image and document layout decisions.",
+        "Request clicked-state checks through Coordinator for QA to capture."
+      ],
+      "permissions": [
+        "Read-only project inspection",
+        "Kentaur AI Studio targets, screenshot and read_image",
+        "Same-preset subagents for 2+ independent parts"
+      ],
+      "denied": [
+        "Project code writes",
+        "Internet",
+        "Browser/curl fallback when AI Studio is unavailable"
+      ],
+      "relationships": "Reports to Coordinator; supplies UI/layout evidence for QA and Leader gates.",
+      "cardSummary": "Conditional read-only UI/layout specialist; mandatory Kentaur AI Studio evidence."
+    },
+    {
+      "id": "deep-scan-editor",
+      "name": "Deep Scan Editor",
+      "preset": "deep-scan-editor",
+      "mode": "Standard Mode",
+      "character": "Mole Scanner",
+      "artId": "deep-scan-editor",
+      "category": "engineering",
+      "alwaysActive": false,
+      "subagents": "2+ parts",
+      "internet": "Denied",
+      "boundary": "Focused deep writer inside locked scope; default final merge owner when both editors run.",
+      "focus": "Deep module/file implementation, code reading, precise edits and merge ownership.",
+      "responsibilities": [
+        "Load dsh-deep-scan-editor and confirm scope before editing.",
+        "Make focused deep changes inside locked scope with a pre-flight backup.",
+        "Use subagents for tasks with 2+ independent parts and keep children inside scope.",
+        "Own shared files and the final merge when assigned."
+      ],
+      "permissions": [
+        "Read/write project code inside locked scope",
+        "Shell and file tools",
+        "Same-role subagents",
+        "Flow Graph query and Keeper add"
+      ],
+      "denied": [
+        "Internet/web tools",
+        "Editing outside locked scope",
+        "Conflicting concurrent writes"
+      ],
+      "relationships": "Reports to Coordinator; pairs with Wide Scan Editor (Wide first, Deep second when both run).",
+      "cardSummary": "Focused deep writer; default merge owner when both Editors run."
+    },
+    {
+      "id": "wide-scan-editor",
+      "name": "Wide Scan Editor",
+      "preset": "wide-scan-editor",
+      "mode": "PTC Mode",
+      "character": "Radar Bat",
+      "artId": "wide-scan-editor",
+      "category": "engineering",
+      "alwaysActive": false,
+      "subagents": "2+ parts",
+      "internet": "Denied",
+      "boundary": "Broad repo-wide/multi-file writer using programmatic tool calling or documented fallback.",
+      "focus": "Broad discovery, multi-file scanning, bulk non-overlapping implementation and repo-wide mapping.",
+      "responsibilities": [
+        "Load dsh-wide-scan-editor and confirm scope before editing.",
+        "Map broad repo scope and handle multi-file changes in non-overlapping batches.",
+        "Use PTC tools or a documented fallback path honestly.",
+        "Coordinate with Deep Scan Editor on sequencing and merge ownership."
+      ],
+      "permissions": [
+        "Read/write project code inside locked scope",
+        "Shell/file/PTC executor tools",
+        "Same-role subagents",
+        "Flow Graph query and Keeper add"
+      ],
+      "denied": [
+        "Internet/web tools",
+        "Editing outside locked scope",
+        "Unreported PTC fallback behavior"
+      ],
+      "relationships": "Reports to Coordinator; runs before Deep Scan Editor when both editors are assigned.",
+      "cardSummary": "Broad repo/multi-file writer using PTC or documented fallback."
+    },
+    {
+      "id": "pentester",
+      "name": "Pentester",
+      "preset": "cybersecurity",
+      "mode": "Cybersecurity Mode",
+      "character": "Fox Guardian",
+      "artId": "pentester",
+      "category": "assurance",
+      "alwaysActive": false,
+      "subagents": "2+ parts, own preset",
+      "internet": "Denied",
+      "boundary": "Conditional read-only security review with safe local non-destructive checks only; findings are separate from QA quality.",
+      "focus": "Security posture, exposed data, secrets, auth/authz, injection, configuration, dependency and attackability review.",
+      "responsibilities": [
+        "Load the Pentester runbook when activated for security-relevant changes or on demand.",
+        "Run safe, local, non-destructive checks and document evidence-backed severity findings.",
+        "Use only same-preset cybersecurity subagents when a task has 2+ independent parts.",
+        "Mark unverified or blocked areas honestly."
+      ],
+      "permissions": [
+        "Read-only project review",
+        "Safe local non-destructive security checks",
+        "Own-preset subagents"
+      ],
+      "denied": [
+        "Project code writes",
+        "Public internet",
+        "Destructive exploits",
+        "Unapproved external targets"
+      ],
+      "relationships": "Reports findings to Coordinator; QA owns code/UI quality and Leader owns final verdict.",
+      "cardSummary": "Conditional read-only local security review; no public internet or exploitation."
+    },
+    {
+      "id": "qa-egm",
+      "name": "QA / EGM",
+      "preset": "egm",
+      "mode": "EGM Mode",
+      "character": "Elephant",
+      "artId": "qa-egm",
+      "category": "assurance",
+      "alwaysActive": true,
+      "subagents": "2+ parts; spawns Tester",
+      "internet": "Denied",
+      "boundary": "Always-active read-only QA: direct six-lens critique, final codebase/UI/UX quality, local-app Playwright and QA evidence only.",
+      "focus": "Direct six-lens critique (YAGNI, Cost, UX, Migration, Observability, Tech Debt), codebase quality and website/app UI/UX evaluation.",
+      "responsibilities": [
+        "Load dsh-qa-egm and perform a direct six-lens critique; no hidden reviewer subagent.",
+        "Use QA-owned local-app Playwright tools only after Leader authorization.",
+        "Spawn the fresh-context Tester (Goldfish) subagent for UI/UX walkthroughs.",
+        "Write QA reports only through qa_evidence_write and never fix code."
+      ],
+      "permissions": [
+        "Read-only project review",
+        "Local-app Playwright browser tools",
+        "qa_evidence_write",
+        "Spawn Tester subagent",
+        "Same-role subagents for non-UI parts"
+      ],
+      "denied": [
+        "Project code writes",
+        "Internet",
+        "Shell/PTC/project writes",
+        "Final sign-off grading",
+        "Unsafe browser tools"
+      ],
+      "relationships": "Reports to Coordinator; owns Tester (Goldfish) subagent and Playwright scope; Leader authorizes target origins.",
+      "cardSummary": "Always-active read-only QA; six-lens critique, local Playwright and evidence only."
+    },
+    {
+      "id": "tester",
+      "name": "Tester",
+      "preset": "tester",
+      "mode": "Goldfish",
+      "character": "Goldfish",
+      "artId": "tester",
+      "category": "assurance",
+      "alwaysActive": false,
+      "subagents": "Never",
+      "internet": "Denied",
+      "boundary": "Fresh-context QA subagent: local-target Playwright and QA evidence only; no code/shell/EGM memory/internet.",
+      "focus": "Independent UI/UX walkthroughs from plain user goals with clicks, typing, console/network observations and screenshots.",
+      "responsibilities": [
+        "Start fresh with no EGM memory and accept only a plain user goal from QA.",
+        "Test only the running product through restricted QA-scoped local-target Playwright tools.",
+        "Report clicks, typing, console/network results and screenshot/evidence paths back to QA.",
+        "Stop on bot protection and mark emulation-only claims NOT VERIFIED."
+      ],
+      "permissions": [
+        "QA-scoped local-target Playwright browser tools",
+        "Evidence reporting path into QA folder"
+      ],
+      "denied": [
+        "Root session",
+        "Code/file reading",
+        "Shell/PTC/project writes",
+        "Internet",
+        "Subagents",
+        "EGM memory"
+      ],
+      "relationships": "Fresh-context subagent spawned only by QA / EGM (Elephant); reports all evidence back to QA.",
+      "cardSummary": "Fresh-context QA subagent; local-target Playwright and QA evidence only."
+    },
+    {
+      "id": "research",
+      "name": "Researcher",
+      "preset": "research",
+      "mode": "Research Mode",
+      "character": "Raccoon Explorer",
+      "artId": "research",
+      "category": "knowledge",
+      "alwaysActive": false,
+      "subagents": "Same-preset only",
+      "internet": "Allowed (shared with Leader)",
+      "boundary": "Dedicated deep research; internet shared only with Leader; sourced Keeper research records.",
+      "focus": "Deep external research, source verification, evidence summaries and Keeper research notes.",
+      "responsibilities": [
+        "Run the mandatory public-apis catalog check before external network/API data calls.",
+        "Perform deep research with cited, redacted evidence.",
+        "Save sourced findings as Keeper research records when requested.",
+        "Use only same-preset research subagents."
+      ],
+      "permissions": [
+        "Read-only project inspection",
+        "Internet/web search/fetch/browser",
+        "flow_keeper_add research records",
+        "Same-preset subagents"
+      ],
+      "denied": [
+        "Project code writes",
+        "Role/session/model administration",
+        "Other-preset subagents"
+      ],
+      "relationships": "Reports to Coordinator; shares internet authority only with Leader.",
+      "cardSummary": "Dedicated deep research; internet shared with Leader; sourced Keeper records."
+    },
+    {
+      "id": "keeper",
+      "name": "Keeper Agent",
+      "preset": "custodian",
+      "mode": "Custodian Mode",
+      "character": "Tortoise Archivist",
+      "artId": "keeper",
+      "category": "knowledge",
+      "alwaysActive": false,
+      "subagents": "Never",
+      "internet": "Denied",
+      "boundary": "Rulebook, Keeper JSON store and project Markdown .kentaur-flow/keeper/; path-confined, symlink-refused, secret-checked and atomic.",
+      "focus": "Project memory, rulebook maintenance, decisions, summaries, handoffs, graph-index snapshots and research records.",
+      "responsibilities": [
+        "Maintain the universal rulebook and Keeper knowledge records.",
+        "Write organized project Markdown under <workspace>/.kentaur-flow/keeper/ plus the JSON mirror.",
+        "Refuse path escapes, symlinks and secret-shaped content.",
+        "Answer rule and memory queries for other roles."
+      ],
+      "permissions": [
+        "Read project and memory records",
+        "flow_keeper_add/search/get",
+        "Rulebook add/update with exact human UI approval routed to Leader",
+        "Keeper Markdown writer"
+      ],
+      "denied": [
+        "Project code writes",
+        "Internet",
+        "Cross-session rename rights",
+        "Model administration"
+      ],
+      "relationships": "Reports to Coordinator; maintains shared memory consumed by Leader, Editors, Researcher and Trainer.",
+      "cardSummary": "Rulebook, JSON store and .kentaur-flow/keeper Markdown; project memory guardian."
+    },
+    {
+      "id": "teaching",
+      "name": "Trainer",
+      "preset": "teaching",
+      "mode": "Teaching Mode",
+      "character": "Bear Mentor",
+      "artId": "teaching",
+      "category": "knowledge",
+      "alwaysActive": false,
+      "subagents": "Never",
+      "internet": "Denied",
+      "boundary": "Versioned role lessons, playbooks, scorecards and Leader-session-approved prompt/skill proposals with rollback history; never edits source files.",
+      "focus": "Turning Keeper records and evidence into versioned lessons, scorecards and approved improvements.",
+      "responsibilities": [
+        "Search and add versioned lessons and scorecards for roles.",
+        "Create prompt/skill proposals with history and rollback metadata.",
+        "Route approval cards only to the unique live Leader session.",
+        "Apply approved overrides only after exact leader-routed human approval."
+      ],
+      "permissions": [
+        "Read project/evidence records",
+        "trainer_lesson_search/add",
+        "trainer_proposal_create",
+        "Approval routing to Leader only"
+      ],
+      "denied": [
+        "Direct source file edits",
+        "Internet",
+        "Approval without exact human UI confirmation"
+      ],
+      "relationships": "Reports to Coordinator; consumes Keeper records and evidence; approval cards route only to Leader.",
+      "cardSummary": "Versioned lessons and Leader-approved prompt/skill proposals; never edits source."
+    }
+  ]
+}

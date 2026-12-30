@@ -13,7 +13,7 @@
     "Statuses are VERIFIED only for checks actually executed by this script in this checkout.",
     "Live authenticated external harness runtimes (OpenHands, OpenHarness, Goose, Hermes Agent, OpenClaw, Cline) are NOT VERIFIED unless installed and tested separately.",
     "Host CLI detection is a read-only PATH probe plus --version; it is not a live agent runtime test.",
-    "Chart accent colors are a distinct comparison palette; logos remain the official upstream artwork."
+    "Charts are transparent and strict monochrome; source logos remain the official upstream artwork."
   ],
   "summary": {
     "harnesses": 8,

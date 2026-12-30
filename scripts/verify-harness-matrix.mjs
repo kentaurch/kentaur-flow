@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 /**
- * Local verification matrix + colored SVG dashboard generator for Kentaur Flow.
+ * Local verification matrix + transparent monochrome SVG dashboard generator for Kentaur Flow.
  *
  * Runs real local checks (no external harness installation, no network except
  * local subprocesses): Flow/OpenCode test suites + package verification, each
  * portable package's test + installer dry-run + shared MCP server handshake,
  * local CLI availability probes and the Flow Graph micro-benchmark. It writes:
  *   docs/data/harness-comparison.json
- *   docs/assets/charts/harness-comparison.svg
+ *   docs/assets/charts/harness-comparison-light.svg
+ *   docs/assets/charts/harness-comparison-dark.svg
+ *   docs/assets/charts/harness-comparison.svg (legacy light copy)
  *
  * Statuses are VERIFIED only for checks actually executed here. Live external
  * harness runtimes remain NOT VERIFIED unless separately installed/tested.
@@ -23,6 +25,8 @@ import { fileURLToPath } from 'node:url'
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const DATA_PATH = path.join(ROOT, 'docs', 'data', 'harness-comparison.json')
 const CHART_PATH = path.join(ROOT, 'docs', 'assets', 'charts', 'harness-comparison.svg')
+const CHART_LIGHT_PATH = path.join(ROOT, 'docs', 'assets', 'charts', 'harness-comparison-light.svg')
+const CHART_DARK_PATH = path.join(ROOT, 'docs', 'assets', 'charts', 'harness-comparison-dark.svg')
 
 const PACKAGE_HARNESSES = [
   { id: 'openhands', name: 'OpenHands', code: 'OHD', packageName: 'openhands-kentaur-flow', dir: 'openhands-kentaur-flow', cli: ['openhands'], color: '#10B981', surface: 'GUI + CLI', integration: 'Skills + rules/agents + MCP bridge' },
@@ -321,59 +325,60 @@ function capabilityScore(capabilities) {
   return flags.filter(Boolean).length
 }
 
-export function renderHarnessChart(data) {
+export function renderHarnessChart(data, themeKey = 'light') {
+  const theme = themeKey === 'dark'
+    ? { ink: '#F5F5F5', muted: '#C7C7C7', faint: '#8C8C8C', line: '#7A7A7A', soft: '#3F3F3F', bar: '#C7C7C7' }
+    : { ink: '#141414', muted: '#4A4A4A', faint: '#7A7A7A', line: '#8C8C8C', soft: '#BFBFBF', bar: '#4A4A4A' }
   const W = 1280
   const H = 980
   const rows = data.harnesses
   const font = 'Helvetica, Arial, sans-serif'
   const parts = []
-  parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Kentaur Flow harness verification and capability comparison">`)
+  const txt = (x, y, value, { size = 12, weight = 400, fill = theme.ink, anchor = 'start' } = {}) => `<text x="${x}" y="${y}" fill="${fill}" font-family="${font}" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}">${xmlEscape(value)}</text>`
+  const box = (x, y, w, h, { stroke = theme.line, rx = 16, dash = '', sw = 1.2 } = {}) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="none" stroke="${stroke}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`
+  parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Kentaur Flow harness verification and capability comparison, ${themeKey} theme">`)
   parts.push('<title>Kentaur Flow harness verification and capability comparison</title>')
-  parts.push('<desc>Colored local verification dashboard comparing Skill bundles, local checks, shared MCP bridge, live session bridge, host CLI detection and Flow Graph benchmark timings. Live external harness runtimes are not verified.</desc>')
-  parts.push(`<rect width="${W}" height="${H}" rx="26" fill="#0B1220"/>`)
-  parts.push(`<rect x="20" y="20" width="${W - 40}" height="${H - 40}" rx="20" fill="#0F172A" stroke="#1E293B" stroke-width="2"/>`)
-  parts.push(`<text x="48" y="64" fill="#F8FAFC" font-family="${font}" font-size="30" font-weight="700">Kentaur Flow - Harness Verification and Capability Matrix</text>`)
-  parts.push(`<text x="48" y="92" fill="#94A3B8" font-family="${font}" font-size="14">Measured locally on ${xmlEscape(data.environment.node)} / ${xmlEscape(data.environment.platform)} at ${xmlEscape(data.generatedAt)}. Live external harness runtimes remain NOT VERIFIED.</text>`)
+  parts.push('<desc>Transparent strict-monochrome local verification dashboard comparing capability coverage, local checks, MCP bridge, live session bridge, host CLI detection and Flow Graph benchmark timings. Live external harness runtimes are not verified.</desc>')
+  parts.push(txt(48, 56, 'Kentaur Flow - Harness verification and capability matrix', { size: 28, weight: 700 }))
+  parts.push(txt(48, 84, `Measured locally on ${data.environment.node} / ${data.environment.platform} at ${data.generatedAt}. Live external harness runtimes remain NOT VERIFIED.`, { size: 12.5, fill: theme.muted }))
+  parts.push(`<line x1="48" y1="104" x2="${W - 48}" y2="104" stroke="${theme.line}" stroke-width="1"/>`)
 
-  // Left chart: capability coverage out of 5 dimensions
   const left = { x: 48, y: 120, w: 580, h: 310 }
-  parts.push(`<rect x="${left.x}" y="${left.y}" width="${left.w}" height="${left.h}" rx="16" fill="#111827" stroke="#1E293B"/>`)
-  parts.push(`<text x="${left.x + 20}" y="${left.y + 32}" fill="#E2E8F0" font-family="${font}" font-size="16" font-weight="700">Capability dimensions present (of 5)</text>`)
-  parts.push(`<text x="${left.x + 20}" y="${left.y + 52}" fill="#94A3B8" font-family="${font}" font-size="12">local tests / skills / MCP bridge / live-session adapter / host CLI</text>`)
+  parts.push(box(left.x, left.y, left.w, left.h))
+  parts.push(txt(left.x + 20, left.y + 32, 'Capability dimensions present (of 5)', { size: 15, weight: 700 }))
+  parts.push(txt(left.x + 20, left.y + 52, 'local tests / skills / MCP bridge / live-session adapter / host CLI', { size: 11.5, fill: theme.muted }))
   const maxScore = 5
   rows.forEach((row, index) => {
     const y = left.y + 82 + index * 27
     const score = capabilityScore(row.capabilities)
     const barX = left.x + 218
     const barW = 270
-    parts.push(`<text x="${left.x + 20}" y="${y + 12}" fill="${row.chartColor}" font-family="${font}" font-size="12" font-weight="700">${xmlEscape(row.code)}</text>`)
-    parts.push(`<text x="${left.x + 58}" y="${y + 12}" fill="#CBD5E1" font-family="${font}" font-size="12">${xmlEscape(truncate(row.name, 22))}</text>`)
-    parts.push(`<rect x="${barX}" y="${y}" width="${barW}" height="14" rx="7" fill="#1F2937"/>`)
-    parts.push(`<rect x="${barX}" y="${y}" width="${((barW * score) / maxScore).toFixed(1)}" height="14" rx="7" fill="${row.chartColor}"/>`)
-    parts.push(`<text x="${barX + barW + 16}" y="${y + 12}" fill="#E2E8F0" font-family="${font}" font-size="12" font-weight="700">${score}/5</text>`)
+    parts.push(txt(left.x + 20, y + 12, row.code, { size: 12, weight: 700 }))
+    parts.push(txt(left.x + 58, y + 12, truncate(row.name, 22), { fill: theme.muted }))
+    parts.push(box(barX, y, barW, 14, { rx: 7, stroke: theme.soft, sw: 1 }))
+    parts.push(`<rect x="${barX}" y="${y}" width="${((barW * score) / maxScore).toFixed(1)}" height="14" rx="7" fill="${theme.bar}"/>`)
+    parts.push(txt(barX + barW + 16, y + 12, `${score}/5`, { weight: 700 }))
   })
 
-  // Right chart: verification pass rate
   const right = { x: 652, y: 120, w: 580, h: 310 }
-  parts.push(`<rect x="${right.x}" y="${right.y}" width="${right.w}" height="${right.h}" rx="16" fill="#111827" stroke="#1E293B"/>`)
-  parts.push(`<text x="${right.x + 20}" y="${right.y + 32}" fill="#E2E8F0" font-family="${font}" font-size="16" font-weight="700">Local verification pass rate</text>`)
-  parts.push(`<text x="${right.x + 20}" y="${right.y + 52}" fill="#94A3B8" font-family="${font}" font-size="12">executed tests + package verify + installer + MCP smoke checks</text>`)
+  parts.push(box(right.x, right.y, right.w, right.h))
+  parts.push(txt(right.x + 20, right.y + 32, 'Local verification pass rate', { size: 15, weight: 700 }))
+  parts.push(txt(right.x + 20, right.y + 52, 'executed tests + package verify + installer + MCP smoke checks', { size: 11.5, fill: theme.muted }))
   rows.forEach((row, index) => {
     const y = right.y + 82 + index * 27
     const pct = row.checks.total > 0 ? Math.round((row.checks.passed / row.checks.total) * 100) : 0
     const barX = right.x + 218
     const barW = 250
-    parts.push(`<text x="${right.x + 20}" y="${y + 12}" fill="${row.chartColor}" font-family="${font}" font-size="12" font-weight="700">${xmlEscape(row.code)}</text>`)
-    parts.push(`<text x="${right.x + 58}" y="${y + 12}" fill="#CBD5E1" font-family="${font}" font-size="12">${xmlEscape(truncate(row.name, 22))}</text>`)
-    parts.push(`<rect x="${barX}" y="${y}" width="${barW}" height="14" rx="7" fill="#1F2937"/>`)
-    parts.push(`<rect x="${barX}" y="${y}" width="${((barW * pct) / 100).toFixed(1)}" height="14" rx="7" fill="${row.status === 'VERIFIED' ? row.chartColor : '#EF4444'}"/>`)
-    parts.push(`<text x="${barX + barW + 12}" y="${y + 12}" fill="#E2E8F0" font-family="${font}" font-size="11" font-weight="700">${pct}% (${row.checks.passed}/${row.checks.total})</text>`)
+    parts.push(txt(right.x + 20, y + 12, row.code, { size: 12, weight: 700 }))
+    parts.push(txt(right.x + 58, y + 12, truncate(row.name, 22), { fill: theme.muted }))
+    parts.push(box(barX, y, barW, 14, { rx: 7, stroke: theme.soft, sw: 1 }))
+    parts.push(`<rect x="${barX}" y="${y}" width="${((barW * pct) / 100).toFixed(1)}" height="14" rx="7" fill="${theme.bar}"/>`)
+    parts.push(txt(barX + barW + 12, y + 12, `${pct}% (${row.checks.passed}/${row.checks.total})`, { size: 11, weight: 700 }))
   })
 
-  // Capability matrix
   const matrix = { x: 48, y: 452, w: 1184, h: 320 }
-  parts.push(`<rect x="${matrix.x}" y="${matrix.y}" width="${matrix.w}" height="${matrix.h}" rx="16" fill="#111827" stroke="#1E293B"/>`)
-  parts.push(`<text x="${matrix.x + 20}" y="${matrix.y + 32}" fill="#E2E8F0" font-family="${font}" font-size="16" font-weight="700">Local check matrix and integration depth</text>`)
+  parts.push(box(matrix.x, matrix.y, matrix.w, matrix.h))
+  parts.push(txt(matrix.x + 20, matrix.y + 32, 'Local check matrix and integration depth', { size: 15, weight: 700 }))
   const columns = [
     { key: 'code', label: 'Harness', x: matrix.x + 20, w: 188 },
     { key: 'checks', label: 'Local checks', x: matrix.x + 210, w: 170 },
@@ -384,51 +389,45 @@ export function renderHarnessChart(data) {
     { key: 'status', label: 'Status', x: matrix.x + 978, w: 186 },
   ]
   const headerY = matrix.y + 66
-  for (const col of columns) {
-    parts.push(`<text x="${col.x}" y="${headerY}" fill="#94A3B8" font-family="${font}" font-size="12" font-weight="700">${xmlEscape(col.label)}</text>`)
-  }
-  parts.push(`<line x1="${matrix.x + 20}" y1="${headerY + 12}" x2="${matrix.x + matrix.w - 20}" y2="${headerY + 12}" stroke="#1E293B"/>`)
+  for (const col of columns) parts.push(txt(col.x, headerY, col.label, { size: 11.5, weight: 700, fill: theme.muted }))
+  parts.push(`<line x1="${matrix.x + 20}" y1="${headerY + 12}" x2="${matrix.x + matrix.w - 20}" y2="${headerY + 12}" stroke="${theme.soft}"/>`)
   rows.forEach((row, index) => {
     const y = headerY + 34 + index * 27
-    if (index % 2 === 0) {
-      parts.push(`<rect x="${matrix.x + 14}" y="${y - 14}" width="${matrix.w - 28}" height="24" rx="5" fill="#0F172A"/>`)
-    }
-    parts.push(`<circle cx="${columns[0].x + 5}" cy="${y - 2}" r="5" fill="${row.chartColor}"/>`)
-    parts.push(`<text x="${columns[0].x + 16}" y="${y}" fill="#F1F5F9" font-family="${font}" font-size="12" font-weight="700">${xmlEscape(row.code)}</text>`)
-    parts.push(`<text x="${columns[0].x + 52}" y="${y}" fill="#CBD5E1" font-family="${font}" font-size="12">${xmlEscape(truncate(row.name, 20))}</text>`)
-    parts.push(`<text x="${columns[1].x}" y="${y}" fill="#E2E8F0" font-family="${font}" font-size="12">${row.checks.passed}/${row.checks.total} pass (${row.tests.passed}/${row.tests.total} tests)</text>`)
-    parts.push(`<text x="${columns[2].x}" y="${y}" fill="#E2E8F0" font-family="${font}" font-size="12">${row.skillsShipped}</text>`)
+    if (index < rows.length - 1) parts.push(`<line x1="${matrix.x + 20}" y1="${y + 10}" x2="${matrix.x + matrix.w - 20}" y2="${y + 10}" stroke="${theme.soft}" stroke-opacity="0.45"/>`)
+    parts.push(`<circle cx="${columns[0].x + 5}" cy="${y - 2}" r="3.5" fill="none" stroke="${theme.ink}" stroke-width="1.2"/>`)
+    parts.push(txt(columns[0].x + 16, y, row.code, { weight: 700 }))
+    parts.push(txt(columns[0].x + 52, y, truncate(row.name, 20), { fill: theme.muted }))
+    parts.push(txt(columns[1].x, y, `${row.checks.passed}/${row.checks.total} pass (${row.tests.passed}/${row.tests.total} tests)`))
+    parts.push(txt(columns[2].x, y, row.skillsShipped))
     const mcpText = row.capabilities.sharedMcpBridge ? `YES (${row.mcpBridge.tools} tools)` : 'N/A'
-    parts.push(`<text x="${columns[3].x}" y="${y}" fill="${row.capabilities.sharedMcpBridge ? '#86EFAC' : '#64748B'}" font-family="${font}" font-size="12" font-weight="700">${xmlEscape(mcpText)}</text>`)
+    parts.push(txt(columns[3].x, y, mcpText, { weight: row.capabilities.sharedMcpBridge ? 700 : 400, fill: row.capabilities.sharedMcpBridge ? theme.ink : theme.faint }))
     const liveText = row.capabilities.liveSessionBridge ? 'YES (local tests)' : 'NO (package only)'
-    parts.push(`<text x="${columns[4].x}" y="${y}" fill="${row.capabilities.liveSessionBridge ? '#93C5FD' : '#64748B'}" font-family="${font}" font-size="12" font-weight="700">${xmlEscape(liveText)}</text>`)
+    parts.push(txt(columns[4].x, y, liveText, { weight: row.capabilities.liveSessionBridge ? 700 : 400, fill: row.capabilities.liveSessionBridge ? theme.ink : theme.faint }))
     const cliText = row.cli.detected ? `${row.cli.candidate} ${row.cli.version ?? 'detected'}` : 'not installed'
-    parts.push(`<text x="${columns[5].x}" y="${y}" fill="${row.cli.detected ? '#FDE68A' : '#64748B'}" font-family="${font}" font-size="12">${xmlEscape(truncate(cliText, 26))}</text>`)
-    const statusColor = row.status === 'VERIFIED' ? '#22C55E' : '#EF4444'
-    parts.push(`<rect x="${columns[6].x}" y="${y - 15}" width="82" height="20" rx="10" fill="${statusColor}" fill-opacity="0.18" stroke="${statusColor}"/>`)
-    parts.push(`<text x="${columns[6].x + 41}" y="${y}" text-anchor="middle" fill="${statusColor}" font-family="${font}" font-size="11" font-weight="700">${xmlEscape(row.status)}</text>`)
+    parts.push(txt(columns[5].x, y, truncate(cliText, 26), { fill: row.cli.detected ? theme.ink : theme.faint }))
+    parts.push(box(columns[6].x, y - 15, 82, 20, { rx: 10, stroke: theme.ink, sw: 1 }))
+    parts.push(txt(columns[6].x + 41, y, row.status, { size: 10.5, weight: 700, anchor: 'middle' }))
   })
 
-  // Benchmark panel
   const bench = { x: 48, y: 794, w: 1184, h: 146 }
-  parts.push(`<rect x="${bench.x}" y="${bench.y}" width="${bench.w}" height="${bench.h}" rx="16" fill="#111827" stroke="#1E293B"/>`)
-  parts.push(`<text x="${bench.x + 20}" y="${bench.y + 32}" fill="#E2E8F0" font-family="${font}" font-size="16" font-weight="700">Shared native Flow Graph micro-benchmark (measured locally)</text>`)
+  parts.push(box(bench.x, bench.y, bench.w, bench.h))
+  parts.push(txt(bench.x + 20, bench.y + 32, 'Shared native Flow Graph micro-benchmark (measured locally)', { size: 15, weight: 700 }))
   const fg = data.benchmarks.flowGraph
   const cards = [
-    { label: 'Index 120 files / 1,200 symbols', value: `${fg.indexMs} ms`, color: '#60A5FA' },
-    { label: 'Freshness check', value: `${fg.statusMs} ms`, color: '#34D399' },
-    { label: 'Symbol query', value: `${fg.queryMs} ms`, color: '#FBBF24' },
-    { label: 'Memory brief', value: `${fg.memoryBriefMs} ms`, color: '#C084FC' },
-    { label: 'Brief / source bytes', value: `${(fg.briefToSourceRatio * 100).toFixed(2)}%`, color: '#F472B6' },
+    { label: 'Index 120 files / 1,200 symbols', value: `${fg.indexMs} ms` },
+    { label: 'Freshness check', value: `${fg.statusMs} ms` },
+    { label: 'Symbol query', value: `${fg.queryMs} ms` },
+    { label: 'Memory brief', value: `${fg.memoryBriefMs} ms` },
+    { label: 'Brief / source bytes', value: `${(fg.briefToSourceRatio * 100).toFixed(2)}%` },
   ]
   const cardW = 218
   cards.forEach((card, index) => {
     const cx = bench.x + 20 + index * (cardW + 11)
-    parts.push(`<rect x="${cx}" y="${bench.y + 48}" width="${cardW}" height="54" rx="10" fill="#0F172A" stroke="${card.color}" stroke-opacity="0.45"/>`)
-    parts.push(`<text x="${cx + 12}" y="${bench.y + 68}" fill="#94A3B8" font-family="${font}" font-size="10">${xmlEscape(card.label)}</text>`)
-    parts.push(`<text x="${cx + 12}" y="${bench.y + 91}" fill="${card.color}" font-family="${font}" font-size="20" font-weight="700">${xmlEscape(card.value)}</text>`)
+    parts.push(box(cx, bench.y + 48, cardW, 54, { rx: 10, stroke: theme.soft, sw: 1 }))
+    parts.push(txt(cx + 12, bench.y + 68, card.label, { size: 9.5, fill: theme.muted }))
+    parts.push(txt(cx + 12, bench.y + 91, card.value, { size: 19, weight: 700 }))
   })
-  parts.push(`<text x="${bench.x + 20}" y="${bench.y + 124}" fill="#94A3B8" font-family="${font}" font-size="11">Reproduce with: node scripts/verify-harness-matrix.mjs and node scripts/benchmark-flow-graph.mjs. Self-contained vector chart, no external assets, no emoji.</text>`)
+  parts.push(txt(bench.x + 20, bench.y + 124, 'Reproduce with: node scripts/verify-harness-matrix.mjs and node scripts/benchmark-flow-graph.mjs. Transparent monochrome vector chart, no external assets, no emoji.', { size: 10.5, fill: theme.muted }))
   parts.push('</svg>')
   return parts.join('\n')
 }
@@ -474,7 +473,7 @@ async function main() {
       'Statuses are VERIFIED only for checks actually executed by this script in this checkout.',
       'Live authenticated external harness runtimes (OpenHands, OpenHarness, Goose, Hermes Agent, OpenClaw, Cline) are NOT VERIFIED unless installed and tested separately.',
       'Host CLI detection is a read-only PATH probe plus --version; it is not a live agent runtime test.',
-      'Chart accent colors are a distinct comparison palette; logos remain the official upstream artwork.',
+      'Charts are transparent and strict monochrome; source logos remain the official upstream artwork.',
     ],
     summary: {
       harnesses: harnesses.length,
@@ -509,7 +508,9 @@ async function main() {
   await fs.mkdir(path.dirname(DATA_PATH), { recursive: true })
   await fs.mkdir(path.dirname(CHART_PATH), { recursive: true })
   await fs.writeFile(DATA_PATH, `${JSON.stringify(data, null, 2)}\n`)
-  await fs.writeFile(CHART_PATH, `${renderHarnessChart(data)}\n`)
+  await fs.writeFile(CHART_LIGHT_PATH, `${renderHarnessChart(data, 'light')}\n`)
+  await fs.writeFile(CHART_DARK_PATH, `${renderHarnessChart(data, 'dark')}\n`)
+  await fs.writeFile(CHART_PATH, `${renderHarnessChart(data, 'light')}\n`)
   console.log(JSON.stringify({
     ok: allPassed,
     status: data.status,
@@ -524,7 +525,11 @@ async function main() {
       briefToSourceRatio: flowGraphBenchmark.briefToSourceRatio,
     },
     data: 'docs/data/harness-comparison.json',
-    chart: 'docs/assets/charts/harness-comparison.svg',
+    charts: {
+      light: 'docs/assets/charts/harness-comparison-light.svg',
+      dark: 'docs/assets/charts/harness-comparison-dark.svg',
+      legacyLight: 'docs/assets/charts/harness-comparison.svg',
+    },
   }, null, 2))
   if (!allPassed) process.exitCode = 1
 }

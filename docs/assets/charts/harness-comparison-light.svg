@@ -1,0 +1,208 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="980" viewBox="0 0 1280 980" role="img" aria-label="Kentaur Flow harness verification and capability comparison, light theme">
+<title>Kentaur Flow harness verification and capability comparison</title>
+<desc>Transparent strict-monochrome local verification dashboard comparing capability coverage, local checks, MCP bridge, live session bridge, host CLI detection and Flow Graph benchmark timings. Live external harness runtimes are not verified.</desc>
+<text x="48" y="56" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="28" font-weight="700" text-anchor="start">Kentaur Flow - Harness verification and capability matrix</text>
+<text x="48" y="84" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" text-anchor="start">Measured locally on v24.22.3 / linux-x64 at 2026-12-30T02:32:07.423Z. Live external harness runtimes remain NOT VERIFIED.</text>
+<line x1="48" y1="104" x2="1232" y2="104" stroke="#8C8C8C" stroke-width="1"/>
+<rect x="48" y="120" width="580" height="310" rx="16" fill="none" stroke="#8C8C8C" stroke-width="1.2"/>
+<text x="68" y="152" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start">Capability dimensions present (of 5)</text>
+<text x="68" y="172" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" text-anchor="start">local tests / skills / MCP bridge / live-session adapter / host CLI</text>
+<text x="68" y="214" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">DSH</text>
+<text x="106" y="214" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">DeepSeek Harness</text>
+<rect x="266" y="202" width="270" height="14" rx="7" fill="none" stroke="#BFBFBF" stroke-width="1"/>
+<rect x="266" y="202" width="216.0" height="14" rx="7" fill="#4A4A4A"/>
+<text x="552" y="214" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">4/5</text>
+<text x="68" y="241" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">OPD</text>
+<text x="106" y="241" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">OpenCode</text>
+<rect x="266" y="229" width="270" height="14" rx="7" fill="none" stroke="#BFBFBF" stroke-width="1"/>
+<rect x="266" y="229" width="162.0" height="14" rx="7" fill="#4A4A4A"/>
+<text x="552" y="241" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">3/5</text>
+<text x="68" y="268" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">OHD</text>
+<text x="106" y="268" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">OpenHands</text>
+<rect x="266" y="256" width="270" height="14" rx="7" fill="none" stroke="#BFBFBF" stroke-width="1"/>
+<rect x="266" y="256" width="162.0" height="14" rx="7" fill="#4A4A4A"/>
+<text x="552" y="268" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">3/5</text>
+<text x="68" y="295" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">OHR</text>
+<text x="106" y="295" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">OpenHarness</text>
+<rect x="266" y="283" width="270" height="14" rx="7" fill="none" stroke="#BFBFBF" stroke-width="1"/>
+<rect x="266" y="283" width="162.0" height="14" rx="7" fill="#4A4A4A"/>
+<text x="552" y="295" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">3/5</text>
+<text x="68" y="322" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">GOO</text>
+<text x="106" y="322" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">Goose</text>
+<rect x="266" y="310" width="270" height="14" rx="7" fill="none" stroke="#BFBFBF" stroke-width="1"/>
+<rect x="266" y="310" width="162.0" height="14" rx="7" fill="#4A4A4A"/>
+<text x="552" y="322" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">3/5</text>
+<text x="68" y="349" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">HMA</text>
+<text x="106" y="349" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">Hermes Agent</text>
+<rect x="266" y="337" width="270" height="14" rx="7" fill="none" stroke="#BFBFBF" stroke-width="1"/>
+<rect x="266" y="337" width="162.0" height="14" rx="7" fill="#4A4A4A"/>
+<text x="552" y="349" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">3/5</text>
+<text x="68" y="376" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">CLW</text>
+<text x="106" y="376" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">OpenClaw</text>
+<rect x="266" y="364" width="270" height="14" rx="7" fill="none" stroke="#BFBFBF" stroke-width="1"/>
+<rect x="266" y="364" width="162.0" height="14" rx="7" fill="#4A4A4A"/>
+<text x="552" y="376" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">3/5</text>
+<text x="68" y="403" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">CLN</text>
+<text x="106" y="403" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">Cline</text>
+<rect x="266" y="391" width="270" height="14" rx="7" fill="none" stroke="#BFBFBF" stroke-width="1"/>
+<rect x="266" y="391" width="162.0" height="14" rx="7" fill="#4A4A4A"/>
+<text x="552" y="403" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">3/5</text>
+<rect x="652" y="120" width="580" height="310" rx="16" fill="none" stroke="#8C8C8C" stroke-width="1.2"/>
+<text x="672" y="152" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start">Local verification pass rate</text>
+<text x="672" y="172" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" text-anchor="start">executed tests + package verify + installer + MCP smoke checks</text>
+<text x="672" y="214" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">DSH</text>
+<text x="710" y="214" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">DeepSeek Harness</text>
+<rect x="870" y="202" width="250" height="14" rx="7" fill="none" stroke="#BFBFBF" stroke-width="1"/>
+<rect x="870" y="202" width="250.0" height="14" rx="7" fill="#4A4A4A"/>
+<text x="1132" y="214" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" text-anchor="start">100% (526/526)</text>
+<text x="672" y="241" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">OPD</text>
+<text x="710" y="241" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">OpenCode</text>
+<rect x="870" y="229" width="250" height="14" rx="7" fill="none" stroke="#BFBFBF" stroke-width="1"/>
+<rect x="870" y="229" width="250.0" height="14" rx="7" fill="#4A4A4A"/>
+<text x="1132" y="241" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" text-anchor="start">100% (66/66)</text>
+<text x="672" y="268" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">OHD</text>
+<text x="710" y="268" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">OpenHands</text>
+<rect x="870" y="256" width="250" height="14" rx="7" fill="none" stroke="#BFBFBF" stroke-width="1"/>
+<rect x="870" y="256" width="250.0" height="14" rx="7" fill="#4A4A4A"/>
+<text x="1132" y="268" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" text-anchor="start">100% (5/5)</text>
+<text x="672" y="295" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">OHR</text>
+<text x="710" y="295" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">OpenHarness</text>
+<rect x="870" y="283" width="250" height="14" rx="7" fill="none" stroke="#BFBFBF" stroke-width="1"/>
+<rect x="870" y="283" width="250.0" height="14" rx="7" fill="#4A4A4A"/>
+<text x="1132" y="295" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" text-anchor="start">100% (5/5)</text>
+<text x="672" y="322" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">GOO</text>
+<text x="710" y="322" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">Goose</text>
+<rect x="870" y="310" width="250" height="14" rx="7" fill="none" stroke="#BFBFBF" stroke-width="1"/>
+<rect x="870" y="310" width="250.0" height="14" rx="7" fill="#4A4A4A"/>
+<text x="1132" y="322" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" text-anchor="start">100% (5/5)</text>
+<text x="672" y="349" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">HMA</text>
+<text x="710" y="349" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">Hermes Agent</text>
+<rect x="870" y="337" width="250" height="14" rx="7" fill="none" stroke="#BFBFBF" stroke-width="1"/>
+<rect x="870" y="337" width="250.0" height="14" rx="7" fill="#4A4A4A"/>
+<text x="1132" y="349" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" text-anchor="start">100% (5/5)</text>
+<text x="672" y="376" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">CLW</text>
+<text x="710" y="376" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">OpenClaw</text>
+<rect x="870" y="364" width="250" height="14" rx="7" fill="none" stroke="#BFBFBF" stroke-width="1"/>
+<rect x="870" y="364" width="250.0" height="14" rx="7" fill="#4A4A4A"/>
+<text x="1132" y="376" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" text-anchor="start">100% (5/5)</text>
+<text x="672" y="403" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">CLN</text>
+<text x="710" y="403" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">Cline</text>
+<rect x="870" y="391" width="250" height="14" rx="7" fill="none" stroke="#BFBFBF" stroke-width="1"/>
+<rect x="870" y="391" width="250.0" height="14" rx="7" fill="#4A4A4A"/>
+<text x="1132" y="403" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" text-anchor="start">100% (5/5)</text>
+<rect x="48" y="452" width="1184" height="320" rx="16" fill="none" stroke="#8C8C8C" stroke-width="1.2"/>
+<text x="68" y="484" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start">Local check matrix and integration depth</text>
+<text x="68" y="518" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" text-anchor="start">Harness</text>
+<text x="258" y="518" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" text-anchor="start">Local checks</text>
+<text x="434" y="518" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" text-anchor="start">Skills</text>
+<text x="522" y="518" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" text-anchor="start">MCP bridge</text>
+<text x="676" y="518" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" text-anchor="start">Live session bridge</text>
+<text x="832" y="518" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" text-anchor="start">Host CLI</text>
+<text x="1026" y="518" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" text-anchor="start">Status</text>
+<line x1="68" y1="530" x2="1212" y2="530" stroke="#BFBFBF"/>
+<line x1="68" y1="562" x2="1212" y2="562" stroke="#BFBFBF" stroke-opacity="0.45"/>
+<circle cx="73" cy="550" r="3.5" fill="none" stroke="#141414" stroke-width="1.2"/>
+<text x="84" y="552" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">DSH</text>
+<text x="120" y="552" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">DeepSeek Harness</text>
+<text x="258" y="552" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">526/526 pass (192/192 tests)</text>
+<text x="434" y="552" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">15</text>
+<text x="522" y="552" fill="#7A7A7A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">N/A</text>
+<text x="676" y="552" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">YES (local tests)</text>
+<text x="832" y="552" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">dsh 0.2.2-rc.5</text>
+<rect x="1026" y="537" width="82" height="20" rx="10" fill="none" stroke="#141414" stroke-width="1"/>
+<text x="1067" y="552" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" text-anchor="middle">VERIFIED</text>
+<line x1="68" y1="589" x2="1212" y2="589" stroke="#BFBFBF" stroke-opacity="0.45"/>
+<circle cx="73" cy="577" r="3.5" fill="none" stroke="#141414" stroke-width="1.2"/>
+<text x="84" y="579" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">OPD</text>
+<text x="120" y="579" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">OpenCode</text>
+<text x="258" y="579" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">66/66 pass (12/12 tests)</text>
+<text x="434" y="579" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">15</text>
+<text x="522" y="579" fill="#7A7A7A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">N/A</text>
+<text x="676" y="579" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">YES (local tests)</text>
+<text x="832" y="579" fill="#7A7A7A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">not installed</text>
+<rect x="1026" y="564" width="82" height="20" rx="10" fill="none" stroke="#141414" stroke-width="1"/>
+<text x="1067" y="579" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" text-anchor="middle">VERIFIED</text>
+<line x1="68" y1="616" x2="1212" y2="616" stroke="#BFBFBF" stroke-opacity="0.45"/>
+<circle cx="73" cy="604" r="3.5" fill="none" stroke="#141414" stroke-width="1.2"/>
+<text x="84" y="606" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">OHD</text>
+<text x="120" y="606" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">OpenHands</text>
+<text x="258" y="606" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">5/5 pass (1/1 tests)</text>
+<text x="434" y="606" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">15</text>
+<text x="522" y="606" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">YES (13 tools)</text>
+<text x="676" y="606" fill="#7A7A7A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">NO (package only)</text>
+<text x="832" y="606" fill="#7A7A7A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">not installed</text>
+<rect x="1026" y="591" width="82" height="20" rx="10" fill="none" stroke="#141414" stroke-width="1"/>
+<text x="1067" y="606" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" text-anchor="middle">VERIFIED</text>
+<line x1="68" y1="643" x2="1212" y2="643" stroke="#BFBFBF" stroke-opacity="0.45"/>
+<circle cx="73" cy="631" r="3.5" fill="none" stroke="#141414" stroke-width="1.2"/>
+<text x="84" y="633" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">OHR</text>
+<text x="120" y="633" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">OpenHarness</text>
+<text x="258" y="633" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">5/5 pass (1/1 tests)</text>
+<text x="434" y="633" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">15</text>
+<text x="522" y="633" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">YES (13 tools)</text>
+<text x="676" y="633" fill="#7A7A7A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">NO (package only)</text>
+<text x="832" y="633" fill="#7A7A7A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">not installed</text>
+<rect x="1026" y="618" width="82" height="20" rx="10" fill="none" stroke="#141414" stroke-width="1"/>
+<text x="1067" y="633" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" text-anchor="middle">VERIFIED</text>
+<line x1="68" y1="670" x2="1212" y2="670" stroke="#BFBFBF" stroke-opacity="0.45"/>
+<circle cx="73" cy="658" r="3.5" fill="none" stroke="#141414" stroke-width="1.2"/>
+<text x="84" y="660" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">GOO</text>
+<text x="120" y="660" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">Goose</text>
+<text x="258" y="660" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">5/5 pass (1/1 tests)</text>
+<text x="434" y="660" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">15</text>
+<text x="522" y="660" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">YES (13 tools)</text>
+<text x="676" y="660" fill="#7A7A7A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">NO (package only)</text>
+<text x="832" y="660" fill="#7A7A7A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">not installed</text>
+<rect x="1026" y="645" width="82" height="20" rx="10" fill="none" stroke="#141414" stroke-width="1"/>
+<text x="1067" y="660" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" text-anchor="middle">VERIFIED</text>
+<line x1="68" y1="697" x2="1212" y2="697" stroke="#BFBFBF" stroke-opacity="0.45"/>
+<circle cx="73" cy="685" r="3.5" fill="none" stroke="#141414" stroke-width="1.2"/>
+<text x="84" y="687" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">HMA</text>
+<text x="120" y="687" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">Hermes Agent</text>
+<text x="258" y="687" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">5/5 pass (1/1 tests)</text>
+<text x="434" y="687" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">15</text>
+<text x="522" y="687" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">YES (13 tools)</text>
+<text x="676" y="687" fill="#7A7A7A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">NO (package only)</text>
+<text x="832" y="687" fill="#7A7A7A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">not installed</text>
+<rect x="1026" y="672" width="82" height="20" rx="10" fill="none" stroke="#141414" stroke-width="1"/>
+<text x="1067" y="687" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" text-anchor="middle">VERIFIED</text>
+<line x1="68" y1="724" x2="1212" y2="724" stroke="#BFBFBF" stroke-opacity="0.45"/>
+<circle cx="73" cy="712" r="3.5" fill="none" stroke="#141414" stroke-width="1.2"/>
+<text x="84" y="714" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">CLW</text>
+<text x="120" y="714" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">OpenClaw</text>
+<text x="258" y="714" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">5/5 pass (1/1 tests)</text>
+<text x="434" y="714" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">15</text>
+<text x="522" y="714" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">YES (13 tools)</text>
+<text x="676" y="714" fill="#7A7A7A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">NO (package only)</text>
+<text x="832" y="714" fill="#7A7A7A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">not installed</text>
+<rect x="1026" y="699" width="82" height="20" rx="10" fill="none" stroke="#141414" stroke-width="1"/>
+<text x="1067" y="714" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" text-anchor="middle">VERIFIED</text>
+<circle cx="73" cy="739" r="3.5" fill="none" stroke="#141414" stroke-width="1.2"/>
+<text x="84" y="741" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">CLN</text>
+<text x="120" y="741" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">Cline</text>
+<text x="258" y="741" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">5/5 pass (1/1 tests)</text>
+<text x="434" y="741" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">15</text>
+<text x="522" y="741" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start">YES (13 tools)</text>
+<text x="676" y="741" fill="#7A7A7A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">NO (package only)</text>
+<text x="832" y="741" fill="#7A7A7A" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">not installed</text>
+<rect x="1026" y="726" width="82" height="20" rx="10" fill="none" stroke="#141414" stroke-width="1"/>
+<text x="1067" y="741" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" text-anchor="middle">VERIFIED</text>
+<rect x="48" y="794" width="1184" height="146" rx="16" fill="none" stroke="#8C8C8C" stroke-width="1.2"/>
+<text x="68" y="826" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start">Shared native Flow Graph micro-benchmark (measured locally)</text>
+<rect x="68" y="842" width="218" height="54" rx="10" fill="none" stroke="#BFBFBF" stroke-width="1"/>
+<text x="80" y="862" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="400" text-anchor="start">Index 120 files / 1,200 symbols</text>
+<text x="80" y="885" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="19" font-weight="700" text-anchor="start">1209.22 ms</text>
+<rect x="297" y="842" width="218" height="54" rx="10" fill="none" stroke="#BFBFBF" stroke-width="1"/>
+<text x="309" y="862" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="400" text-anchor="start">Freshness check</text>
+<text x="309" y="885" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="19" font-weight="700" text-anchor="start">698.46 ms</text>
+<rect x="526" y="842" width="218" height="54" rx="10" fill="none" stroke="#BFBFBF" stroke-width="1"/>
+<text x="538" y="862" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="400" text-anchor="start">Symbol query</text>
+<text x="538" y="885" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="19" font-weight="700" text-anchor="start">1.91 ms</text>
+<rect x="755" y="842" width="218" height="54" rx="10" fill="none" stroke="#BFBFBF" stroke-width="1"/>
+<text x="767" y="862" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="400" text-anchor="start">Memory brief</text>
+<text x="767" y="885" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="19" font-weight="700" text-anchor="start">529.61 ms</text>
+<rect x="984" y="842" width="218" height="54" rx="10" fill="none" stroke="#BFBFBF" stroke-width="1"/>
+<text x="996" y="862" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="400" text-anchor="start">Brief / source bytes</text>
+<text x="996" y="885" fill="#141414" font-family="Helvetica, Arial, sans-serif" font-size="19" font-weight="700" text-anchor="start">3.23%</text>
+<text x="68" y="918" fill="#4A4A4A" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" text-anchor="start">Reproduce with: node scripts/verify-harness-matrix.mjs and node scripts/benchmark-flow-graph.mjs. Transparent monochrome vector chart, no external assets, no emoji.</text>
+</svg>

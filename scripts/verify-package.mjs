@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url'
 import { SECRET_PATTERN_RULES } from '../opencode-kentaur-flow/src/secret-patterns.js'
 import { checkOpenCodeSkills } from './generate-opencode-skills.mjs'
 import { checkAiModelFlow } from './generate-ai-model-flow.mjs'
+import { isGrayscaleColor, fileNameSlug } from './ai-visuals-utils.mjs'
+import { renderHarnessChart } from './verify-harness-matrix.mjs'
 import { checkCordisPatch } from './build-cordis-patch.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -55,6 +57,53 @@ const REQUIRED_SKILLS = [
   'dsh-ui-audit',
   'dsh-wide-scan-editor',
 ]
+
+const relPath = (file) => path.relative(ROOT, file).split(path.sep).join('/')
+
+function allSvgColorsGrayscale(text) {
+  const tokens = [...String(text).matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((match) => match[0])
+  return tokens.every((token) => {
+    if (![4, 5, 7, 9].includes(token.length)) return true
+    return isGrayscaleColor(token)
+  })
+}
+
+function isTransparentDiagram(text) {
+  const rects = [...String(text).matchAll(/<rect\b[^>]*>/gi)].map((match) => match[0])
+  for (const rect of rects) {
+    const width = Number.parseFloat(/\bwidth="([0-9.]+)"/i.exec(rect)?.[1] ?? '0')
+    const height = Number.parseFloat(/\bheight="([0-9.]+)"/i.exec(rect)?.[1] ?? '0')
+    const fill = /\bfill="([^"]*)"/i.exec(rect)?.[1] ?? ''
+    const style = /\bstyle="([^"]*)"/i.exec(rect)?.[1] ?? ''
+    if (width >= 1000 && height >= 500 && fill !== 'none' && !/fill\s*:\s*none/i.test(style)) return false
+  }
+  return true
+}
+
+function svgStyleIsSafe(text) {
+  const styles = [...String(text).matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((match) => match[1]).join('\n')
+  return !/@import\b|https?:\/\/|<script|expression\s*\(/i.test(styles)
+}
+
+function svgIsSafeMonochrome(text, { allowStyle = true, requireTransparent = true } = {}) {
+  if (!/^<svg\b/i.test(String(text).trimStart())) return false
+  if (!/viewBox="[^"]+"/i.test(text)) return false
+  if (/<!DOCTYPE|<\?xml/i.test(text)) return false
+  if (/<script\b|<foreignObject\b|<image\b|\son[a-z]+\s*=|(?:xlink:)?href\s*=\s*"(?:https?:|data:)/i.test(text)) return false
+  if (!allowStyle && /<style\b/i.test(text)) return false
+  if (!svgStyleIsSafe(text)) return false
+  if (!allSvgColorsGrayscale(text)) return false
+  if (requireTransparent && !isTransparentDiagram(text)) return false
+  return true
+}
+
+function svgIsSafeSource(text) {
+  if (!/^<svg\b/i.test(String(text).trimStart())) return false
+  if (!/viewBox="[^"]+"/i.test(text)) return false
+  if (/<!DOCTYPE|<\?xml/i.test(text)) return false
+  if (/<script\b|<foreignObject\b|<image\b|\son[a-z]+\s*=|(?:xlink:)?href\s*=\s*"(?:https?:|data:)/i.test(text)) return false
+  return svgStyleIsSafe(text)
+}
 
 async function walk(dir, skip = new Set()) {
   const files = []
@@ -227,7 +276,7 @@ export async function verifyPackage() {
   check('configurable guard port', patch.includes('KENTAUR_FLOW_GUARD_PORT'), 'guard port must be configurable by environment')
   check('configurable Playwright CLI', patch.includes('DSH_PLAYWRIGHT_MCP_CLI'), 'Playwright MCP command must be configurable')
 
-  for (const file of ['plugin/index.js', 'plugin/playwright-guard.js', 'plugin/approvals.js', 'plugin/guards.js', 'plugin/human-routing.js', 'plugin/tools-training.js', 'session-bridge/index.js', 'session-bridge/tools.js', 'session-bridge/naming.js', 'session-bridge/harnesses.js', 'session-bridge/tool-shared.js', 'session-bridge/bridge-context.js', 'session-bridge/tools-discovery.js', 'session-bridge/tools-messaging.js', 'session-bridge/tools-bootstrap.js', 'session-bridge/model-policy.js', 'session-bridge/model-budget.js', 'session-bridge/model-discovery.js', 'session-bridge/model-routing-audit.js', 'session-bridge/model-approval-ledger.js', 'session-bridge/model-stream-guard.js', 'capabilities/model-routing.json', 'plugin/constants.js', 'plugin/runtime.js', 'plugin/guards.js', 'plugin/rulebook.js', 'plugin/approvals.js', 'plugin/ledger.js', 'plugin/tools-run.js', 'plugin/tools-rulebook.js', 'plugin/tools-playwright.js', 'capabilities/harnesses.json', 'flow-graph/index.js', 'flow-graph/engine.js', 'opencode-kentaur-flow/src/training.js', 'cordis.patch.template.yml', 'prompts/kflow.md', 'prompts/cybersecurity.md', 'prompts/teaching.md', 'harness-runtime/mcp-server.mjs', 'harness-runtime/install.mjs', 'scripts/build-cordis-patch.mjs', 'scripts/generate-opencode-skills.mjs', 'scripts/model-policy-refresh.mjs', 'scripts/benchmark-flow-graph.mjs', 'scripts/verify-harness-matrix.mjs', 'scripts/generate-ai-model-flow.mjs', 'capabilities/model-discovery-proposals.json', 'docs/assets/logos/models/registry.json', 'docs/assets/diagrams/ai-model-routing-flow.svg', 'docs/benchmarks.md', 'docs/harnesses.md', 'docs/guides/dsh.md']) {
+  for (const file of ['plugin/index.js', 'plugin/playwright-guard.js', 'plugin/approvals.js', 'plugin/guards.js', 'plugin/human-routing.js', 'plugin/tools-training.js', 'session-bridge/index.js', 'session-bridge/tools.js', 'session-bridge/naming.js', 'session-bridge/harnesses.js', 'session-bridge/tool-shared.js', 'session-bridge/bridge-context.js', 'session-bridge/tools-discovery.js', 'session-bridge/tools-messaging.js', 'session-bridge/tools-bootstrap.js', 'session-bridge/model-policy.js', 'session-bridge/model-budget.js', 'session-bridge/model-discovery.js', 'session-bridge/model-routing-audit.js', 'session-bridge/model-approval-ledger.js', 'session-bridge/model-stream-guard.js', 'capabilities/model-routing.json', 'plugin/constants.js', 'plugin/runtime.js', 'plugin/guards.js', 'plugin/rulebook.js', 'plugin/approvals.js', 'plugin/ledger.js', 'plugin/tools-run.js', 'plugin/tools-rulebook.js', 'plugin/tools-playwright.js', 'capabilities/harnesses.json', 'flow-graph/index.js', 'flow-graph/engine.js', 'opencode-kentaur-flow/src/training.js', 'cordis.patch.template.yml', 'prompts/kflow.md', 'prompts/cybersecurity.md', 'prompts/teaching.md', 'harness-runtime/mcp-server.mjs', 'harness-runtime/install.mjs', 'scripts/build-cordis-patch.mjs', 'scripts/generate-opencode-skills.mjs', 'scripts/model-policy-refresh.mjs', 'scripts/benchmark-flow-graph.mjs', 'scripts/verify-harness-matrix.mjs', 'scripts/generate-ai-model-flow.mjs', 'scripts/ai-character-art.mjs', 'scripts/ai-visuals-utils.mjs', 'scripts/interactive-dashboard.template.html', 'capabilities/model-discovery-proposals.json', 'capabilities/agent-roles.json', 'capabilities/recommended-providers.json', 'docs/assets/logos/models/registry.json', 'docs/assets/diagrams/ai-model-routing-flow-light.svg', 'docs/assets/diagrams/ai-model-routing-flow-dark.svg', 'docs/assets/diagrams/ai-agent-roles-flow-light.svg', 'docs/assets/diagrams/ai-agent-roles-flow-dark.svg', 'docs/assets/charts/harness-comparison-light.svg', 'docs/assets/charts/harness-comparison-dark.svg', 'docs/interactive.html', 'docs/benchmarks.md', 'docs/harnesses.md', 'docs/guides/dsh.md']) {
     check(`module ${file}`, await fs.stat(path.join(ROOT, file)).then(() => true, () => false), 'missing')
   }
   check('compat patch removed', !(await fs.stat(path.join(ROOT, 'compat', 'apply-dsh-egm-compat.mjs')).then(() => true, () => false)), 'compat patch must be removed')
@@ -281,7 +330,8 @@ export async function verifyPackage() {
   const benchmarksDoc = await fs.readFile(path.join(ROOT, 'docs', 'benchmarks.md'), 'utf8')
   check('README title', /^# Kentaur Flow\s*$/m.test(readme), 'README H1 must be Kentaur Flow')
   check('README branding logo', readme.includes('docs/assets/branding/kentaur-flow-mark-dark.svg'), 'README must show the Kentaur Flow ocean-wave branding mark')
-  check('README flowchart', (readme.match(/```mermaid\b/g) ?? []).length >= 3 && readme.includes('classDef'), 'README must include colored Mermaid architecture, data-flow and lifecycle diagrams')
+  check('README structure and TOC', readme.includes('## Contents') && ['#1-start-here', '#2-ai-models-and-routing', '#3-ai-agent-roles-and-preset-modes', '#4-recommended-ai-providers', '#5-workflow-architecture-and-lifecycle', '#6-supported-harnesses-and-install-guides', '#7-verification-and-benchmarks', '#8-native-tools-public-apis-and-session-bridge', '#9-security-and-governance-reference', '#10-repository-layout-and-development', '#11-third-party-marks-and-notices'].every((anchor) => readme.includes(anchor)) && (readme.match(/<details/g) ?? []).length >= 8, 'README must have an organized section-by-section structure, clickable TOC and expandable details')
+  check('README interactive link and transparent diagrams', readme.includes('docs/interactive.html') && readme.includes('docs/assets/diagrams/ai-model-routing-flow-light.svg') && readme.includes('docs/assets/diagrams/ai-model-routing-flow-dark.svg') && readme.includes('docs/assets/diagrams/ai-agent-roles-flow-light.svg') && readme.includes('docs/assets/diagrams/ai-agent-roles-flow-dark.svg') && readme.includes('docs/assets/charts/harness-comparison-light.svg') && readme.includes('docs/assets/charts/harness-comparison-dark.svg') && !readme.includes('```mermaid') && !readme.includes('docs/assets/diagrams/ai-model-routing-flow.svg'), 'README must use transparent light/dark SVG visuals and link the interactive dashboard; no old colored Mermaid or single white-background diagram')
   check('README data graph', readme.includes('Flow Graph') && readme.includes('.kentaur-flow/keeper') && readme.includes('session bridge'), 'README must document the data graph across graph/Keeper/bridge')
   check('README native graph', readme.includes('flow_graph_index') && readme.includes('flow_keeper_add'), 'README must document native Flow Graph/Keeper tools')
   check('README AI Studio repo', readme.includes('https://github.com/kentaurch/kentaur-ai-studio'), 'README must link kentaur-ai-studio repository')
@@ -291,7 +341,7 @@ export async function verifyPackage() {
   check('README keeper markdown', readme.includes('.kentaur-flow/keeper/') && readme.includes('decisions.md') && readme.includes('research.md'), 'README must document project Keeper Markdown KB')
   check('README internet boundary', readme.includes('Leader (`kflow`) and Researcher (`research`)') || readme.includes('Leader (`kflow`) + Researcher (`research`)') || readme.includes('Leader (`kflow`) and Researcher (`research`) may'), 'README must document Leader+Researcher-only internet')
   check('README workspace grouping', readme.includes('DSH - KE01: Leader') && readme.includes('Ungrouped') && readme.includes('attached/repaired') && readme.includes('auto-created'), 'README must document Leader title canonicalization, workspaceId grouping and repair')
-  check('README local verification', readme.includes('scripts/verify-harness-matrix.mjs') && readme.includes('docs/data/harness-comparison.json') && readme.includes('docs/assets/charts/harness-comparison.svg') && readme.includes('VERIFIED') && readme.includes('NOT VERIFIED'), 'README must document local verification data/chart and honest NOT VERIFIED scope')
+  check('README local verification', readme.includes('scripts/verify-harness-matrix.mjs') && readme.includes('docs/data/harness-comparison.json') && readme.includes('docs/assets/charts/harness-comparison-light.svg') && readme.includes('docs/assets/charts/harness-comparison-dark.svg') && readme.includes('VERIFIED') && readme.includes('NOT VERIFIED'), 'README must document local verification data/charts and honest NOT VERIFIED scope')
   check('README no DSH-only install block', !readme.includes('Installation for DeepSeek Harness') && !readme.includes('dsh plugin --profile') && !readme.includes('DSH_HOME='), 'DSH-specific installation must live in docs/guides/dsh.md, not the general README')
   check('README legacy names', !readme.includes('kentaur-editor') && !readme.includes('kentaur-reviewer') && !readme.includes('kentaur-custodian') && !readme.includes('dsh-editor-implementer') && !readme.includes('`evaluator`') && !readme.includes('`user-tester`') && !readme.includes('`internet-mode`') && !readme.includes('egr-readonly'), 'README still references legacy role/preset names')
   check('README cross-harness', readme.includes('GUI') && readme.includes('CLI') && readme.includes('portable'), 'README must document cross-harness GUI/CLI support')
@@ -331,7 +381,15 @@ export async function verifyPackage() {
     if (exists) {
       const text = await fs.readFile(logoPath, 'utf8')
       check(`logo svg ${logo}`, /^(?:<\?xml[^>]*>\s*)?<svg\b/i.test(text.trimStart()) && !/<script\b/i.test(text) && !/\son\w+\s*=/i.test(text) && !/href="https?:/i.test(text), `${rel} must be a self-contained safe SVG`)
-      check(`README logo ${logo}`, readme.includes(rel), `README must display ${logo}`)
+      const monoRel = `docs/assets/logos/mono/harnesses/${logo}`
+      const monoPath = path.join(ROOT, monoRel)
+      const monoExists = await fs.stat(monoPath).then(() => true, () => false)
+      check(`logo mono file ${logo}`, monoExists, `missing ${monoRel}`)
+      if (monoExists) {
+        const monoText = await fs.readFile(monoPath, 'utf8')
+        check(`logo mono svg ${logo}`, /^<svg\b/i.test(monoText.trimStart()) && /viewBox="[^"]+"/i.test(monoText) && !/<script\b|<foreignObject\b|<image\b|\son\w+\s*=|(?:xlink:)?href\s*=\s*"(?:https?:|data:)/i.test(monoText) && allSvgColorsGrayscale(monoText), `${monoRel} must be a safe strict-monochrome SVG`)
+        check(`README logo ${logo}`, readme.includes(monoRel), `README must display ${monoRel}`)
+      }
     }
   }
   for (const asset of ['kentaur-flow-mark-dark.svg', 'kentaur-flow-mark-light.svg', 'kentaur-flow-wordmark-dark.svg', 'kentaur-flow-wordmark-light.svg']) {
@@ -346,36 +404,52 @@ export async function verifyPackage() {
   }
 
   const matrixPath = path.join(ROOT, 'docs', 'data', 'harness-comparison.json')
-  const chartPath = path.join(ROOT, 'docs', 'assets', 'charts', 'harness-comparison.svg')
-  const matrixExists = await fs.stat(matrixPath).then(() => true, () => false)
-  const chartExists = await fs.stat(chartPath).then(() => true, () => false)
-  check('matrix data exists', matrixExists, 'missing docs/data/harness-comparison.json')
-  check('matrix chart exists', chartExists, 'missing docs/assets/charts/harness-comparison.svg')
-  if (matrixExists) {
-    let matrix = null
-    try { matrix = JSON.parse(await fs.readFile(matrixPath, 'utf8')) } catch { matrix = null }
-    check('matrix data schema', matrix?.schemaVersion === 1 && matrix?.status === 'VERIFIED' && Array.isArray(matrix?.harnesses) && matrix.harnesses.length === 8, 'harness-comparison.json must contain 8 VERIFIED harness rows')
-    if (matrix?.harnesses?.length === 8) {
+  const chartPaths = {
+    light: path.join(ROOT, 'docs', 'assets', 'charts', 'harness-comparison-light.svg'),
+    dark: path.join(ROOT, 'docs', 'assets', 'charts', 'harness-comparison-dark.svg'),
+    legacy: path.join(ROOT, 'docs', 'assets', 'charts', 'harness-comparison.svg'),
+  }
+  let matrix = null
+  try { matrix = JSON.parse(await fs.readFile(matrixPath, 'utf8')) } catch { matrix = null }
+  check('matrix data exists', matrix !== null, 'missing docs/data/harness-comparison.json')
+  if (matrix) {
+    check('matrix data schema', matrix.schemaVersion === 1 && matrix.status === 'VERIFIED' && Array.isArray(matrix.harnesses) && matrix.harnesses.length === 8, 'harness-comparison.json must contain 8 VERIFIED harness rows')
+    if (matrix.harnesses?.length === 8) {
       check('matrix rows verified', matrix.harnesses.every((row) => row.status === 'VERIFIED' && row.checks?.passed === row.checks?.total && row.checks?.total > 0), 'every harness row must have VERIFIED checks with passed=total')
       check('matrix guides/logos', matrix.harnesses.every((row) => row.logo && row.guide), 'every harness row must reference its logo and guide')
       check('matrix benchmark', Number.isFinite(matrix.benchmarks?.flowGraph?.indexMs) && matrix.benchmarks.flowGraph.indexMs > 0 && matrix.benchmarks?.flowGraphStatus === 'VERIFIED_LOCAL_MEASUREMENT', 'matrix must include real Flow Graph benchmark measurements')
       check('matrix honest live runtime', matrix.harnesses.every((row) => row.liveExternalRuntime === 'NOT VERIFIED'), 'live external runtime must remain honestly NOT VERIFIED')
     }
   }
-  if (chartExists) {
-    const chart = await fs.readFile(chartPath, 'utf8')
-    check('matrix chart svg', chart.trimStart().startsWith('<svg') && chart.includes('Kentaur Flow') && chart.includes('VERIFIED') && chart.includes('#') && !/<script\b/i.test(chart) && !/href="https?:/i.test(chart), 'harness-comparison.svg must be a colored self-contained SVG chart')
+  for (const [themeName, chartPath] of Object.entries(chartPaths)) {
+    const chart = await fs.readFile(chartPath, 'utf8').catch(() => null)
+    check(`matrix chart exists ${themeName}`, chart !== null, `missing ${relPath(chartPath)}`)
+    if (chart) {
+      check(`matrix chart svg ${themeName}`, chart.trimStart().startsWith('<svg') && chart.includes('Kentaur Flow') && chart.includes('VERIFIED') && chart.includes('viewBox="0 0 1280 980"') && !/<script\b|<foreignObject\b|<image\b|\son[a-z]+\s*=|(?:xlink:)?href\s*=\s*"(?:https?:|data:)/i.test(chart) && allSvgColorsGrayscale(chart) && isTransparentDiagram(chart), `${relPath(chartPath)} must be a transparent strict-monochrome self-contained SVG chart`)
+    }
+  }
+  if (matrix) {
+    check('matrix charts generated from data', (await fs.readFile(chartPaths.light, 'utf8').catch(() => '')) === `${renderHarnessChart(matrix, 'light')}\n` && (await fs.readFile(chartPaths.dark, 'utf8').catch(() => '')) === `${renderHarnessChart(matrix, 'dark')}\n` && (await fs.readFile(chartPaths.legacy, 'utf8').catch(() => '')) === `${renderHarnessChart(matrix, 'light')}\n`, 'harness comparison charts are stale; run node scripts/verify-harness-matrix.mjs or the chart regeneration command')
   }
   check('docs benchmarks honest', benchmarksDoc.includes('NOT VERIFIED') && benchmarksDoc.includes('node scripts/verify-harness-matrix.mjs') && benchmarksDoc.includes('node scripts/benchmark-flow-graph.mjs') && benchmarksDoc.includes('docs/data/harness-comparison.json') && benchmarksDoc.includes('VERIFIED'), 'docs/benchmarks.md must document reproducibility, data links and VERIFIED/NOT VERIFIED labels')
   check('docs brand attribution', (await fs.readFile(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8')).includes('Brand marks and logos') && (await fs.readFile(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8')).includes('openharness.svg'), 'THIRD_PARTY_NOTICES.md must attribute logos and sources')
 
   const noticesText = await fs.readFile(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8')
   const modelLogoDir = path.join(ROOT, 'docs', 'assets', 'logos', 'models')
+  const modelMonoDir = path.join(ROOT, 'docs', 'assets', 'logos', 'mono', 'models')
+  const roleAssetDir = path.join(ROOT, 'docs', 'assets', 'roles')
+  const providerSourceDir = path.join(ROOT, 'docs', 'assets', 'logos', 'providers', 'source')
   let modelLogoRegistry = null
   let modelProposalsFile = null
+  let rolesRegistry = null
+  let providersRegistry = null
   try { modelLogoRegistry = JSON.parse(await fs.readFile(path.join(modelLogoDir, 'registry.json'), 'utf8')) } catch { modelLogoRegistry = null }
   try { modelProposalsFile = JSON.parse(await fs.readFile(path.join(ROOT, 'capabilities', 'model-discovery-proposals.json'), 'utf8')) } catch { modelProposalsFile = null }
+  try { rolesRegistry = JSON.parse(await fs.readFile(path.join(ROOT, 'capabilities', 'agent-roles.json'), 'utf8')) } catch { rolesRegistry = null }
+  try { providersRegistry = JSON.parse(await fs.readFile(path.join(ROOT, 'capabilities', 'recommended-providers.json'), 'utf8')) } catch { providersRegistry = null }
+
   check('model discovery proposals snapshot', modelProposalsFile?.version === 1 && modelProposalsFile?.autoApplyPolicyChanges === false && modelProposalsFile?.proposalsRequireOwnerApproval === true && Array.isArray(modelProposalsFile?.addFreeModels) && modelProposalsFile.addFreeModels.every((proposal) => proposal.requiresOwnerApproval === true && proposal.billingClass === 'free' && proposal.tier === 'free' && proposal.inputPricePerMillion === 0 && proposal.outputPricePerMillion === 0 && typeof proposal.provider === 'string' && typeof proposal.model === 'string' && typeof proposal.easternVendor === 'string' && typeof proposal.sourceUrl === 'string' && proposal.sourceUrl.startsWith('https://')), 'capabilities/model-discovery-proposals.json must be a valid pending-owner-approval free-model snapshot')
+
   const approvedModelKeys = (modelPolicyFile.allowlist ?? []).map((entry) => `${entry.provider}/${entry.model}`)
   const blockedVendorIds = (modelPolicyFile.bannedVendors ?? []).map((entry) => entry.id)
   const modelLogoRegistryCoverage = approvedModelKeys.every((key) => {
@@ -399,9 +473,13 @@ export async function verifyPackage() {
   const modelLogoProblems = []
   for (const logo of modelLogoFiles) {
     let text = null
+    let monoText = null
     try { text = await fs.readFile(path.join(modelLogoDir, logo), 'utf8') } catch { text = null }
-    if (!text) { modelLogoProblems.push(`${logo}: missing`); continue }
-    if (!text.trimStart().startsWith('<svg') || !/viewBox="[^"]+"/i.test(text) || /<!DOCTYPE|<\?xml/i.test(text) || /<script\b|<foreignObject\b|<style\b|<image\b|\son[a-z]+\s*=|(?:xlink:)?href\s*=\s*"(?:https?:|data:)/i.test(text)) modelLogoProblems.push(`${logo}: unsafe or invalid SVG`)
+    try { monoText = await fs.readFile(path.join(modelMonoDir, logo), 'utf8') } catch { monoText = null }
+    if (!text) modelLogoProblems.push(`${logo}: source missing`)
+    else if (!svgIsSafeSource(text)) modelLogoProblems.push(`${logo}: source unsafe`)
+    if (!monoText) modelLogoProblems.push(`${logo}: monochrome README copy missing`)
+    else if (!svgIsSafeMonochrome(monoText, { allowStyle: true, requireTransparent: false })) modelLogoProblems.push(`${logo}: monochrome copy must be safe grayscale SVG`)
   }
   check('model logo SVG assets', modelLogoFiles.length >= 15 && modelLogoProblems.length === 0, modelLogoProblems.join('; ') || `expected at least 15 safe self-contained model logo SVGs, found ${modelLogoFiles.length}`)
   const attributionProblems = []
@@ -416,27 +494,124 @@ export async function verifyPackage() {
       if (entry?.sourceUrl && !noticesText.includes(entry.sourceUrl)) attributionProblems.push(`${scope}.${key}: source ${entry.sourceUrl} missing from THIRD_PARTY_NOTICES.md`)
     }
   }
-  check('model logo attribution', attributionProblems.length === 0 && noticesText.includes('Model and vendor logos in the AI model routing docs') && noticesText.includes('docs/assets/logos/models/registry.json'), attributionProblems.join('; ') || 'THIRD_PARTY_NOTICES.md must attribute every model/vendor logo source')
-  let modelFlowSvg = ''
-  try { modelFlowSvg = await fs.readFile(path.join(ROOT, 'docs', 'assets', 'diagrams', 'ai-model-routing-flow.svg'), 'utf8') } catch { modelFlowSvg = '' }
+  check('model logo attribution', attributionProblems.length === 0 && noticesText.includes('Model and vendor logos in the AI model routing docs') && noticesText.includes('docs/assets/logos/models/registry.json') && noticesText.includes('ai-model-routing-flow-light.svg'), attributionProblems.join('; ') || 'THIRD_PARTY_NOTICES.md must attribute every model/vendor logo source and generated diagram path')
+
+  // Role registry + original character SVGs
+  const roleRequiredIds = ['leader', 'coordinator', 'designer', 'deep-scan-editor', 'wide-scan-editor', 'pentester', 'qa-egm', 'tester', 'research', 'keeper', 'teaching']
+  const roleRequiredPresets = ['kflow', 'orchestrator', 'designer', 'deep-scan-editor', 'wide-scan-editor', 'cybersecurity', 'egm', 'tester', 'research', 'custodian', 'teaching']
+  const roleList = Array.isArray(rolesRegistry?.roles) ? rolesRegistry.roles : []
+  const roleRegistryOk = rolesRegistry?.version === 1 && roleList.length === 11 && JSON.stringify(roleList.map((role) => role.id).sort()) === JSON.stringify([...roleRequiredIds].sort()) && JSON.stringify(roleList.map((role) => role.preset).sort()) === JSON.stringify([...roleRequiredPresets].sort()) && roleList.every((role) => typeof role.name === 'string' && typeof role.mode === 'string' && typeof role.character === 'string' && typeof role.artId === 'string' && Array.isArray(role.responsibilities) && role.responsibilities.length > 0 && Array.isArray(role.permissions) && Array.isArray(role.denied) && typeof role.relationships === 'string' && typeof role.cardSummary === 'string' && role.boundary && role.focus)
+  check('role registry coverage', roleRegistryOk, 'capabilities/agent-roles.json must define the eleven roles/presets with character marks and boundaries')
+  check('role preset names', roleList.some((role) => role.id === 'qa-egm' && role.character === 'Elephant') && roleList.some((role) => role.id === 'tester' && role.character === 'Goldfish') && roleList.some((role) => role.id === 'leader' && role.preset === 'kflow'), 'QA/EGM must keep the Elephant character and Tester the Goldfish; Leader must use preset kflow')
+  const roleAssetProblems = []
+  for (const role of roleList) {
+    for (const themeKey of ['light', 'dark']) {
+      const file = path.join(roleAssetDir, `${role.artId}-${themeKey}.svg`)
+      const text = await fs.readFile(file, 'utf8').catch(() => null)
+      if (!text) { roleAssetProblems.push(`${role.artId}-${themeKey}.svg: missing`); continue }
+      if (!svgIsSafeMonochrome(text, { allowStyle: false })) roleAssetProblems.push(`${role.artId}-${themeKey}.svg: not safe transparent grayscale SVG`)
+      if (!text.includes('currentColor') && !text.includes(`color="${themeKey === 'dark' ? '#F5F5F5' : '#141414'}"`)) roleAssetProblems.push(`${role.artId}-${themeKey}.svg: missing theme ink`)
+      if (!text.includes('aria-label=')) roleAssetProblems.push(`${role.artId}-${themeKey}.svg: missing aria-label`)
+    }
+  }
+  check('role character SVG assets', roleList.length === 11 && roleAssetProblems.length === 0, roleAssetProblems.join('; ') || 'missing original role character SVG files')
+
+  // Provider registry + official source logos + monochrome copies
+  const providerList = Array.isArray(providersRegistry?.providers) ? providersRegistry.providers : []
+  const requiredNamedDomains = ['opencode.ai', 'commandcode.ai', 'qwencloud.com', 'tencentcloud.com', 'mimo.mi.com']
+  const requiredVettedDomains = ['deepseek.com', 'z.ai', 'openrouter.ai', 'moonshot.cn', 'minimax.io', 'siliconflow.cn']
+  const providerProblems = []
+  if (!providersRegistry || providersRegistry.version !== 1 || typeof providersRegistry.policyNote !== 'string' || !/not a model allowlist/i.test(providersRegistry.policyNote)) providerProblems.push('capabilities/recommended-providers.json schema/policyNote invalid')
+  for (const domain of requiredNamedDomains) {
+    if (!providerList.some((provider) => provider.domain === domain && provider.group === 'named')) providerProblems.push(`missing owner-named provider ${domain}`)
+  }
+  for (const domain of requiredVettedDomains) {
+    if (!providerList.some((provider) => provider.domain === domain && provider.group === 'vetted')) providerProblems.push(`missing vetted provider ${domain}`)
+  }
+  if (providerList.length !== 11) providerProblems.push(`expected 11 providers, found ${providerList.length}`)
+  for (const provider of providerList) {
+    if (!provider.id || !provider.name || !provider.domain || !/^https:\/\//.test(provider.url ?? '') || !provider.sourceName || !/^https:\/\//.test(provider.sourceUrl ?? '') || !provider.license || !provider.summary || !provider.note || !['named', 'vetted'].includes(provider.group) || !provider.statusLabel) {
+      providerProblems.push(`provider ${provider.id || '?'}: incomplete metadata`)
+      continue
+    }
+    const expectedMonoRel = `docs/assets/logos/providers/mono/${provider.id}.svg`
+    if (provider.logo !== expectedMonoRel) providerProblems.push(`provider ${provider.id}: logo path must be ${expectedMonoRel}`)
+    if (!provider.sourceLogo.startsWith('docs/assets/logos/providers/source/')) providerProblems.push(`provider ${provider.id}: sourceLogo must live under docs/assets/logos/providers/source/`)
+    const sourceText = await fs.readFile(path.join(ROOT, provider.sourceLogo), 'utf8').catch(() => null)
+    const monoText = await fs.readFile(path.join(ROOT, provider.logo), 'utf8').catch(() => null)
+    if (!sourceText) providerProblems.push(`provider ${provider.id}: source logo missing`)
+    else if (!svgIsSafeSource(sourceText)) providerProblems.push(`provider ${provider.id}: source logo must be a safe SVG`)
+    if (!monoText) providerProblems.push(`provider ${provider.id}: monochrome logo missing`)
+    else if (!svgIsSafeMonochrome(monoText, { allowStyle: true, requireTransparent: false })) providerProblems.push(`provider ${provider.id}: monochrome logo must be safe grayscale SVG`)
+    if (!noticesText.includes(provider.name) || !noticesText.includes(provider.sourceUrl) || !noticesText.includes(path.basename(provider.sourceLogo))) providerProblems.push(`provider ${provider.id}: missing notice attribution`)
+  }
+  check('recommended provider registry and logos', providerProblems.length === 0 && noticesText.includes('Recommended AI provider logos') && noticesText.includes('docs/assets/logos/providers/mono/'), providerProblems.join('; ') || 'provider registry/logos/attribution incomplete')
+  check('role character artwork attribution', noticesText.includes('Original role character artwork') && noticesText.includes('original MIT-licensed') && ['leader', 'coordinator', 'designer', 'deep-scan-editor', 'wide-scan-editor', 'pentester', 'qa-egm', 'tester', 'research', 'keeper', 'teaching'].every((id) => noticesText.includes(id)), 'THIRD_PARTY_NOTICES.md must document original role character artwork')
+  check('harness monochrome logo assets', await fs.stat(path.join(ROOT, 'docs', 'assets', 'logos', 'mono', 'harnesses', 'openharness.svg')).then(() => true, () => false), 'missing traced monochrome OpenHarness logo')
+
+  // Transparent monochrome flowcharts
+  const modelFlowPaths = {
+    light: path.join(ROOT, 'docs', 'assets', 'diagrams', 'ai-model-routing-flow-light.svg'),
+    dark: path.join(ROOT, 'docs', 'assets', 'diagrams', 'ai-model-routing-flow-dark.svg'),
+  }
+  const roleFlowPaths = {
+    light: path.join(ROOT, 'docs', 'assets', 'diagrams', 'ai-agent-roles-flow-light.svg'),
+    dark: path.join(ROOT, 'docs', 'assets', 'diagrams', 'ai-agent-roles-flow-dark.svg'),
+  }
   const xmlEsc = (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
-  const flowIds = new Set([...modelFlowSvg.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]))
-  const flowIdRefs = [...modelFlowSvg.matchAll(/(?:xlink:)?href="#([^"]+)"/g), ...modelFlowSvg.matchAll(/url\(#([^)]+)\)/g)].map((match) => match[1])
-  const missingFlowRefs = [...new Set(flowIdRefs.filter((id) => !flowIds.has(id)))]
-  const expectedFlowLabels = [
+  const flowRefs = (text) => {
+    const ids = new Set([...text.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]))
+    const refs = [...text.matchAll(/(?:xlink:)?href="#([^"]+)"/g), ...text.matchAll(/url\(#([^)]+)\)/g)].map((match) => match[1])
+    return [...new Set(refs.filter((id) => !ids.has(id)))]
+  }
+  const expectedModelFlowLabels = [
     ...(modelPolicyFile.allowlist ?? []).map((entry) => entry.name),
     ...((modelProposalsFile?.addFreeModels ?? []).map((proposal) => proposal.name || proposal.model)),
     ...((modelPolicyFile.bannedVendors ?? []).map((vendor) => vendor.label)),
+    ...providerList.flatMap((provider) => [provider.name, provider.domain]),
   ]
-  const expectedFlowLogoIds = modelLogoFiles.map((logo) => `logo-${logo.replace(/\.svg$/i, '').replace(/[^a-z0-9-]+/gi, '-').toLowerCase()}`)
-  const flowLabelPresent = (label) => modelFlowSvg.includes(xmlEsc(label)) || String(label).split(' / ').every((part) => modelFlowSvg.includes(xmlEsc(part)))
-  check('AI model routing flowchart SVG', modelFlowSvg.trimStart().startsWith('<svg') && modelFlowSvg.includes('aria-labelledby="flow-title flow-desc"') && modelFlowSvg.includes('viewBox="0 0 1440 ') && /#[0-9A-F]{6}/i.test(modelFlowSvg) && modelFlowSvg.includes('xmlns:xlink="http://www.w3.org/1999/xlink"') && !/<script\b|<foreignObject\b|<style\b|<image\b|\son[a-z]+\s*=|(?:xlink:)?href\s*=\s*"(?:https?:|data:)/i.test(modelFlowSvg) && missingFlowRefs.length === 0 && expectedFlowLabels.every(flowLabelPresent) && expectedFlowLogoIds.every((id) => flowIds.has(id)), `flowchart must be a self-contained colored SVG with every logo/name; missing refs: ${missingFlowRefs.join(', ') || 'none'}`)
-  const modelFlowStart = readme.indexOf('<!-- AI-MODEL-FLOW:START -->')
-  const modelFlowEnd = readme.indexOf('<!-- AI-MODEL-FLOW:END -->')
-  const modelFlowSection = modelFlowStart >= 0 && modelFlowEnd > modelFlowStart ? readme.slice(modelFlowStart, modelFlowEnd) : ''
-  check('README AI model flow markers', modelFlowStart >= 0 && modelFlowEnd > modelFlowStart && readme.indexOf('<!-- AI-MODEL-FLOW:START -->', modelFlowStart + 1) === -1 && readme.indexOf('<!-- AI-MODEL-FLOW:END -->', modelFlowEnd + 1) === -1, 'README.md must contain exactly one ordered AI-MODEL-FLOW marker pair')
-  check('README AI model flow placement', readme.indexOf('## Architecture at a glance') < readme.indexOf('**Tiered default-deny model policy:**') && readme.indexOf('**Tiered default-deny model policy:**') < modelFlowStart && modelFlowStart < readme.indexOf('## Native Flow Graph, Keeper and Trainer tools'), 'README AI model flow section must follow the architecture overview and model policy, before native tools')
-  check('README AI model flow cards', modelFlowSection.includes('docs/assets/diagrams/ai-model-routing-flow.svg') && modelLogoFiles.every((logo) => modelFlowSection.includes(`docs/assets/logos/models/${logo}`)) && expectedFlowLabels.every((label) => modelFlowSection.includes(label)) && modelFlowSection.includes('pending owner approval') && modelFlowSection.includes('Leader-only triple UI approval'), 'README AI model flow section must show the flowchart, all logos/names and pending/blocked labels')
+  const flowLabelPresent = (text, label) => text.includes(xmlEsc(label)) || String(label).split(' / ').every((part) => text.includes(xmlEsc(part)))
+  const modelSlugs = modelLogoFiles.map((logo) => `logo-model-${fileNameSlug(logo)}`)
+  const providerSlugs = providerList.map((provider) => `logo-provider-${provider.id}`)
+  for (const [themeKey, flowPath] of Object.entries(modelFlowPaths)) {
+    const flow = await fs.readFile(flowPath, 'utf8').catch(() => null)
+    const label = `AI model routing flowchart (${themeKey})`
+    if (!flow) { check(label, false, `missing ${relPath(flowPath)}`); continue }
+    const ids = new Set([...flow.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]))
+    const missingRefs = flowRefs(flow)
+    check(label, svgIsSafeMonochrome(flow, { allowStyle: true }) && flow.includes('aria-labelledby="model-flow-title model-flow-desc"') && flow.includes('viewBox="0 0 1440 ') && flow.includes('xmlns:xlink="http://www.w3.org/1999/xlink"') && flow.includes('.mf-card:hover') && missingRefs.length === 0 && expectedModelFlowLabels.every((text) => flowLabelPresent(flow, text)) && modelSlugs.every((id) => ids.has(id)) && providerSlugs.every((id) => ids.has(id)) && requiredNamedDomains.every((domain) => flow.includes(domain)), `${relPath(flowPath)} must be transparent monochrome SVG with every model/vendor/provider label and logo; missing refs: ${missingRefs.join(', ') || 'none'}`)
+  }
+  for (const [themeKey, flowPath] of Object.entries(roleFlowPaths)) {
+    const flow = await fs.readFile(flowPath, 'utf8').catch(() => null)
+    const label = `AI agent roles flowchart (${themeKey})`
+    if (!flow) { check(label, false, `missing ${relPath(flowPath)}`); continue }
+    const missingRefs = flowRefs(flow)
+    const requiredText = roleList.flatMap((role) => [role.name, role.preset, role.mode, role.character])
+    check(label, svgIsSafeMonochrome(flow, { allowStyle: true }) && flow.includes('aria-labelledby="role-flow-title role-flow-desc"') && flow.includes('viewBox="0 0 1440 ') && flow.includes('.rf-card:hover') && missingRefs.length === 0 && requiredText.every((text) => flow.includes(xmlEsc(text))) && flow.includes('Shared context, evidence and memory'), `${relPath(flowPath)} must be transparent monochrome SVG with all role/preset/character labels; missing refs: ${missingRefs.join(', ') || 'none'}`)
+  }
+
+  // README generated sections and markers
+  const findMarkerSection = (startMarker, endMarker) => {
+    const start = readme.indexOf(startMarker)
+    const end = readme.indexOf(endMarker)
+    return { start, end, section: start >= 0 && end > start ? readme.slice(start, end) : '' }
+  }
+  const modelMark = findMarkerSection('<!-- AI-MODEL-FLOW:START -->', '<!-- AI-MODEL-FLOW:END -->')
+  const roleMark = findMarkerSection('<!-- AI-ROLE-FLOW:START -->', '<!-- AI-ROLE-FLOW:END -->')
+  const providerMark = findMarkerSection('<!-- AI-PROVIDER-DIRECTORY:START -->', '<!-- AI-PROVIDER-DIRECTORY:END -->')
+  check('README AI model flow markers', modelMark.start >= 0 && modelMark.end > modelMark.start && readme.indexOf('<!-- AI-MODEL-FLOW:START -->', modelMark.start + 1) === -1 && readme.indexOf('<!-- AI-MODEL-FLOW:END -->', modelMark.end + 1) === -1, 'README.md must contain exactly one ordered AI-MODEL-FLOW marker pair')
+  check('README AI role flow markers', roleMark.start >= 0 && roleMark.end > roleMark.start && readme.indexOf('<!-- AI-ROLE-FLOW:START -->', roleMark.start + 1) === -1 && readme.indexOf('<!-- AI-ROLE-FLOW:END -->', roleMark.end + 1) === -1, 'README.md must contain exactly one ordered AI-ROLE-FLOW marker pair')
+  check('README AI provider directory markers', providerMark.start >= 0 && providerMark.end > providerMark.start && readme.indexOf('<!-- AI-PROVIDER-DIRECTORY:START -->', providerMark.start + 1) === -1 && readme.indexOf('<!-- AI-PROVIDER-DIRECTORY:END -->', providerMark.end + 1) === -1, 'README.md must contain exactly one ordered AI-PROVIDER-DIRECTORY marker pair')
+  check('README section order', readme.indexOf('## Contents') < readme.indexOf('## 1. Start here') && readme.indexOf('## 1. Start here') < modelMark.start && modelMark.start < roleMark.start && roleMark.start < providerMark.start && providerMark.start < readme.indexOf('## 5. Workflow, architecture and lifecycle') && readme.indexOf('## 5. Workflow, architecture and lifecycle') < readme.indexOf('## 9. Security and governance reference') && readme.indexOf('## 9. Security and governance reference') < readme.indexOf('## 11. Third-party marks and notices'), 'README sections must follow the documented order with generated model/role/provider blocks in sections 2-4')
+  check('README AI model flow cards', modelMark.section.includes('docs/assets/diagrams/ai-model-routing-flow-light.svg') && modelMark.section.includes('docs/assets/diagrams/ai-model-routing-flow-dark.svg') && modelMark.section.includes('docs/interactive.html#models') && modelLogoFiles.every((logo) => modelMark.section.includes(`docs/assets/logos/mono/models/${logo}`)) && expectedModelFlowLabels.filter((text) => !providerList.some((provider) => provider.name === text || provider.domain === text)).every((text) => modelMark.section.includes(text)) && modelMark.section.includes('pending owner approval') && modelMark.section.includes('Leader-only triple UI approval') && modelMark.section.includes('Blocked western commercial vendors'), 'README AI model section must show transparent flowcharts, all model logos/names, pending/blocked lanes and dashboard link')
+  check('README role character cards', roleMark.section.includes('docs/assets/diagrams/ai-agent-roles-flow-light.svg') && roleMark.section.includes('docs/assets/diagrams/ai-agent-roles-flow-dark.svg') && roleMark.section.includes('docs/interactive.html#roles') && roleList.every((role) => roleMark.section.includes(role.name) && roleMark.section.includes(role.mode) && roleMark.section.includes(role.preset) && roleMark.section.includes(role.character) && roleMark.section.includes(`docs/assets/roles/${role.artId}-light.svg`) && roleMark.section.includes(`docs/assets/roles/${role.artId}-dark.svg`)) && (roleMark.section.match(/<details/g) ?? []).length >= 2, 'README role section must show transparent role flowchart, all character art/preset metadata and expandable role details')
+  check('README provider directory cards', providerMark.section.includes('docs/interactive.html#providers') && providerList.every((provider) => providerMark.section.includes(provider.name) && providerMark.section.includes(provider.domain) && providerMark.section.includes(provider.logo) && providerMark.section.includes(provider.url)) && requiredNamedDomains.every((domain) => providerMark.section.includes(domain)) && providerMark.section.includes('not a model allowlist') && providerMark.section.includes('Provider notes and policy separation'), 'README provider section must list all recommended providers with domains, official links, monochrome logos and policy separation')
+  check('README dashboard and transparency', readme.includes('docs/interactive.html') && readme.includes('transparent') && readme.includes('strict monochrome') && readme.includes('Light and dark variants'), 'README must describe and link the transparent monochrome dashboard and theme-aware visuals')
+
+  // Interactive dashboard structure/self-containment
+  const dashboard = await fs.readFile(path.join(ROOT, 'docs', 'interactive.html'), 'utf8').catch(() => '')
+  check('interactive dashboard self-contained', dashboard.length > 10000 && dashboard.includes('Kentaur Flow Atlas') && !dashboard.includes('/*__DASHBOARD_DATA__*/') && dashboard.includes('const DASHBOARD_DATA = {') && dashboard.includes('id="model-diagram-image"') && dashboard.includes('id="role-diagram-image"') && dashboard.includes('id="provider-grid"') && dashboard.includes('data:image/svg+xml;base64,') && dashboard.includes('background: transparent') && dashboard.includes('prefers-color-scheme') && dashboard.includes('#theme-toggle') && !/<script[^>]+\bsrc=/i.test(dashboard) && !/<link[^>]+href=["']https?:/i.test(dashboard) && !/<img[^>]+src=["']https?:/i.test(dashboard) && !/\bfetch\s*\(|XMLHttpRequest|WebSocket\s*\(/.test(dashboard) && ['Leader', 'Coordinator', 'Designer', 'Deep Scan Editor', 'Wide Scan Editor', 'Pentester', 'QA / EGM', 'Tester', 'Researcher', 'Keeper Agent', 'Trainer'].every((name) => dashboard.includes(name)) && requiredNamedDomains.every((domain) => dashboard.includes(domain)), 'docs/interactive.html must be a self-contained interactive dashboard with embedded data/assets and no external network calls')
+
   let modelFlowCheck = { problems: ['not run'] }
   try { modelFlowCheck = await checkAiModelFlow() } catch (error) { modelFlowCheck = { problems: [`generator check failed: ${error.message}`] } }
   check('AI model flow generation fresh', modelFlowCheck.problems.length === 0, modelFlowCheck.problems.join('; '))
@@ -446,7 +621,7 @@ export async function verifyPackage() {
   check('docs no removed adapters', !removedAdapterPattern.test(docTexts), 'README/docs must not reference removed Claude Code/Codex adapters or CLI config (banned-vendor policy mentions are allowed)')
 
   const emojiPattern = /\p{Extended_Pictographic}/u
-  const emojiTargets = [readmePath, path.join(ROOT, 'docs'), path.join(ROOT, 'prompts'), path.join(ROOT, 'skills'), path.join(ROOT, 'opencode-kentaur-flow')]
+  const emojiTargets = [readmePath, path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), path.join(ROOT, 'docs'), path.join(ROOT, 'prompts'), path.join(ROOT, 'skills'), path.join(ROOT, 'opencode-kentaur-flow'), path.join(ROOT, 'capabilities'), path.join(ROOT, 'scripts')]
   let emojiHits = []
   const scanEmoji = async (target) => {
     const stat = await fs.lstat(target).catch(() => null)
@@ -456,7 +631,7 @@ export async function verifyPackage() {
         if (['node_modules', '.git'].includes(entry)) continue
         await scanEmoji(path.join(target, entry))
       }
-    } else if (stat.isFile() && /\.(?:md|svg|json|txt|js|mjs)$/u.test(target)) {
+    } else if (stat.isFile() && /\.(?:md|svg|json|txt|js|mjs|html)$/u.test(target)) {
       const text = await fs.readFile(target, 'utf8')
       if (emojiPattern.test(text)) emojiHits.push(path.relative(ROOT, target))
     }
