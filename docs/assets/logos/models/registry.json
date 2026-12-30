@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "description": "Official or official-derived model/vendor SVG marks for the README AI model routing flow. Used for identification only; trademarks remain their owners'.",
+  "approvedModels": {
+    "opencode-go/beam-contributor": {
+      "name": "Beam Contributor",
+      "logo": "opencode.svg",
+      "logoLabel": "OpenCode provider mark",
+      "note": "OpenCode Go free endpoint; no separate standalone official Beam model mark was found, so the official OpenCode provider logo is used with the exact model name.",
+      "sourceName": "OpenCode brand assets",
+      "sourceUrl": "https://opencode.ai/brand"
+    },
+    "opencode-go/iceman-contributor-free": {
+      "name": "Iceman Contributor Free",
+      "logo": "opencode.svg",
+      "logoLabel": "OpenCode provider mark",
+      "note": "OpenCode Go free endpoint; no separate standalone official Iceman model mark was found, so the official OpenCode provider logo is used with the exact model name.",
+      "sourceName": "OpenCode brand assets",
+      "sourceUrl": "https://opencode.ai/brand"
+    },
+    "opencode-go/deepseek-v4.1-flash": {
+      "name": "DeepSeek V4.1 Flash",
+      "logo": "deepseek.svg",
+      "logoLabel": "DeepSeek mark",
+      "note": "DeepSeek mark vectorized from the official site favicon; owner-approved OpenCode Go plan route.",
+      "sourceName": "DeepSeek official favicon (vectorized with Potrace)",
+      "sourceUrl": "https://www.deepseek.com/favicon.ico"
+    },
+    "opencode-go/hy4-flash": {
+      "name": "Hy4 flash",
+      "logo": "tencent-hunyuan.svg",
+      "logoLabel": "Tencent Hunyuan mark",
+      "note": "Tencent Hunyuan official circular mark used for the Tencent Hunyuan Hy4 Flash route.",
+      "sourceName": "Tencent Hunyuan official site",
+      "sourceUrl": "https://cdn-front.hy.tencent.com/logo.svg"
+    }
+  },
+  "easternVendorLogos": {
+    "deepseek": {
+      "logo": "deepseek.svg",
+      "logoLabel": "DeepSeek mark",
+      "sourceName": "DeepSeek official favicon (vectorized with Potrace)",
+      "sourceUrl": "https://www.deepseek.com/favicon.ico"
+    },
+    "tencent": {
+      "logo": "tencent-hunyuan.svg",
+      "logoLabel": "Tencent Hunyuan mark",
+      "sourceName": "Tencent Hunyuan official site",
+      "sourceUrl": "https://cdn-front.hy.tencent.com/logo.svg"
+    },
+    "zhipu": {
+      "logo": "zhipu-glm.svg",
+      "logoLabel": "Z.ai / Zhipu GLM mark",
+      "sourceName": "Z.ai official logo (z-cdn)",
+      "sourceUrl": "https://z-cdn.chatglm.cn/z-ai/static/logo.svg"
+    }
+  },
+  "blockedVendors": {
+    "anthropic": {
+      "label": "Anthropic / Claude",
+      "logo": "claude.svg",
+      "sourceName": "Claude official favicon",
+      "sourceUrl": "https://claude.ai/favicon.svg",
+      "license": "Official brand mark; trademark/identification only"
+    },
+    "google": {
+      "label": "Google / Gemini",
+      "logo": "google.svg",
+      "sourceName": "Google official product logo (Google G)",
+      "sourceUrl": "https://fonts.gstatic.com/s/i/productlogos/googleg/v6/24px.svg",
+      "license": "Official Google brand mark; trademark/identification only"
+    },
+    "openai": {
+      "label": "OpenAI / ChatGPT / GPT",
+      "logo": "openai.svg",
+      "sourceName": "OpenAI official favicon (static fill normalization)",
+      "sourceUrl": "https://openai.com/favicon.svg",
+      "license": "Official brand mark; trademark/identification only"
+    },
+    "microsoft": {
+      "label": "Microsoft / Copilot / Phi",
+      "logo": "microsoft.svg",
+      "sourceName": "gilbarbara/logos (Microsoft icon)",
+      "sourceUrl": "https://github.com/gilbarbara/logos/blob/main/logos/microsoft-icon.svg",
+      "license": "CC0-1.0; brand mark/trademark owner"
+    },
+    "mistral": {
+      "label": "Mistral",
+      "logo": "mistral.svg",
+      "sourceName": "Mistral official favicon",
+      "sourceUrl": "https://mistral.ai/favicon.svg",
+      "license": "Official brand mark; trademark/identification only"
+    },
+    "xai": {
+      "label": "xAI / Grok",
+      "logo": "xai.svg",
+      "sourceName": "xAI official docs site mark",
+      "sourceUrl": "https://docs.x.ai/",
+      "license": "Official xAI brand mark; trademark/identification only"
+    },
+    "meta": {
+      "label": "Meta / Llama",
+      "logo": "meta.svg",
+      "sourceName": "Wikimedia Commons (Meta Platforms logo)",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Meta_Platforms_logo.svg",
+      "license": "Public domain per Wikimedia Commons; trademark/identification only"
+    },
+    "amazon": {
+      "label": "Amazon / Nova",
+      "logo": "amazon.svg",
+      "sourceName": "Wikimedia Commons (Amazon logo)",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Amazon_logo.svg",
+      "license": "Public domain per Wikimedia Commons; trademark/identification only"
+    },
+    "cohere": {
+      "label": "Cohere",
+      "logo": "cohere.svg",
+      "sourceName": "Cohere official logo",
+      "sourceUrl": "https://cohere.com/logo.svg",
+      "license": "Official brand mark; trademark/identification only"
+    },
+    "ai21": {
+      "label": "AI21",
+      "logo": "ai21.svg",
+      "sourceName": "AI21 official docs logo PNG (vectorized with Potrace)",
+      "sourceUrl": "https://mintcdn.com/ai21-demo/ae4eOvPS_ZOlDCYT/images/AI21_Logo_black.png",
+      "license": "Official AI21 brand mark, vectorized from official PNG; trademark/identification only"
+    },
+    "perplexity": {
+      "label": "Perplexity",
+      "logo": "perplexity.svg",
+      "sourceName": "Perplexity official favicon",
+      "sourceUrl": "https://www.perplexity.ai/favicon.svg",
+      "license": "Official Perplexity brand mark; trademark/identification only"
+    }
+  }
+}

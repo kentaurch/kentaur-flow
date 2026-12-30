@@ -313,6 +313,54 @@ chars, `3.23%` of 72,200 source bytes). Latest run values are stored in
   continues. Model exception cards for a non-allowlisted route are also Leader-only and require
   three consecutive fresh exact `Approve` selections; any abort fails closed with no grant.
 
+<!-- AI-MODEL-FLOW:START -->
+## AI model routing flow and model logos
+
+![Kentaur Flow AI model routing and budget policy flowchart](docs/assets/diagrams/ai-model-routing-flow.svg)
+
+The flowchart and model tables in this section are generated from the versioned policy, current discovery proposals and the model logo registry. They show the hard default-deny gate, free-first benchmark checks, per-model remaining-budget thresholds, price caps, Leader-only hard-task BYOK exception path, Host `llm/stream` guard, and the automatic evidence/discovery loop that never auto-applies policy changes.
+
+### Approved automatic allowlist
+
+| Logo | Model | Route | Billing / pricing |
+|---|---|---|---|
+| <img src="docs/assets/logos/models/opencode.svg" alt="Beam Contributor logo" height="34"> | **Beam Contributor** | `opencode-go/beam-contributor` | free ($0 input/$0 output); OpenCode Go provider mark |
+| <img src="docs/assets/logos/models/opencode.svg" alt="Iceman Contributor Free logo" height="34"> | **Iceman Contributor Free** | `opencode-go/iceman-contributor-free` | free ($0 input/$0 output); OpenCode Go provider mark |
+| <img src="docs/assets/logos/models/deepseek.svg" alt="DeepSeek V4.1 Flash logo" height="34"> | **DeepSeek V4.1 Flash** | `opencode-go/deepseek-v4.1-flash` | $0.15 input / $0.60 output per 1M · opencode-go plan |
+| <img src="docs/assets/logos/models/tencent-hunyuan.svg" alt="Hy4 flash logo" height="34"> | **Hy4 flash** | `opencode-go/hy4-flash` | $0.07 input / $0.281 output per 1M · opencode-go plan |
+
+### Discovered free models - pending owner approval
+
+| Logo | Model | Provider / source | Status |
+|---|---|---|---|
+| <img src="docs/assets/logos/models/zhipu-glm.svg" alt="Z.ai: GLM Latest (free) logo" height="34"> | **Z.ai: GLM Latest (free)** <br>`~z-ai/glm-latest:free` | `openrouter` / `https://openrouter.ai/api/v1/models` | Pending owner approval; not allowlisted, not auto-applied |
+| <img src="docs/assets/logos/models/zhipu-glm.svg" alt="Z.ai: GLM 5.3 (free) logo" height="34"> | **Z.ai: GLM 5.3 (free)** <br>`z-ai/glm-5.3:free` | `openrouter` / `https://openrouter.ai/api/v1/models` | Pending owner approval; not allowlisted, not auto-applied |
+
+### Blocked western commercial vendors
+
+Default-deny for automatic routing. A named western/non-eastern model may be used only for a hard-task BYOK exception after Leader-only triple UI approval (`taskTier: hard`, named `taskId`, known prices, >= $60 verified remaining budget, three fresh exact `Approve` cards, single-use 30-minute grant enforced by the Host `llm/stream` guard).
+
+| Logo | Vendor group | Default status |
+|---|---|---|
+| <img src="docs/assets/logos/models/claude.svg" alt="Anthropic / Claude logo" height="34"> | **Anthropic / Claude** | Blocked by default; Leader hard-task BYOK exception only |
+| <img src="docs/assets/logos/models/google.svg" alt="Google / Gemini logo" height="34"> | **Google / Gemini** | Blocked by default; Leader hard-task BYOK exception only |
+| <img src="docs/assets/logos/models/openai.svg" alt="OpenAI / ChatGPT / GPT logo" height="34"> | **OpenAI / ChatGPT / GPT** | Blocked by default; Leader hard-task BYOK exception only |
+| <img src="docs/assets/logos/models/microsoft.svg" alt="Microsoft / Copilot / Phi logo" height="34"> | **Microsoft / Copilot / Phi** | Blocked by default; Leader hard-task BYOK exception only |
+| <img src="docs/assets/logos/models/mistral.svg" alt="Mistral logo" height="34"> | **Mistral** | Blocked by default; Leader hard-task BYOK exception only |
+| <img src="docs/assets/logos/models/xai.svg" alt="xAI / Grok logo" height="34"> | **xAI / Grok** | Blocked by default; Leader hard-task BYOK exception only |
+| <img src="docs/assets/logos/models/meta.svg" alt="Meta / Llama logo" height="34"> | **Meta / Llama** | Blocked by default; Leader hard-task BYOK exception only |
+| <img src="docs/assets/logos/models/amazon.svg" alt="Amazon / Nova logo" height="34"> | **Amazon / Nova** | Blocked by default; Leader hard-task BYOK exception only |
+| <img src="docs/assets/logos/models/cohere.svg" alt="Cohere logo" height="34"> | **Cohere** | Blocked by default; Leader hard-task BYOK exception only |
+| <img src="docs/assets/logos/models/ai21.svg" alt="AI21 logo" height="34"> | **AI21** | Blocked by default; Leader hard-task BYOK exception only |
+| <img src="docs/assets/logos/models/perplexity.svg" alt="Perplexity logo" height="34"> | **Perplexity** | Blocked by default; Leader hard-task BYOK exception only |
+
+**Budget and freshness:** normal/easy paid routes need fresh remaining per-model budget >= $100; $60-$99 is hard-task-only; below $60, unknown, stale or corrupt budget, unknown pricing, over-cap pricing or estimated task cost over $1 is blocked. Normal price caps are $0.50 input / $1.00 output per 1M; hard caps are $2.00 / $5.00 per 1M; discounts rank eligible models only.
+
+**Authorities:** Coordinator (`orchestrator`) and Leader may select/switch allowlisted tiered models during dispatch within policy; Coordinator cannot request or approve exceptions. Only Leader may request a hard-task BYOK exception. **Audit/evidence:** `model-routing-audit.jsonl`, `model-routing-evidence.json`, `model-budget-ledger.json`, `model-budget-audit.jsonl`, `model-approval-ledger.json`, `model-approval-audit.jsonl`, `model-discovery-snapshot.json`, `model-discovery-proposals.json`, `model-discovery-audit.jsonl` under `<DSH_HOME>/kflow-runs/` (discovery proposals snapshot: `capabilities/model-discovery-proposals.json`).
+
+_Generated by `node scripts/generate-ai-model-flow.mjs` from `capabilities/model-routing.json`, `capabilities/model-discovery-proposals.json` and `docs/assets/logos/models/registry.json`. Model marks are used for identification only; see `THIRD_PARTY_NOTICES.md`._
+<!-- AI-MODEL-FLOW:END -->
+
 ## Native Flow Graph, Keeper and Trainer tools
 
 | Tool | Access | Purpose |

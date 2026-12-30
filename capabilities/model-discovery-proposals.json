@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "checkedAt": "2026-12-30T02:38:07.108Z",
+  "autoApplyPolicyChanges": false,
+  "proposalsRequireOwnerApproval": true,
+  "addFreeModels": [
+    {
+      "provider": "openrouter",
+      "model": "~z-ai/glm-latest:free",
+      "name": "Z.ai: GLM Latest (free)",
+      "billingClass": "free",
+      "tier": "free",
+      "inputPricePerMillion": 0,
+      "outputPricePerMillion": 0,
+      "contextWindow": 1048576,
+      "easternVendor": "zhipu",
+      "easternLabel": "Zhipu GLM",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "checkedAt": "2026-12-30T02:38:07.108Z",
+      "notes": "Free eastern/open-weight model discovered from OpenRouter (Zhipu GLM); owner approval required before allowlist use.",
+      "proposedAction": "allowlist-add-candidate",
+      "requiresOwnerApproval": true,
+      "reason": "New free eastern/open-weight model discovered; policy not auto-updated."
+    },
+    {
+      "provider": "openrouter",
+      "model": "z-ai/glm-5.3:free",
+      "name": "Z.ai: GLM 5.3 (free)",
+      "billingClass": "free",
+      "tier": "free",
+      "inputPricePerMillion": 0,
+      "outputPricePerMillion": 0,
+      "contextWindow": 1048576,
+      "easternVendor": "zhipu",
+      "easternLabel": "Zhipu GLM",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "checkedAt": "2026-12-30T02:38:07.108Z",
+      "notes": "Free eastern/open-weight model discovered from OpenRouter (Zhipu GLM); owner approval required before allowlist use.",
+      "proposedAction": "allowlist-add-candidate",
+      "requiresOwnerApproval": true,
+      "reason": "New free eastern/open-weight model discovered; policy not auto-updated."
+    }
+  ],
+  "missingAllowlistModels": [],
+  "budgetWarnings": [],
+  "catalogChanges": {
+    "added": [
+      "opencode-go/beam-contributor",
+      "opencode-go/iceman-contributor-free",
+      "opencode-go/deepseek-v4.1-flash",
+      "opencode-go/hy4-flash"
+    ],
+    "removed": []
+  },
+  "note": "Evidence refreshes automatically; allowlist/policy changes require owner/Leader approval and are never applied by discovery."
+}
